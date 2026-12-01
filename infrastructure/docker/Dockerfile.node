@@ -1,0 +1,35 @@
+# Imagem dos apps Node sem frontend (api, worker).
+# Uso: docker build -f infrastructure/docker/Dockerfile.node --build-arg APP=api .
+ARG NODE_VERSION=24
+
+FROM node:${NODE_VERSION}-alpine AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
+RUN corepack enable
+WORKDIR /repo
+
+# 1) Recorta o monorepo para conter só o app e suas dependências internas.
+FROM base AS prune
+ARG APP
+COPY . .
+RUN pnpm dlx turbo@2.11.13 prune @nexmind/${APP} --docker
+
+# 2) Instala dependências (camada reaproveitada enquanto o lockfile não muda) e compila.
+FROM base AS build
+ARG APP
+COPY --from=prune /repo/out/json/ .
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
+COPY --from=prune /repo/out/full/ .
+RUN pnpm turbo run build --filter=@nexmind/${APP}
+# Gera uma pasta autocontida só com dependências de produção.
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    pnpm --filter=@nexmind/${APP} deploy --prod --legacy /deploy
+
+# 3) Imagem final enxuta, sem ferramentas de build, rodando como usuário sem privilégios.
+FROM node:${NODE_VERSION}-alpine AS runtime
+ENV NODE_ENV=production TZ=America/Sao_Paulo
+WORKDIR /app
+COPY --from=build --chown=node:node /deploy/package.json ./package.json
+COPY --from=build --chown=node:node /deploy/node_modules ./node_modules
+COPY --from=build --chown=node:node /deploy/dist ./dist
+USER node
+CMD ["node", "dist/main.js"]

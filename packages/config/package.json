@@ -1,0 +1,23 @@
+{
+  "name": "@nexmind/config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Configurações compartilhadas: TypeScript, ESLint, Prettier e tokens Tailwind da NexMind",
+  "exports": {
+    "./eslint": "./eslint/index.js",
+    "./eslint/boundaries": "./eslint/boundaries.js",
+    "./tsconfig/*": "./tsconfig/*",
+    "./tailwind/*": "./tailwind/*"
+  },
+  "dependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "globals": "^17.15.0",
+    "typescript-eslint": "^8.74.0"
+  },
+  "peerDependencies": {
+    "eslint": "^9.39.0",
+    "typescript": "~6.0.0"
+  }
+}

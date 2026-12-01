@@ -1,0 +1,21 @@
+/*
+ * Tokens oficiais NexMind para Tailwind CSS v4.
+ * Importe com: @import "@nexmind/config/tailwind/nexmind.css";
+ * Regras de uso e contraste: docs/brand/BRAND.md
+ */
+@theme {
+  --color-brand-deep: #1e5470;
+  --color-brand-primary: #34729c;
+  --color-brand-sky: #6cb1da;
+  --color-brand-teal: #6ec1d1;
+  --color-brand-mist: #d1ecff;
+  --color-brand-ice: #cbeaec;
+  --color-brand-mark: #0cc2ac;
+  --color-brand-night: #0b1f2a;
+
+  --color-status-ok: #15803d;
+  --color-status-warn: #b45309;
+  --color-status-critical: #b91c1c;
+
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
