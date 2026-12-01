@@ -14,6 +14,8 @@
 
 Na Etapa E os arquivos são copiados para `packages/ui/assets/brand/` e expostos como componentes React (`<NexMindLogo variant="light|dark|mono" />`, `<NexMindSymbol />`). O nome do produto aparece ao lado da logo da empresa: **NexContratos**, com o subtítulo "Gestão inteligente de contratos públicos".
 
+Contraste da marca (decisão de 01/12/2026: a marca nunca pode ficar apagada): o símbolo turquesa só é aplicado sobre branco puro com o texto em #0B1F2A, ou sobre fundos escuros (#0B1F2A, #1E5470) com o texto em branco. Sobre névoa, gelo, celeste ou turquesa, usar a versão mono em #1E5470 ou a versão escura. A tela de login usa a arte com fundo escuro.
+
 Regras: não distorcer, não aplicar sombra ou contorno, manter área de respiro mínima igual à altura do "N" de NEXMIND, tamanho mínimo de 120 px de largura para a logo completa e 24 px para o símbolo.
 
 ## Paleta oficial NexMind (tokens em `packages/ui`)
@@ -26,7 +28,7 @@ Regras: não distorcer, não aplicar sombra ou contorno, manter área de respiro
 | `brand-teal` | #6EC1D1 | Indicadores e anel interno de foco | 2,06:1 ✗ não usar como texto ou foco isolado |
 | `brand-mist` | #D1ECFF | Fundos, linha selecionada (texto #1E5470 sobre ele: 6,71:1 ✓) | — |
 | `brand-ice` | #CBEAEC | Fundos secundários | — |
-| `brand-mark` *(proposto)* | #0CC2AC | Exclusivo da logo (CONFLICTS.md T6) | — |
+| `brand-mark` | #0CC2AC | Exclusivo da logo (decisão T6) | 2,25:1 sobre branco, 7,50:1 sobre #0B1F2A |
 
 Cores de situação, reservadas: verde (regular), âmbar (atenção) e vermelho (crítico), sempre acompanhadas de ícone e texto, nunca só a cor.
 

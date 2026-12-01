@@ -36,8 +36,8 @@ Extensões: `pgcrypto` (hash e `gen_random_bytes`), `vector` (pgvector, só habi
 
 ```mermaid
 erDiagram
-  TENANTS ||--|| ORGANIZATIONS : "possui"
-  TENANTS ||--o{ ORGANIZATIONAL_UNITS : "possui"
+  TENANTS ||--|{ ORGANIZATIONS : "reúne (um por CNPJ)"
+  ORGANIZATIONS ||--o{ ORGANIZATIONAL_UNITS : "estrutura"
   ORGANIZATIONAL_UNITS ||--o{ ORGANIZATIONAL_UNITS : "subordina"
   ORGANIZATIONAL_UNITS ||--o{ DEPARTMENTS : "agrupa"
 
@@ -77,12 +77,10 @@ erDiagram
 
   TENANTS {
     uuid id PK
-    text slug UK "usado no seletor de órgão"
-    text name
-    text legal_name
-    text cnpj UK "validado com dígito"
+    text slug UK "usado no seletor de cliente"
+    text name "ex.: Prefeitura de Boa Vista"
+    text billing_cnpj "CNPJ de quem assina o contrato SaaS"
     text sphere "municipal | estadual | federal | estatal"
-    text legal_regime "lei_14133 | lei_13303"
     text status "trial | active | suspended | terminated"
     text timezone "America/Sao_Paulo"
     timestamptz terminated_at
@@ -90,14 +88,22 @@ erDiagram
   ORGANIZATIONS {
     uuid id PK
     uuid tenant_id FK
-    text name
-    text cnpj
+    uuid parent_organization_id FK "ex.: fundo vinculado à prefeitura"
+    text name "ex.: Fundo Municipal de Saúde"
+    text legal_name
+    text cnpj "UK (tenant_id, cnpj), validado com dígito"
+    text kind "administracao_direta | fundo | autarquia | fundacao | estatal | camara"
+    text legal_regime "lei_14133 | lei_13303"
+    text pncp_unit_code "código de unidade no PNCP"
     text ibge_code
     text uf
+    boolean is_primary "entidade principal do cliente"
+    timestamptz deleted_at
   }
   ORGANIZATIONAL_UNITS {
     uuid id PK
     uuid tenant_id FK
+    uuid organization_id FK "CNPJ ao qual a unidade pertence"
     uuid parent_id FK "hierarquia"
     text name
     text acronym
@@ -311,6 +317,9 @@ erDiagram
 ```
 
 Observações:
+
+- **Cliente, entidade e unidade.** O tenant é o **cliente que contrata o NexMind** (por exemplo, a Prefeitura). Dentro dele, cada **CNPJ que contrata** é uma `organization` (Prefeitura, Fundo Municipal de Saúde, Fundo de Educação, autarquias). Cada entidade tem suas `organizational_units` (secretarias, departamentos, unidades gestoras). Contratos, atas, empenhos e publicações no PNCP (fases 03 a 10) sempre apontam para a `organization` contratante, cujo CNPJ é o que sai no documento. Uma secretaria sem CNPJ próprio é só unidade da entidade principal.
+- **Isolamento entre secretarias** dentro do mesmo cliente é feito pelo escopo dos perfis (por entidade e por unidade), não por RLS. Se duas entidades precisarem de isolamento total (contratos e cobrança separados), cada uma vira um tenant próprio, e o mesmo usuário alterna entre elas pelo seletor.
 
 - `products`, `product_modules`, `plans`, `plan_modules`, `permissions` e `platform_users` são **catálogos globais** (sem `tenant_id`, sem RLS de tenant, escrita só pelo papel de plataforma).
 - `roles` com `tenant_id` nulo são os perfis padrão do sistema, copiados como modelo para cada órgão novo; o órgão pode criar perfis próprios.

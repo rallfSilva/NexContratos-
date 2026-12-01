@@ -5,7 +5,7 @@
 ## 1. Modelo
 
 - Permissão no formato `modulo:recurso:acao`, por exemplo `contracts:amendment:approve`.
-- Um usuário recebe perfis **por órgão** (`memberships` → `user_roles`), com **escopo opcional por unidade organizacional** (e subunidades).
+- Um usuário recebe perfis **por cliente** (`memberships` → `user_roles`), com **escopo opcional por entidade (CNPJ) e por unidade organizacional** (e subunidades). Assim o gestor do Fundo de Saúde não vê os contratos da Educação, mesmo sendo a mesma prefeitura.
 - Nos módulos de execução, o acesso de gestores e fiscais também é limitado aos **contratos em que estão designados** (escopo "D"), regra aplicada no serviço e reforçada por política RLS adicional na tabela de designações (fase 03).
 - A verificação é sempre no backend: `PermissionGuard` (permissão) + serviço (escopo e segregação). O frontend só esconde o que o usuário não pode fazer.
 - Ações que exigem **motivação** (campo `reason`) estão marcadas com ✎ e ficam gravadas na auditoria.
@@ -18,6 +18,7 @@
 | `competent_authority` | Autoridade competente | Aprova e assina atos: contratos, aditivos, sanções, designações. |
 | `contract_manager` | Gestor de contrato | Coordena a execução dos contratos em que é designado. |
 | `technical_inspector` | Fiscal técnico | Acompanha a execução do objeto, registra ocorrências e medições. |
+| `sector_inspector` | Fiscal setorial | Acompanha a execução nas unidades em que o objeto é prestado (escolas, postos de saúde...). Mesmas permissões do fiscal técnico, restritas ao seu escopo. |
 | `administrative_inspector` | Fiscal administrativo | Acompanha obrigações administrativas, trabalhistas e documentais. |
 | `contracts_office` | Área de contratos | Elabora e registra contratos, atas, aditivos e apostilamentos; publica no PNCP. |
 | `finance` | Financeiro | Empenhos, notas fiscais, liquidações, pagamentos e retenções. |
@@ -37,7 +38,9 @@
 | **P** | Publicar / integrar (PNCP, Transparência) |
 | **—** | Sem acesso |
 | (D) | Restrito a contratos em que o usuário está designado |
-| (U) | Restrito às unidades organizacionais do escopo do perfil |
+| (U) | Restrito às entidades e unidades organizacionais do escopo do perfil |
+
+O Fiscal setorial segue a mesma coluna do Fiscal técnico nesta matriz, com escopo (D) e (U).
 
 ## 2. Matriz por módulo
 

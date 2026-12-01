@@ -1,16 +1,16 @@
 # Conflitos e pontos de decisão encontrados
 
-> **Status:** Entrega 1. Itens marcados com **Decisão** precisam da sua resposta (ou da aprovação da recomendação) antes da Etapa A. Os demais já têm solução proposta e seguem com ela, salvo objeção.
+> **Status:** Entrega 1. As cinco decisões pedidas foram respondidas em 01/12/2026 (marcadas com ✓). Os demais itens seguem com a solução proposta, salvo objeção.
 
-## Resumo das decisões pedidas
+## Decisões tomadas (01/12/2026)
 
-| # | Pergunta | Recomendação |
+| # | Pergunta | Decisão do responsável |
 |---|---|---|
-| T1 | Renomear o repositório `NexContratos-` para `nexmind`? | Sim: o PROMPT define um monorepo único da suíte; o GitHub redireciona o nome antigo. |
-| T6 | Como tratar o turquesa da logo (#0CC2AC), que não está na paleta oficial? | Manter na logo e criar o token `brand-mark` só para a marca; interface usa a paleta oficial. |
-| F4 | Incluir o perfil **Fiscal setorial**? | Sim (`sector_inspector`). O contexto do PROMPT cita fiscal técnico, administrativo **e setorial**, mas a lista de perfis não traz o setorial. |
-| F8 | O que é um tenant: o ente (prefeitura) ou cada secretaria? | Tenant = **entidade contratante com CNPJ próprio**; secretarias e fundos sem CNPJ próprio viram unidades organizacionais. |
-| F3 | Quais planos comerciais vão para o seed? | Três planos fictícios (Essencial, Profissional, Completo) só para desenvolvimento, até a definição comercial. |
+| T1 | Renomear o repositório para `nexmind`? | **Não.** Segue como `NexContratos-`; o conteúdo continua organizado como o monorepo nexmind. |
+| T6 | Turquesa da logo (#0CC2AC) fora da paleta | **Usar só na marca**, garantindo contraste com o fundo para a marca nunca ficar apagada. Revisar ao ver as telas. |
+| F4 | Perfil Fiscal setorial | **Criar** (`sector_inspector`). |
+| F8 | Prefeitura cujas secretarias/fundos têm CNPJ próprio | **Tenant = cliente** (quem contrata o NexMind). Cada CNPJ contratante é uma entidade (`organizations`) dentro do cliente, com suas unidades. Detalhes em DATABASE_MODEL.md. |
+| F3 | Planos no seed | **Três planos fictícios** até a definição comercial. |
 
 ---
 
@@ -18,12 +18,12 @@
 
 | # | Conflito | Impacto | Solução proposta |
 |---|---|---|---|
-| **T1 Decisão** | O repositório se chama `NexContratos-`, mas o PROMPT define o monorepo `nexmind` para toda a suíte. | Confusão quando NexPlanGov, GovBid e NexAlmox entrarem no mesmo repositório. | Renomear para `nexmind` nas configurações do GitHub (só você pode fazer). Enquanto isso, o conteúdo já segue a estrutura do monorepo nexmind. |
+| T1 ✓ | O repositório se chama `NexContratos-`, mas o PROMPT define o monorepo `nexmind` para toda a suíte. | Confusão quando NexPlanGov, GovBid e NexAlmox entrarem no mesmo repositório. | Renomear para `nexmind` nas configurações do GitHub (só você pode fazer). Enquanto isso, o conteúdo já segue a estrutura do monorepo nexmind. |
 | T2 | O TypeScript 7 (compilador nativo) saiu há pouco. O NestJS depende de decorators e `emitDecoratorMetadata`. | Risco de incompatibilidade no build da API. | Validar na Etapa A. Se houver qualquer problema, fixar TypeScript 6.0.x em todo o workspace e registrar em TECH_STACK.md. Uma versão só para o monorepo inteiro. |
 | T3 | O PROMPT pede OIDC com PKCE no cliente web, sem definir a biblioteca. Guardar tokens no JavaScript do navegador aumenta o risco em caso de XSS. | Segurança. | Padrão **BFF no Next.js**: o login PKCE é feito pelos route handlers do próprio Next.js (`openid-client`), os tokens ficam em cookie `httpOnly`/`Secure`/`SameSite=Lax` cifrado, e o navegador nunca vê o access token. Continua sendo cliente público com PKCE, como pede o PROMPT. |
 | T4 | Drizzle ORM 1.0 está em release candidate; a versão estável é 0.45. | Mudanças de API na migração. | Usar a estável 0.45 agora e migrar quando a 1.0 for estável, em PR próprio. |
 | T5 | Contraste da paleta: o turquesa #6EC1D1 tem 2,06:1 sobre branco e o celeste #6CB1DA tem 2,35:1. O WCAG 2.1 AA exige 3:1 para foco e elementos gráficos e 4,5:1 para texto. | Reprovação em acessibilidade se usados como foco ou texto. | Foco visível com anel duplo (#1E5470 por fora, #6EC1D1 por dentro). Celeste e turquesa só em áreas grandes, gráficos com rótulo e padrão, nunca como cor de texto sobre fundo claro. Detalhes em [BRAND.md](../brand/BRAND.md). |
-| **T6 Decisão** | O turquesa da logo é #0CC2AC, que não está na paleta oficial (#6EC1D1 é o turquesa da interface). | Inconsistência visual. | Manter a logo original e criar o token `brand-mark` (#0CC2AC) usado só na marca. Alternativa: recolorir a logo para #6EC1D1 (exige aprovação do dono da marca). |
+| T6 ✓ | O turquesa da logo é #0CC2AC, que não está na paleta oficial (#6EC1D1 é o turquesa da interface). | Inconsistência visual. | Manter a logo original e criar o token `brand-mark` (#0CC2AC) usado só na marca. Alternativa: recolorir a logo para #6EC1D1 (exige aprovação do dono da marca). |
 | T7 | O Painel NexMind precisa de visão agregada de vários órgãos, mas RLS bloqueia leitura sem tenant. | Painel sem dados ou tentação de usar superusuário. | Papel `nexmind_platform` sem `BYPASSRLS`, com políticas específicas só para tabelas SaaS e visões agregadas (contagens, uso), nunca dados de negócio. Acesso a dados de um órgão só com concessão de suporte. |
 | T8 | MFA "opcional por tenant, obrigatório para administradores" em realm único: o Keycloak não tem MFA por órgão nativamente. | Requisito não atendido só com configuração padrão. | Fluxo de autenticação condicional no Keycloak: OTP obrigatório quando o usuário pertence ao grupo `mfa-required`. A API sincroniza esse grupo a partir de `tenant_settings` e dos perfis administrativos. Avaliar o recurso Organizations do Keycloak 26 na Etapa C. |
 | T9 | UUID v7: o PostgreSQL 18 tem `uuidv7()` nativo; versões anteriores não. | Escolha de onde gerar a chave. | Usar PostgreSQL 18 e `DEFAULT uuidv7()`, com geração na aplicação como alternativa quando o id for necessário antes do insert. |
@@ -48,10 +48,10 @@
 
 | # | Conflito | Solução proposta |
 |---|---|---|
-| **F3 Decisão** | Os planos comerciais (nomes, limites, módulos, preços) não estão definidos. | Seed com três planos claramente fictícios para desenvolvimento; o Painel NexMind permite criar os reais depois. |
-| **F4 Decisão** | O PROMPT cita fiscal setorial no contexto, mas não na lista de perfis. | Adicionar `sector_inspector` (Fiscal setorial) com as mesmas permissões do fiscal técnico, restritas às unidades do seu escopo. |
+| F3 ✓ | Os planos comerciais (nomes, limites, módulos, preços) não estão definidos. | Seed com três planos claramente fictícios para desenvolvimento; o Painel NexMind permite criar os reais depois. |
+| F4 ✓ | O PROMPT cita fiscal setorial no contexto, mas não na lista de perfis. | Adicionar `sector_inspector` (Fiscal setorial) com as mesmas permissões do fiscal técnico, restritas às unidades do seu escopo. |
 | F5 | O Jurídico emite parecer, não aprova o ato. | Na matriz, "A (parecer)" significa registrar parecer obrigatório antes da aprovação da autoridade, não substituí-la. |
 | F6 | Fornecedores usarão o Portal (fase 09) e não são servidores do órgão. | Mesmo realm, cliente OIDC `portal` próprio, vínculo do tipo fornecedor (não `memberships` de servidor). Fronteira já prevista; nada implementado agora. |
 | F7 | O escopo "somente contratos em que estou designado" depende das designações, que só existem na fase 03. | Na fase 01, perfis com escopo "D" ficam sem acesso a dados de contratos (não existem ainda); a regra entra junto com as designações. |
-| **F8 Decisão** | Uma prefeitura pode ter secretarias e fundos com CNPJ próprio que contratam separadamente. | Tenant = entidade contratante com CNPJ próprio. Um usuário pode pertencer a vários tenants e alternar pelo seletor de órgão. Unidades sem CNPJ próprio são `organizational_units`. |
+| F8 ✓ | Uma prefeitura pode ter secretarias e fundos com CNPJ próprio que contratam separadamente. | Tenant = cliente do NexMind. Cada CNPJ contratante é uma `organization` do cliente; contratos, empenhos e PNCP usam o CNPJ dessa entidade. Secretarias sem CNPJ são unidades. Se uma entidade exigir separação total (contrato SaaS e dados próprios), vira outro tenant. |
 | F9 | Um administrador do órgão que também tenha perfil de aprovação concentra poder. | Regra `admin_vs_business` gera alerta (configurável para bloqueio) e aparece no relatório do controle interno. |
