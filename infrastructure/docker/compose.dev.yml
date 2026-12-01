@@ -111,6 +111,7 @@ services:
     environment:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?defina no .env}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?defina no .env}
+      S3_BUCKET: ${S3_BUCKET:-nexmind-files}
     ports:
       - '127.0.0.1:${S3_PORT:-9000}:9000'
     volumes:
@@ -119,29 +120,16 @@ services:
       - ../seaweedfs/start.sh:/etc/seaweedfs/start.sh:ro
     networks: [data]
     healthcheck:
+      # Só fica saudável depois que o bucket da aplicação existe.
       test:
         [
           'CMD-SHELL',
-          'wget -q -O /dev/null http://127.0.0.1:9333/cluster/status && wget -q -O /dev/null http://127.0.0.1:9000/status',
+          'test -f /tmp/bucket-ready && wget -q -O /dev/null http://127.0.0.1:9000/status',
         ]
       interval: 5s
       timeout: 5s
       retries: 30
       start_period: 10s
-
-  # Cria o bucket da aplicação (idempotente) e encerra.
-  s3-init:
-    image: chrislusf/seaweedfs:latest
-    entrypoint: ['/bin/sh', '/etc/seaweedfs/create-bucket.sh']
-    environment:
-      S3_BUCKET: ${S3_BUCKET:-nexmind-files}
-    volumes:
-      - ../seaweedfs/create-bucket.sh:/etc/seaweedfs/create-bucket.sh:ro
-    depends_on:
-      s3:
-        condition: service_healthy
-    networks: [data]
-    restart: 'no'
 
   mailpit:
     <<: *restart
