@@ -1,0 +1,376 @@
+# Modelo de dados da fundação
+
+> **Status:** proposta da Entrega 1 (sem código). Os nomes de tabelas e colunas seguem o glossário do PROMPT 01: código em inglês, interface em português.
+
+## 1. Organização física
+
+| Schema | Conteúdo | Fase |
+|---|---|---|
+| `core` | NexMind Core: tenants, organização, identidade, acesso, planos, plataforma, auditoria, outbox | 01 |
+| `contracts` | NexContratos: contratos, atas, aditivos, fiscalização, financeiro... | criado vazio na 01, populado a partir da 02 |
+| `planning`, `bidding`, `warehouse` | NexPlanGov, GovBid, NexAlmox | reservados |
+
+Extensões: `pgcrypto` (hash e `gen_random_bytes`), `vector` (pgvector, só habilitada), `citext` (e-mails), `btree_gist` (restrições de vigência em fases futuras).
+
+### 1.1 Papéis do banco
+
+| Papel | Uso | Atributos |
+|---|---|---|
+| `nexmind_owner` | Dono dos objetos; usado só pelas migrações | `NOLOGIN` fora do pipeline de migração |
+| `nexmind_app` | Conexão da API e do worker | `LOGIN`, **sem** `BYPASSRLS`, sem `UPDATE`/`DELETE` em `audit_logs` e `access_logs` |
+| `nexmind_platform` | Rotas do Painel NexMind que leem dados agregados de vários tenants | `LOGIN`, sem `BYPASSRLS`; políticas próprias liberam leitura via `app.platform_scope = 'on'` apenas em visões agregadas e tabelas SaaS |
+| `nexmind_readonly` | Relatórios e backups lógicos | somente leitura, sujeito a RLS |
+
+### 1.2 Convenções
+
+- Chave primária `id uuid` com **UUID v7** gerado na aplicação (ordenável no tempo, bom para índices B-tree).
+- Toda tabela institucional tem `tenant_id uuid not null`, `created_at timestamptz`, `updated_at timestamptz`, `created_by uuid`, `updated_by uuid`.
+- Entidades de negócio têm `deleted_at timestamptz` (exclusão lógica). Registros com valor legal nunca são excluídos fisicamente.
+- Chave única composta `(tenant_id, id)` em toda tabela institucional, para permitir **chaves estrangeiras compostas** que impedem relacionar linhas de órgãos diferentes.
+- Valores e quantidades: `numeric(18,2)` para dinheiro, `numeric(18,4)` para quantidades. Nunca `float`/`real`.
+- Números de documento (contrato, processo, empenho, nota fiscal): `text`.
+- Datas legais: `effective_date date` (data efetiva) separada de `created_at` (data de registro).
+- Controle otimista: coluna `version integer` em entidades editáveis concorrentemente.
+
+## 2. Diagrama entidade-relacionamento (schema `core`)
+
+```mermaid
+erDiagram
+  TENANTS ||--|| ORGANIZATIONS : "possui"
+  TENANTS ||--o{ ORGANIZATIONAL_UNITS : "possui"
+  ORGANIZATIONAL_UNITS ||--o{ ORGANIZATIONAL_UNITS : "subordina"
+  ORGANIZATIONAL_UNITS ||--o{ DEPARTMENTS : "agrupa"
+
+  USERS ||--o{ MEMBERSHIPS : "associa-se"
+  TENANTS ||--o{ MEMBERSHIPS : "tem"
+  MEMBERSHIPS ||--o{ USER_ROLES : "recebe"
+  ROLES ||--o{ USER_ROLES : "atribuído em"
+  ORGANIZATIONAL_UNITS |o--o{ USER_ROLES : "escopo opcional"
+  ROLES ||--o{ ROLE_PERMISSIONS : "concede"
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : "concedida em"
+  TENANTS ||--o{ ROLES : "define"
+  TENANTS ||--o{ SOD_RULES : "configura"
+
+  PRODUCTS ||--o{ PRODUCT_MODULES : "contém"
+  PLANS ||--o{ PLAN_MODULES : "inclui"
+  PRODUCT_MODULES ||--o{ PLAN_MODULES : "incluído em"
+  TENANTS ||--o{ SUBSCRIPTIONS : "assina"
+  PLANS ||--o{ SUBSCRIPTIONS : "assinado em"
+  TENANTS ||--o{ TENANT_PRODUCTS : "contrata"
+  PRODUCTS ||--o{ TENANT_PRODUCTS : "contratado em"
+  TENANTS ||--o{ TENANT_MODULES : "ativa"
+  PRODUCT_MODULES ||--o{ TENANT_MODULES : "ativado em"
+  TENANTS ||--o{ TENANT_LIMITS : "limita"
+  TENANTS ||--o{ USAGE_COUNTERS : "mede"
+
+  TENANTS ||--o{ NOTIFICATIONS : "emite"
+  USERS ||--o{ NOTIFICATIONS : "recebe"
+  TENANTS ||--o{ FILES : "armazena"
+  TENANTS ||--o{ TENANT_SETTINGS : "parametriza"
+  TENANTS |o--o{ FEATURE_FLAGS : "sobrepõe"
+  TENANTS ||--o{ AUDIT_LOGS : "audita"
+  TENANTS |o--o{ ACCESS_LOGS : "registra"
+  TENANTS ||--o{ OUTBOX_EVENTS : "publica"
+  TENANTS ||--o{ SUPPORT_ACCESS_GRANTS : "autoriza"
+
+  PLATFORM_USERS ||--o{ SUPPORT_ACCESS_GRANTS : "solicita"
+
+  TENANTS {
+    uuid id PK
+    text slug UK "usado no seletor de órgão"
+    text name
+    text legal_name
+    text cnpj UK "validado com dígito"
+    text sphere "municipal | estadual | federal | estatal"
+    text legal_regime "lei_14133 | lei_13303"
+    text status "trial | active | suspended | terminated"
+    text timezone "America/Sao_Paulo"
+    timestamptz terminated_at
+  }
+  ORGANIZATIONS {
+    uuid id PK
+    uuid tenant_id FK
+    text name
+    text cnpj
+    text ibge_code
+    text uf
+  }
+  ORGANIZATIONAL_UNITS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid parent_id FK "hierarquia"
+    text name
+    text acronym
+    boolean is_managing_unit "unidade gestora"
+    text uasg_code "opcional"
+    text siafi_code "opcional"
+    ltree path "consulta de subárvore"
+    timestamptz deleted_at
+  }
+  DEPARTMENTS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid organizational_unit_id FK
+    text name
+  }
+  USERS {
+    uuid id PK
+    text keycloak_subject UK "sub do token"
+    citext email UK
+    text full_name
+    text cpf_encrypted "pgcrypto, opcional"
+    text cpf_hash "busca exata"
+    text status "active | blocked"
+  }
+  MEMBERSHIPS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    text job_title "cargo"
+    text registration_number "matrícula"
+    text status "invited | active | suspended | revoked"
+    date valid_from
+    date valid_until
+  }
+  ROLES {
+    uuid id PK
+    uuid tenant_id FK "null = perfil padrão do sistema"
+    text code UK "tenant_admin, contract_manager..."
+    text name
+    boolean is_system
+  }
+  PERMISSIONS {
+    uuid id PK
+    text code UK "modulo:recurso:acao"
+    text module_code
+    text description
+    boolean requires_reason "exige motivação"
+  }
+  ROLE_PERMISSIONS {
+    uuid role_id FK
+    uuid permission_id FK
+    uuid tenant_id FK
+  }
+  USER_ROLES {
+    uuid id PK
+    uuid tenant_id FK
+    uuid membership_id FK
+    uuid role_id FK
+    uuid organizational_unit_id FK "escopo opcional"
+    boolean include_subunits
+    date valid_from
+    date valid_until
+  }
+  SOD_RULES {
+    uuid id PK
+    uuid tenant_id FK
+    text code "ex.: measurement_register_vs_attest"
+    text first_permission
+    text second_permission
+    boolean enabled
+  }
+  PRODUCTS {
+    uuid id PK
+    text code UK "contracts, planning, bidding, warehouse"
+    text name
+  }
+  PRODUCT_MODULES {
+    uuid id PK
+    uuid product_id FK
+    text code UK "contracts.inspection..."
+    text name
+    boolean is_premium
+  }
+  PLANS {
+    uuid id PK
+    text code UK
+    text name
+    integer max_users
+    bigint max_storage_bytes
+  }
+  PLAN_MODULES {
+    uuid plan_id FK
+    uuid product_module_id FK
+  }
+  SUBSCRIPTIONS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid plan_id FK
+    text status
+    date starts_on
+    date ends_on
+  }
+  TENANT_PRODUCTS {
+    uuid tenant_id FK
+    uuid product_id FK
+    text status
+  }
+  TENANT_MODULES {
+    uuid tenant_id FK
+    uuid product_module_id FK
+    text source "plan | addon | trial"
+    boolean enabled
+    date valid_until
+  }
+  TENANT_LIMITS {
+    uuid tenant_id FK
+    text limit_code "users, storage_bytes..."
+    bigint limit_value
+  }
+  USAGE_COUNTERS {
+    uuid tenant_id FK
+    text counter_code
+    date period
+    bigint value
+  }
+  NOTIFICATIONS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    text type
+    text title
+    jsonb payload
+    text channel "in_app | email"
+    timestamptz read_at
+  }
+  FILES {
+    uuid id PK
+    uuid tenant_id FK
+    text bucket
+    text object_key
+    text original_name
+    text mime_type
+    bigint size_bytes
+    text sha256
+    text status "pending | stored | rejected"
+  }
+  FEATURE_FLAGS {
+    uuid id PK
+    uuid tenant_id FK "null = global"
+    text code
+    boolean enabled
+  }
+  TENANT_SETTINGS {
+    uuid tenant_id FK
+    text key "ex.: legal.limits.dispensa_valor"
+    jsonb value
+    boolean requires_local_validation
+  }
+  AUDIT_LOGS {
+    uuid id PK
+    uuid tenant_id FK
+    bigint sequence "por tenant"
+    timestamptz occurred_at
+    uuid actor_user_id
+    text actor_type "user | support | system"
+    text action
+    text entity_type
+    uuid entity_id
+    jsonb before_data "mascarado"
+    jsonb after_data "mascarado"
+    text reason
+    inet ip
+    text user_agent
+    text correlation_id
+    bytea prev_hash
+    bytea hash
+  }
+  ACCESS_LOGS {
+    uuid id PK
+    uuid tenant_id FK "nullable"
+    uuid user_id
+    text event "login | logout | login_failed | support_access"
+    inet ip
+    text user_agent
+    timestamptz occurred_at
+  }
+  OUTBOX_EVENTS {
+    uuid id PK
+    uuid tenant_id FK
+    text event_type "contracts.contract.signed..."
+    integer event_version
+    jsonb payload
+    text status "pending | published | failed"
+    integer attempts
+    timestamptz published_at
+  }
+  PLATFORM_USERS {
+    uuid id PK
+    text keycloak_subject UK
+    text role "superadmin | support | billing"
+  }
+  SUPPORT_ACCESS_GRANTS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid platform_user_id FK
+    text reason
+    timestamptz starts_at
+    timestamptz expires_at
+    uuid approved_by
+  }
+```
+
+Observações:
+
+- `products`, `product_modules`, `plans`, `plan_modules`, `permissions` e `platform_users` são **catálogos globais** (sem `tenant_id`, sem RLS de tenant, escrita só pelo papel de plataforma).
+- `roles` com `tenant_id` nulo são os perfis padrão do sistema, copiados como modelo para cada órgão novo; o órgão pode criar perfis próprios.
+- `organizational_units.path` usa a extensão `ltree` para consultar subárvores (escopo de perfil com `include_subunits`). Se preferirmos evitar a extensão, a alternativa é CTE recursiva com índice em `parent_id`.
+
+## 3. Row-Level Security
+
+Toda tabela com `tenant_id` recebe:
+
+```sql
+ALTER TABLE core.organizational_units ENABLE ROW LEVEL SECURITY;
+ALTER TABLE core.organizational_units FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation ON core.organizational_units
+  USING      (tenant_id = core.current_tenant_id())
+  WITH CHECK (tenant_id = core.current_tenant_id());
+```
+
+com a função:
+
+```sql
+CREATE FUNCTION core.current_tenant_id() RETURNS uuid
+LANGUAGE sql STABLE AS $$
+  SELECT nullif(current_setting('app.tenant_id', true), '')::uuid
+$$;
+```
+
+- Sem `SET LOCAL app.tenant_id`, a função retorna `NULL`, a comparação nunca é verdadeira e **nenhuma linha é retornada** (requisito "consulta sem contexto").
+- `SET LOCAL` vale só para a transação. A API abre toda operação em transação (`db.transaction`) e define o contexto como primeira instrução. Ao devolver a conexão ao pool, o contexto já foi descartado (requisito "não vaza entre requisições").
+- `tenants` tem política própria: o usuário de um órgão só enxerga a linha do próprio tenant.
+- `audit_logs` e `access_logs`: `GRANT INSERT, SELECT` para `nexmind_app`, sem `UPDATE`/`DELETE`, e trigger `BEFORE UPDATE OR DELETE` que lança erro mesmo para o dono (defesa em profundidade).
+
+### 3.1 Cadeia de hashes da auditoria
+
+```
+hash(n) = SHA-256( prev_hash(n) || canonical_json(evento n sem hash) )
+prev_hash(1) = SHA-256('nexmind:' || tenant_id)
+```
+
+A inserção usa `pg_advisory_xact_lock(hashtext(tenant_id))` para serializar a sequência de cada órgão sem bloquear os demais. O endpoint `GET /v1/audit/integrity` recalcula a cadeia (em lotes) e aponta o primeiro elo quebrado, se houver.
+
+## 4. Testes obrigatórios de isolamento (Etapa B)
+
+| # | Cenário | Verificação |
+|---|---|---|
+| 1 | Tenant A consulta seus dados | retorna só linhas de A |
+| 2 | Tenant A tenta ler dados de B (inclusive por `id` conhecido) | 0 linhas |
+| 3 | Consulta sem contexto | 0 linhas em todas as tabelas protegidas |
+| 4 | Inserir unidade de A com `parent_id` de B | erro de chave estrangeira composta |
+| 5 | Pool com 1 conexão: requisição de A seguida de B | B não vê dados de A; `current_setting` vazio após o commit |
+| 6 | Módulo inativo no plano do órgão | rota do módulo devolve 403 (RFC 7807 `module-not-enabled`) |
+
+Os testes rodam contra PostgreSQL real (Testcontainers) conectando como `nexmind_app`, nunca como superusuário.
+
+## 5. Dados pessoais (prévia do LGPD.md)
+
+| Tabela | Dado pessoal | Finalidade | Base legal (LGPD) | Tratamento |
+|---|---|---|---|---|
+| `users` | nome, e-mail, CPF | identificar o agente público responsável pelos atos | art. 7º, II e III; art. 23 | CPF cifrado + hash para busca; mascarado na auditoria |
+| `memberships` | cargo, matrícula | vincular o servidor ao órgão e à designação | art. 7º, III; art. 23 | visível só no próprio órgão |
+| `access_logs` / `audit_logs` | IP, user agent | segurança e rastreabilidade (Marco Civil, art. 15) | art. 7º, II e IX | retenção definida em política |
+
+A tabela completa, com prazos de retenção, entra em `docs/security/LGPD.md` na Etapa F.

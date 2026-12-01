@@ -1,0 +1,132 @@
+# Matriz de permissões (perfil × módulo × ação)
+
+> **Status:** proposta da Entrega 1. Os perfis são **padrões editáveis por órgão**: cada órgão pode ajustar permissões e criar perfis próprios, sempre respeitando as regras de segregação de funções da seção 4.
+
+## 1. Modelo
+
+- Permissão no formato `modulo:recurso:acao`, por exemplo `contracts:amendment:approve`.
+- Um usuário recebe perfis **por órgão** (`memberships` → `user_roles`), com **escopo opcional por unidade organizacional** (e subunidades).
+- Nos módulos de execução, o acesso de gestores e fiscais também é limitado aos **contratos em que estão designados** (escopo "D"), regra aplicada no serviço e reforçada por política RLS adicional na tabela de designações (fase 03).
+- A verificação é sempre no backend: `PermissionGuard` (permissão) + serviço (escopo e segregação). O frontend só esconde o que o usuário não pode fazer.
+- Ações que exigem **motivação** (campo `reason`) estão marcadas com ✎ e ficam gravadas na auditoria.
+
+### Perfis padrão do órgão
+
+| Código | Perfil | Papel resumido |
+|---|---|---|
+| `tenant_admin` | Administrador do órgão | Usuários, unidades, perfis, configurações. Não executa atos de gestão contratual por padrão. |
+| `competent_authority` | Autoridade competente | Aprova e assina atos: contratos, aditivos, sanções, designações. |
+| `contract_manager` | Gestor de contrato | Coordena a execução dos contratos em que é designado. |
+| `technical_inspector` | Fiscal técnico | Acompanha a execução do objeto, registra ocorrências e medições. |
+| `administrative_inspector` | Fiscal administrativo | Acompanha obrigações administrativas, trabalhistas e documentais. |
+| `contracts_office` | Área de contratos | Elabora e registra contratos, atas, aditivos e apostilamentos; publica no PNCP. |
+| `finance` | Financeiro | Empenhos, notas fiscais, liquidações, pagamentos e retenções. |
+| `legal` | Jurídico / Procuradoria | Parecer em minutas, aditivos e sanções. |
+| `internal_control` | Controle interno | **Somente leitura** de tudo, mais auditoria e verificação de integridade. |
+| `viewer` | Consulta | Leitura dos módulos liberados, sem dados pessoais sensíveis. |
+
+### Legenda
+
+| Sigla | Ação |
+|---|---|
+| **L** | Ler / consultar / exportar |
+| **C** | Criar / registrar |
+| **E** | Editar (enquanto em rascunho ou dentro da regra do módulo) |
+| **A** | Aprovar / atestar / assinar |
+| **X** | Cancelar ou excluir logicamente (✎ motivação obrigatória) |
+| **P** | Publicar / integrar (PNCP, Transparência) |
+| **—** | Sem acesso |
+| (D) | Restrito a contratos em que o usuário está designado |
+| (U) | Restrito às unidades organizacionais do escopo do perfil |
+
+## 2. Matriz por módulo
+
+| Módulo (menu) | Adm. órgão | Autoridade | Gestor | Fiscal téc. | Fiscal adm. | Área contratos | Financeiro | Jurídico | Controle int. | Consulta |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **VISÃO GERAL** | | | | | | | | | | |
+| Painel executivo | L | L | L (D) | L (D) | L (D) | L | L | L | L | L |
+| Minha área / Alertas e notificações | L | L | L | L | L | L | L | L | L | L |
+| **GESTÃO CONTRATUAL** | | | | | | | | | | |
+| Contratos | L | L A | L E (D) | L (D) | L (D) | L C E X✎ | L | L | L | L |
+| Atas de registro de preços | L | L A | L | L | L | L C E X✎ | L | L | L | L |
+| Aditivos e apostilamentos | L | L A | L C (D) | L (D) | L (D) | L C E X✎ | L | L A (parecer) | L | L |
+| Garantias | L | L | L E (D) | L (D) | L C E (D) | L C E | L | L | L | L |
+| Fornecedores | L | L | L | L | L | L C E | L | L | L | L |
+| Gestores e fiscais (designações) | L | L A | L | L | L | L C E X✎ | — | L | L | L |
+| **EXECUÇÃO E FISCALIZAÇÃO** | | | | | | | | | | |
+| Fiscalizações e ocorrências | L | L | L C E A (D) | L C E (D) | L C E (D) | L | — | L | L | L |
+| Ordens de serviço | L | L A | L C E (D) | L (D) | L (D) | L | — | — | L | L |
+| Medições e recebimentos | L | L | L A (D) | L C E (D) | L C E (D) | L | L | — | L | L |
+| Não conformidades e sanções | L | L A | L C (D) | L C (D) | L C (D) | L E | — | L A (parecer) | L | — |
+| Terceirização e conta vinculada | L | L | L E (D) | L (D) | L C E (D) | L | L C E | — | L | — |
+| Mapa de obras | L | L | L (D) | L (D) | L (D) | L | L | L | L | L |
+| **FINANCEIRO** | | | | | | | | | | |
+| Empenhos | L | L | L (D) | — | L (D) | L | L C E X✎ | — | L | L |
+| Notas fiscais e liquidações | L | L | L A (D) | L (D) | L A (D) | L | L C E | — | L | L |
+| Pagamentos | L | L A | L (D) | — | — | L | L C E | — | L | L |
+| Retenções e EFD-Reinf | L | L | — | — | L (D) | — | L C E | — | L | — |
+| Saldos contratuais | L | L | L (D) | L (D) | L (D) | L | L | L | L | L |
+| **GOVERNANÇA** | | | | | | | | | | |
+| Gestão de riscos | L | L A | L C E (D) | L C (D) | L C (D) | L C E | L | L | L | L |
+| Documentos e assinaturas | L | L A | L C A (D) | L C A (D) | L C A (D) | L C E A | L C A | L C A | L | L |
+| Integração PNCP | L | L | L | — | — | L P | L | — | L | — |
+| Transparência | L E | L | L | L | L | L P | L | L | L | L |
+| Auditoria | L | L | — | — | — | — | — | — | L (verificar integridade) | — |
+| **INTELIGÊNCIA** | | | | | | | | | | |
+| Relatórios e indicadores | L | L | L (D) | L (D) | L (D) | L | L | L | L | L |
+| NexMind AI | — | L | L (D) | L (D) | L (D) | L | L | L | L | — |
+| **ADMINISTRAÇÃO** | | | | | | | | | | |
+| Usuários | L C E X✎ | L | — | — | — | — | — | — | L | — |
+| Unidades organizacionais | L C E X✎ | L | L | L | L | L | L | L | L | L |
+| Perfis e permissões | L C E X✎ | L | — | — | — | — | — | — | L | — |
+| Importação de dados | L C | — | — | — | — | L C | L C | — | L | — |
+| Configurações do órgão | L E | L | — | — | — | — | — | — | L | — |
+
+## 3. Permissões implementadas na fase 01
+
+| Código | Descrição | Perfis padrão |
+|---|---|---|
+| `core:user:read` | Listar e ver usuários do órgão | tenant_admin, competent_authority, internal_control |
+| `core:user:invite` | Convidar usuário (cria membership) | tenant_admin |
+| `core:user:update` | Editar dados de vínculo (cargo, matrícula) | tenant_admin |
+| `core:user:suspend` ✎ | Suspender ou revogar vínculo | tenant_admin |
+| `core:org_unit:read` | Consultar unidades | todos |
+| `core:org_unit:create` / `update` | Criar e editar unidades | tenant_admin |
+| `core:org_unit:archive` ✎ | Arquivar unidade (lógico) | tenant_admin |
+| `core:role:read` | Ver perfis e permissões | tenant_admin, competent_authority, internal_control |
+| `core:role:manage` ✎ | Criar e editar perfis do órgão | tenant_admin |
+| `core:role:assign` ✎ | Atribuir perfil a usuário, com escopo | tenant_admin |
+| `core:settings:read` / `update` ✎ | Configurações do órgão | tenant_admin (update), competent_authority e internal_control (read) |
+| `core:audit:read` | Consultar trilha de auditoria | tenant_admin, competent_authority, internal_control |
+| `core:audit:verify` | Verificar integridade da cadeia de hashes | internal_control, tenant_admin |
+| `core:access_log:read` | Consultar logs de acesso | tenant_admin, internal_control |
+| `core:notification:read` | Ver as próprias notificações | todos |
+
+Os módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:contract:create`, `contracts:measurement:attest`, `contracts:payment:authorize`).
+
+## 4. Segregação de funções (validada no servidor)
+
+Regras padrão, ativas por padrão e configuráveis por órgão em `sod_rules`. A validação compara o **usuário** que praticou o primeiro ato com quem tenta o segundo, no mesmo registro.
+
+| Regra | Primeiro ato | Segundo ato (bloqueado para o mesmo usuário) |
+|---|---|---|
+| `request_vs_approve` | Solicitar (aditivo, apostilamento, designação, sanção) | Aprovar o mesmo pedido |
+| `measurement_register_vs_attest` | Registrar medição | Atestar sozinho a mesma medição |
+| `payment_register_vs_authorize` | Lançar pagamento | Autorizar o mesmo pagamento |
+| `invoice_register_vs_settle` | Registrar nota fiscal | Liquidar a mesma nota |
+| `role_assign_self` | — | Atribuir perfil a si mesmo |
+| `admin_vs_business` | Ter `tenant_admin` | Ter perfil de aprovação no mesmo órgão (alerta configurável, não bloqueio) |
+
+Toda tentativa bloqueada gera RFC 7807 `segregation-of-duties-violation` e registro em auditoria.
+
+## 5. Escopo NexMind (Painel de plataforma)
+
+Separado do escopo dos órgãos: outro cliente OIDC (`admin`), outra tabela (`platform_users`), rotas `/v1/platform/*` e guard próprio. Nenhum perfil de órgão alcança essas rotas, e nenhum perfil de plataforma lê dados de negócio de um órgão sem acesso de suporte.
+
+| Perfil de plataforma | Tenants | Planos e módulos | Limites e uso | Faturamento | Acesso de suporte a um órgão |
+|---|---|---|---|---|---|
+| `platform_superadmin` | L C E | L C E | L E | L | aprova |
+| `platform_support` | L | L | L | — | solicita ✎ (motivo, prazo, auditoria) |
+| `platform_billing` | L | L | L | L E | — |
+
+Acesso de suporte: concedido por `support_access_grants` com motivo, início e expiração, aprovado por superadmin, e todas as ações registradas na auditoria do órgão com `actor_type = support`.
