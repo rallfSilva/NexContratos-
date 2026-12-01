@@ -6,3 +6,4 @@ dist
 coverage
 docs/brand
 *.svg
+packages/database/migrations

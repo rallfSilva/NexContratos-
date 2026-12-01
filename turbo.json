@@ -28,9 +28,11 @@
       "cache": false
     },
     "db:migrate": {
+      "dependsOn": ["^build"],
       "cache": false
     },
     "db:seed": {
+      "dependsOn": ["^build"],
       "cache": false
     }
   }

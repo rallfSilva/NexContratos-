@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Utilitários compartilhados: documentos (CPF/CNPJ), moeda, datas e erros",
+  "description": "Utilit\u00e1rios compartilhados: documentos (CPF/CNPJ), moeda, datas e erros",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -21,6 +21,7 @@
     "@nexmind/config": "workspace:*",
     "eslint": "^9.39.0",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@types/node": "^24.0.0"
   }
 }
