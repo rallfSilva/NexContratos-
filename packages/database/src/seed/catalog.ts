@@ -1,0 +1,189 @@
+/**
+ * Catálogos da plataforma: produtos, módulos, permissões e perfis padrão.
+ * Fonte: docs/product/MODULES.md e docs/security/PERMISSIONS_MATRIX.md.
+ */
+
+export const PRODUCTS = [
+  { code: 'contracts', name: 'NexContratos' },
+  { code: 'planning', name: 'NexPlanGov' },
+  { code: 'bidding', name: 'NexMind GovBid' },
+  { code: 'warehouse', name: 'NexAlmox' },
+] as const;
+
+export const CONTRACT_MODULES = [
+  { code: 'contracts.registry', name: 'Cadastros base e fornecedores', isPremium: false },
+  { code: 'contracts.import', name: 'Importação de dados', isPremium: false },
+  { code: 'contracts.core', name: 'Contratos e designações', isPremium: false },
+  { code: 'contracts.price_registration', name: 'Atas de registro de preços', isPremium: false },
+  { code: 'contracts.amendments', name: 'Aditivos, apostilamentos e garantias', isPremium: false },
+  { code: 'contracts.alerts', name: 'Alertas e tarefas', isPremium: false },
+  { code: 'contracts.documents', name: 'Documentos e assinaturas', isPremium: false },
+  { code: 'contracts.inspection', name: 'Fiscalização', isPremium: false },
+  { code: 'contracts.inspection_mobile', name: 'Fiscalização mobile offline', isPremium: true },
+  { code: 'contracts.finance', name: 'Financeiro', isPremium: false },
+  { code: 'contracts.outsourcing', name: 'Terceirização e conta vinculada', isPremium: true },
+  { code: 'contracts.supplier_portal', name: 'Portal do Fornecedor', isPremium: false },
+  { code: 'contracts.risks', name: 'Gestão de riscos', isPremium: false },
+  { code: 'contracts.pncp', name: 'Integração PNCP', isPremium: false },
+  { code: 'contracts.transparency', name: 'Transparência', isPremium: true },
+  { code: 'contracts.reports', name: 'Relatórios e indicadores', isPremium: false },
+  { code: 'contracts.ai', name: 'NexMind AI', isPremium: true },
+] as const;
+
+export type ContractModuleCode = (typeof CONTRACT_MODULES)[number]['code'];
+
+const ESSENTIAL: ContractModuleCode[] = [
+  'contracts.registry',
+  'contracts.import',
+  'contracts.core',
+  'contracts.price_registration',
+  'contracts.amendments',
+  'contracts.alerts',
+  'contracts.reports',
+];
+const PROFESSIONAL: ContractModuleCode[] = [
+  ...ESSENTIAL,
+  'contracts.documents',
+  'contracts.inspection',
+  'contracts.finance',
+  'contracts.risks',
+  'contracts.pncp',
+  'contracts.supplier_portal',
+];
+
+/** Planos claramente fictícios, só para desenvolvimento (decisão F3 de 01/12/2026). */
+export const DEV_PLANS = [
+  {
+    code: 'dev-essencial',
+    name: '[FICTÍCIO] Essencial',
+    description: 'Plano fictício de desenvolvimento. Não representa oferta comercial.',
+    maxUsers: 25,
+    maxStorageBytes: 10 * 1024 ** 3,
+    modules: ESSENTIAL,
+  },
+  {
+    code: 'dev-profissional',
+    name: '[FICTÍCIO] Profissional',
+    description: 'Plano fictício de desenvolvimento. Não representa oferta comercial.',
+    maxUsers: 100,
+    maxStorageBytes: 50 * 1024 ** 3,
+    modules: PROFESSIONAL,
+  },
+  {
+    code: 'dev-completo',
+    name: '[FICTÍCIO] Completo',
+    description: 'Plano fictício de desenvolvimento. Não representa oferta comercial.',
+    maxUsers: null,
+    maxStorageBytes: 200 * 1024 ** 3,
+    modules: CONTRACT_MODULES.map((m) => m.code),
+  },
+] as const;
+
+/** Permissões implementadas na fase 01 (PERMISSIONS_MATRIX.md, seção 3). */
+export const PHASE_01_PERMISSIONS = [
+  { code: 'core:user:read', description: 'Listar e ver usuários do órgão', requiresReason: false },
+  { code: 'core:user:invite', description: 'Convidar usuário', requiresReason: false },
+  { code: 'core:user:update', description: 'Editar dados de vínculo', requiresReason: false },
+  { code: 'core:user:suspend', description: 'Suspender ou revogar vínculo', requiresReason: true },
+  {
+    code: 'core:org_unit:read',
+    description: 'Consultar entidades e unidades',
+    requiresReason: false,
+  },
+  {
+    code: 'core:org_unit:create',
+    description: 'Criar entidades e unidades',
+    requiresReason: false,
+  },
+  {
+    code: 'core:org_unit:update',
+    description: 'Editar entidades e unidades',
+    requiresReason: false,
+  },
+  { code: 'core:org_unit:archive', description: 'Arquivar unidade', requiresReason: true },
+  { code: 'core:role:read', description: 'Ver perfis e permissões', requiresReason: false },
+  { code: 'core:role:manage', description: 'Criar e editar perfis do órgão', requiresReason: true },
+  { code: 'core:role:assign', description: 'Atribuir perfil a usuário', requiresReason: true },
+  { code: 'core:settings:read', description: 'Ver configurações do órgão', requiresReason: false },
+  {
+    code: 'core:settings:update',
+    description: 'Alterar configurações do órgão',
+    requiresReason: true,
+  },
+  { code: 'core:audit:read', description: 'Consultar trilha de auditoria', requiresReason: false },
+  {
+    code: 'core:audit:verify',
+    description: 'Verificar integridade da cadeia de hashes',
+    requiresReason: false,
+  },
+  { code: 'core:access_log:read', description: 'Consultar logs de acesso', requiresReason: false },
+  {
+    code: 'core:notification:read',
+    description: 'Ver as próprias notificações',
+    requiresReason: false,
+  },
+] as const;
+
+type PermissionCode = (typeof PHASE_01_PERMISSIONS)[number]['code'];
+
+const EVERYONE: PermissionCode[] = ['core:org_unit:read', 'core:notification:read'];
+const OVERSIGHT: PermissionCode[] = [
+  ...EVERYONE,
+  'core:user:read',
+  'core:role:read',
+  'core:settings:read',
+  'core:audit:read',
+];
+
+/** Perfis padrão do órgão (inclui o Fiscal setorial, decisão F4). */
+export const SYSTEM_ROLES: { code: string; name: string; permissions: PermissionCode[] }[] = [
+  {
+    code: 'tenant_admin',
+    name: 'Administrador do órgão',
+    permissions: PHASE_01_PERMISSIONS.map((p) => p.code),
+  },
+  { code: 'competent_authority', name: 'Autoridade competente', permissions: OVERSIGHT },
+  { code: 'contract_manager', name: 'Gestor de contrato', permissions: EVERYONE },
+  { code: 'technical_inspector', name: 'Fiscal técnico', permissions: EVERYONE },
+  { code: 'sector_inspector', name: 'Fiscal setorial', permissions: EVERYONE },
+  { code: 'administrative_inspector', name: 'Fiscal administrativo', permissions: EVERYONE },
+  { code: 'contracts_office', name: 'Área de contratos', permissions: EVERYONE },
+  { code: 'finance', name: 'Financeiro', permissions: EVERYONE },
+  { code: 'legal', name: 'Jurídico', permissions: EVERYONE },
+  {
+    code: 'internal_control',
+    name: 'Controle interno',
+    permissions: [...OVERSIGHT, 'core:audit:verify', 'core:access_log:read'],
+  },
+  { code: 'viewer', name: 'Consulta', permissions: EVERYONE },
+];
+
+/** Segregação de funções padrão (PERMISSIONS_MATRIX.md, seção 4). */
+export const DEFAULT_SOD_RULES = [
+  { code: 'request_vs_approve', firstPermission: null, secondPermission: 'approve', mode: 'block' },
+  {
+    code: 'measurement_register_vs_attest',
+    firstPermission: 'contracts:measurement:create',
+    secondPermission: 'contracts:measurement:attest',
+    mode: 'block',
+  },
+  {
+    code: 'payment_register_vs_authorize',
+    firstPermission: 'contracts:payment:create',
+    secondPermission: 'contracts:payment:authorize',
+    mode: 'block',
+  },
+  {
+    code: 'invoice_register_vs_settle',
+    firstPermission: 'contracts:invoice:create',
+    secondPermission: 'contracts:settlement:create',
+    mode: 'block',
+  },
+  {
+    code: 'role_assign_self',
+    firstPermission: null,
+    secondPermission: 'core:role:assign',
+    mode: 'block',
+  },
+  { code: 'admin_vs_business', firstPermission: null, secondPermission: 'approve', mode: 'warn' },
+] as const;

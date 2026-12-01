@@ -33,20 +33,8 @@ CREATE EXTENSION IF NOT EXISTS ltree;
 CREATE EXTENSION IF NOT EXISTS btree_gist;
 CREATE EXTENSION IF NOT EXISTS vector;  -- pgvector: apenas habilitada, uso futuro do NexMind AI
 
--- Um schema por domínio (ADR-000). planning, bidding e warehouse ficam reservados.
-CREATE SCHEMA core      AUTHORIZATION nexmind_owner;
-CREATE SCHEMA contracts AUTHORIZATION nexmind_owner;
-
-GRANT USAGE ON SCHEMA core, contracts TO nexmind_app, nexmind_platform, nexmind_readonly;
-
--- Privilégios padrão para tabelas criadas pelas migrações (o dono é nexmind_owner).
--- Auditoria recebe REVOKE específico de UPDATE/DELETE na migração da Etapa D.
-ALTER DEFAULT PRIVILEGES FOR ROLE nexmind_owner IN SCHEMA core, contracts
-  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO nexmind_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE nexmind_owner IN SCHEMA core, contracts
-  GRANT USAGE, SELECT ON SEQUENCES TO nexmind_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE nexmind_owner IN SCHEMA core, contracts
-  GRANT SELECT ON TABLES TO nexmind_readonly;
+-- Schemas, tabelas, RLS e privilégios são criados pelas migrações (packages/database),
+-- executadas como nexmind_owner. Aqui ficam só o que exige superusuário.
 SQL
 
-echo "nexmind: papéis, schemas e extensões criados."
+echo "nexmind: papéis e extensões criados. Rode pnpm db:migrate para criar os schemas."

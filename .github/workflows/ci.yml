@@ -25,6 +25,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
+      - name: Schema Drizzle e migrações estão em sincronia
+        run: pnpm --filter @nexmind/database db:check-drift
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
@@ -49,6 +51,14 @@ jobs:
       - run: cp .env.example .env
       - name: Sobe a infraestrutura e espera os health checks
         run: docker compose -f infrastructure/docker/compose.dev.yml --env-file .env up -d --wait --wait-timeout 300
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migrações e seed de desenvolvimento
+        run: pnpm db:migrate && pnpm db:seed
       - name: Constrói os apps e espera os health checks
         run: docker compose -f infrastructure/docker/compose.dev.yml --env-file .env --profile apps up -d --build --wait --wait-timeout 600
       - name: Verifica API e frontends

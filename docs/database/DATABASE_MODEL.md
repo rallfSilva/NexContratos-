@@ -383,3 +383,10 @@ Os testes rodam contra PostgreSQL real (Testcontainers) conectando como `nexmind
 | `access_logs` / `audit_logs` | IP, user agent    | segurança e rastreabilidade (Marco Civil, art. 15)  | art. 7º, II e IX           | retenção definida em política                         |
 
 A tabela completa, com prazos de retenção, entra em `docs/security/LGPD.md` na Etapa F.
+
+## 6. Implementação (Etapa B)
+
+- Schema Drizzle em `packages/database/src/schema/core/*`; migrações em `packages/database/migrations` (`0000` gerada pelo drizzle-kit, `0001` escrita à mão com RLS, privilégios, funções e triggers). O CI falha se o schema e as migrações divergirem.
+- O script de inicialização do PostgreSQL cria só papéis e extensões; schemas, tabelas e privilégios vêm das migrações, executadas como `nexmind_owner`.
+- Ajustes em relação ao diagrama acima: `feature_flags` virou catálogo global, com sobreposição por cliente em `tenant_feature_flags`; `organizational_units.path` (ltree) ficou para quando houver consulta de subárvore com volume que justifique, usando por ora `parent_id` com índice; `sod_rules` ganhou `mode` (`block` ou `warn`).
+- Detalhes do isolamento e dos testes: [MULTI_TENANCY.md](../security/MULTI_TENANCY.md).

@@ -1,0 +1,56 @@
+# Multi-tenancy e isolamento entre clientes
+
+> Implementado na Etapa B. Decisão em [ADR-002](../decisions/ADR-002-MULTI-TENANCY-RLS.md); modelo em [DATABASE_MODEL.md](../database/DATABASE_MODEL.md).
+
+## Vocabulário
+
+| Termo                             | No banco                    | Exemplo                                                     |
+| --------------------------------- | --------------------------- | ----------------------------------------------------------- |
+| Cliente (tenant)                  | `core.tenants`              | Prefeitura de Exemplo do Norte                              |
+| Entidade contratante (CNPJ)       | `core.organizations`        | Prefeitura (administração direta), Fundo Municipal de Saúde |
+| Unidade organizacional            | `core.organizational_units` | Secretaria de Educação, UBS Centro                          |
+| Vínculo do servidor com o cliente | `core.memberships`          | Ana, administradora, ativa                                  |
+| Perfil atribuído, com escopo      | `core.user_roles`           | Gestora, restrita ao Fundo de Saúde                         |
+
+O isolamento **entre clientes** é garantido pelo banco (RLS). O isolamento **entre entidades e unidades do mesmo cliente** (o gestor da Saúde não vê contratos da Educação) é feito pelo escopo dos perfis, no serviço, a partir da Etapa C.
+
+## Camadas de proteção
+
+1. **Papéis do banco** (`infrastructure/postgres/init`): `nexmind_owner` (migrações), `nexmind_app` (API e worker), `nexmind_platform` (Painel NexMind), `nexmind_readonly`. Nenhum é superusuário nem tem `BYPASSRLS`.
+2. **RLS forçado** (`migrations/0001_rls_grants_and_functions.sql`): toda tabela com `tenant_id` recebe `ENABLE` + `FORCE ROW LEVEL SECURITY` e a política `tenant_isolation` (`tenant_id = core.current_tenant_id()` em leitura e escrita). Tabelas novas devem chamar `select core.apply_tenant_rls('schema.tabela')` na migração; um teste falha se alguma tabela com `tenant_id` ficar sem RLS.
+3. **Contexto por transação**: `withTenantContext(db, { tenantId, userId, correlationId }, fn)` abre a transação e define `app.tenant_id`, `app.user_id` e `app.correlation_id` com `set_config(..., true)` (equivalente a `SET LOCAL`). O valor some no `COMMIT` ou `ROLLBACK`.
+4. **Sem contexto, nada aparece**: `core.current_tenant_id()` devolve `NULL` e a comparação nunca é verdadeira.
+5. **Chaves estrangeiras compostas** `(tenant_id, id)`: mesmo um superusuário não consegue ligar uma unidade de um cliente a uma entidade de outro.
+6. **Privilégios por papel**: a aplicação não cria clientes, não altera catálogos (planos, módulos, permissões), não acessa `platform_users` e não altera nem apaga a trilha de auditoria (que também tem trigger de bloqueio, válido até para o dono).
+7. **Painel NexMind**: o papel de plataforma vê clientes, assinaturas, módulos e limites, mas **não tem permissão** nas tabelas de negócio.
+
+## Casos especiais
+
+| Tabela                                            | Regra                                                                                                                                                    |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core.tenants`                                    | A aplicação vê e edita só o próprio cliente; o papel de plataforma vê todos.                                                                             |
+| `core.users` (identidade global, sem `tenant_id`) | Visível para o próprio usuário (`app.user_id`) e para quem tem vínculo no mesmo cliente.                                                                 |
+| `core.access_logs`                                | Login antes da escolha do cliente grava `tenant_id` nulo; leitura só no contexto do cliente.                                                             |
+| Login                                             | `core.resolve_identity(subject)` (SECURITY DEFINER) devolve só os vínculos ativos do `sub` autenticado, antes de existir contexto.                       |
+| Módulos por plano                                 | `core.module_enabled('contracts.inspection')` considera o plano, a validade e a situação do cliente. A API usará essa função no `ModuleGuard` (Etapa C). |
+
+## Regras para quem desenvolve
+
+- Toda consulta institucional passa por `withTenantContext`. Nunca conecte a API como `nexmind_owner` ou superusuário.
+- O `tenantId` vem da membership validada do usuário autenticado, nunca do corpo da requisição.
+- Tabela nova com `tenant_id`: inclua `unique (tenant_id, id)`, FKs compostas para outras tabelas do cliente e `core.apply_tenant_rls(...)` na migração.
+- Mudou o schema Drizzle? Rode `pnpm --filter @nexmind/database db:generate`. O CI falha se o schema e as migrações divergirem.
+
+## Testes que comprovam (packages/database/test/rls-isolation.test.ts)
+
+| #   | Cenário                                                                                                                                     | Situação |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| 1   | Cliente consulta os próprios dados                                                                                                          | ✓        |
+| 2   | Cliente não lê, não altera e não grava dados de outro                                                                                       | ✓        |
+| 3   | Sem contexto, nenhuma das tabelas com `tenant_id` devolve linhas                                                                            | ✓        |
+| 4   | Relações entre clientes são rejeitadas (inclusive para superusuário)                                                                        | ✓        |
+| 5   | Contexto não vaza após COMMIT, ROLLBACK nem em 20 transações concorrentes                                                                   | ✓        |
+| 6   | Módulo fora do plano, desativado ou de cliente suspenso fica bloqueado                                                                      | ✓        |
+| +   | Estrutura: RLS forçado em todas as tabelas, papéis sem BYPASSRLS, trilha imutável, plataforma sem dados de negócio, resolução de identidade | ✓        |
+
+Os testes sobem um PostgreSQL 18 real com Testcontainers, rodam o mesmo script de inicialização do Docker Compose, aplicam as migrações e populam os dados fictícios com os papéis reais.

@@ -10,8 +10,8 @@ Monorepo único dos produtos da **NexMind – Soluções em Tecnologia** para a 
 
 ## Situação atual
 
-> **Fase 01, Etapa A concluída:** monorepo, configuração e ambiente Docker.
-> Próxima: Etapa B (banco, migrações, RLS e testes de isolamento).
+> **Fase 01, Etapa B concluída:** banco, migrações, RLS e testes de isolamento.
+> Próxima: Etapa C (Keycloak, autenticação, RBAC e módulos por plano).
 > A Entrega 1 (arquitetura, modelo de dados e permissões) foi aprovada em 01/12/2026.
 
 ## Como executar
@@ -23,6 +23,8 @@ corepack enable
 pnpm install
 cp .env.example .env        # senhas de exemplo, só para uso local
 pnpm dev:up                 # PostgreSQL, Redis, Keycloak, S3, Mailpit e OpenTelemetry (espera os health checks)
+pnpm db:migrate             # cria schemas, tabelas, RLS e privilégios (como nexmind_owner)
+pnpm db:seed                # dados FICTÍCIOS: 2 prefeituras, 11 perfis, usuários por perfil, 3 planos
 pnpm dev                    # API, worker, NexContratos e Painel NexMind em modo desenvolvimento
 ```
 
@@ -47,13 +49,13 @@ Outros comandos:
 | `pnpm dev:down` / `pnpm dev:reset`                                                                            | Para o ambiente / para e apaga os volumes                    |
 | `docker compose -f infrastructure/docker/compose.dev.yml --env-file .env --profile apps up -d --build --wait` | Roda os apps nas imagens de produção                         |
 
-`db:migrate` e `db:seed` entram na Etapa B, e `test:e2e` (Playwright) na Etapa E.
+`test:e2e` (Playwright) entra na Etapa E. Os testes do pacote `database` sobem um PostgreSQL real com Testcontainers (precisa do Docker).
 
 ## Estrutura
 
 ```text
 apps/        api (NestJS) · worker (BullMQ) · contratos-web (Next.js) · admin (Next.js)
-packages/    config · shared · contracts · ui   (database e core-sdk chegam nas Etapas B e C)
+packages/    config · shared · contracts · ui · database   (core-sdk chega na Etapa C)
 infrastructure/  docker · postgres · keycloak · seaweedfs · monitoring
 docs/        arquitetura, banco, segurança, produto, decisões e marca
 ```
@@ -64,6 +66,7 @@ docs/        arquitetura, banco, segurança, produto, decisões e marca
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | [Arquitetura](docs/architecture/ARCHITECTURE.md)            | Análise do ambiente, diagrama SaaS, decisões, estrutura de diretórios, plano das etapas A a F |
 | [Modelo de dados](docs/database/DATABASE_MODEL.md)          | Diagrama ER do schema `core`, convenções, políticas RLS, cadeia de hashes da auditoria        |
+| [Multi-tenancy](docs/security/MULTI_TENANCY.md)             | Como o isolamento entre clientes funciona e é testado                                         |
 | [Matriz de permissões](docs/security/PERMISSIONS_MATRIX.md) | Perfil × módulo × ação, permissões da fase 01, segregação de funções, escopo de plataforma    |
 | [Módulos e fases](docs/product/MODULES.md)                  | Fases 01 a 12, navegação completa, suíte NexMind                                              |
 | [Conflitos e decisões](docs/architecture/CONFLICTS.md)      | Pontos técnicos, jurídicos e funcionais, com as decisões pedidas                              |

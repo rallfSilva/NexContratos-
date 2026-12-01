@@ -1,0 +1,44 @@
+{
+  "name": "@nexmind/database",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Schema Drizzle por domínio, migrações, seeds e helpers de RLS da suíte NexMind",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema": {
+      "types": "./dist/schema/index.d.ts",
+      "default": "./dist/schema/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:check-drift": "drizzle-kit generate --name=drift-check && git diff --exit-code --stat -- migrations && test -z \"$(git ls-files --others --exclude-standard migrations)\"",
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/cli/migrate.ts",
+    "db:seed": "tsx --env-file-if-exists=../../.env src/cli/seed.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@nexmind/config": "workspace:*",
+    "@nexmind/shared": "workspace:*",
+    "@testcontainers/postgresql": "^12.2.2",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.15.0",
+    "drizzle-kit": "^0.31.11",
+    "eslint": "^9.39.0",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,244 @@
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  check,
+  customType,
+  index,
+  inet,
+  integer,
+  jsonb,
+  primaryKey,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { auditColumns, core, pk, tstz } from './_columns.js';
+import { users } from './identity.js';
+import { tenants } from './tenancy.js';
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => 'bytea',
+});
+
+export const notifications = core.table(
+  'notifications',
+  {
+    id: pk(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id),
+    type: text().notNull(),
+    title: text().notNull(),
+    body: text(),
+    payload: jsonb().$type<Record<string, unknown>>(),
+    channel: text().notNull().default('in_app'),
+    readAt: tstz(),
+    createdAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    check('notifications_channel_check', sql`${t.channel} in ('in_app', 'email')`),
+    index('notifications_user_unread_idx').on(t.tenantId, t.userId, t.readAt),
+  ],
+);
+
+/** Metadados de objetos no S3. O conteúdo fica no bucket; aqui ficam hash e situação. */
+export const files = core.table(
+  'files',
+  {
+    id: pk(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    bucket: text().notNull(),
+    objectKey: text().notNull(),
+    originalName: text().notNull(),
+    mimeType: text().notNull(),
+    sizeBytes: bigint({ mode: 'number' }).notNull(),
+    sha256: text(),
+    status: text().notNull().default('pending'),
+    ...auditColumns,
+    deletedAt: tstz(),
+  },
+  (t) => [
+    unique('files_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('files_object_key').on(t.bucket, t.objectKey),
+    check('files_status_check', sql`${t.status} in ('pending', 'stored', 'rejected')`),
+    check('files_sha256_format', sql`${t.sha256} is null or ${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('files_size_positive', sql`${t.sizeBytes} >= 0`),
+  ],
+);
+
+/** Feature flags: globais (tenant_id nulo, catálogo de plataforma). */
+export const featureFlags = core.table('feature_flags', {
+  code: text().primaryKey(),
+  description: text(),
+  enabled: boolean().notNull().default(false),
+  updatedAt: tstz().defaultNow().notNull(),
+});
+
+/** Sobreposição de feature flag por cliente. */
+export const tenantFeatureFlags = core.table(
+  'tenant_feature_flags',
+  {
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    flagCode: text()
+      .notNull()
+      .references(() => featureFlags.code),
+    enabled: boolean().notNull(),
+    ...auditColumns,
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.flagCode] })],
+);
+
+/** Parâmetros do cliente, inclusive regras legais que variam por ente (CONFLICTS.md J1). */
+export const tenantSettings = core.table(
+  'tenant_settings',
+  {
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    key: text().notNull(),
+    value: jsonb().notNull(),
+    requiresLocalValidation: boolean().notNull().default(false),
+    ...auditColumns,
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.key] }),
+    check('tenant_settings_key_format', sql`${t.key} ~ '^[a-z0-9_]+(\\.[a-z0-9_]+)*$'`),
+  ],
+);
+
+/**
+ * Trilha de auditoria: somente inserção (sem UPDATE/DELETE para a aplicação, por
+ * permissão e por trigger). A cadeia de hashes é preenchida na Etapa D.
+ */
+export const auditLogs = core.table(
+  'audit_logs',
+  {
+    id: pk(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    sequence: bigint({ mode: 'number' }).notNull(),
+    occurredAt: tstz().defaultNow().notNull(),
+    actorUserId: uuid(),
+    actorType: text().notNull(),
+    action: text().notNull(),
+    entityType: text().notNull(),
+    entityId: uuid(),
+    beforeData: jsonb(),
+    afterData: jsonb(),
+    reason: text(),
+    ip: inet(),
+    userAgent: text(),
+    correlationId: text(),
+    prevHash: bytea(),
+    hash: bytea(),
+  },
+  (t) => [
+    unique('audit_logs_tenant_sequence_key').on(t.tenantId, t.sequence),
+    check('audit_logs_actor_type_check', sql`${t.actorType} in ('user', 'support', 'system')`),
+    index('audit_logs_entity_idx').on(t.tenantId, t.entityType, t.entityId),
+    index('audit_logs_occurred_idx').on(t.tenantId, t.occurredAt),
+  ],
+);
+
+/** Logs de acesso (login, logout, falhas, acesso de suporte). tenant_id pode ser nulo antes da escolha do cliente. */
+export const accessLogs = core.table(
+  'access_logs',
+  {
+    id: pk(),
+    tenantId: uuid().references(() => tenants.id),
+    userId: uuid(),
+    event: text().notNull(),
+    ip: inet(),
+    userAgent: text(),
+    correlationId: text(),
+    occurredAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    check(
+      'access_logs_event_check',
+      sql`${t.event} in ('login', 'logout', 'login_failed', 'token_refresh', 'support_access')`,
+    ),
+    index('access_logs_tenant_occurred_idx').on(t.tenantId, t.occurredAt),
+  ],
+);
+
+/** Eventos de integração gravados na mesma transação do fato de negócio (INTEGRATIONS.md). */
+export const outboxEvents = core.table(
+  'outbox_events',
+  {
+    id: pk(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    eventType: text().notNull(),
+    eventVersion: integer().notNull().default(1),
+    payload: jsonb().notNull(),
+    correlationId: text(),
+    actorUserId: uuid(),
+    status: text().notNull().default('pending'),
+    attempts: integer().notNull().default(0),
+    lastError: text(),
+    occurredAt: tstz().defaultNow().notNull(),
+    publishedAt: tstz(),
+  },
+  (t) => [
+    check('outbox_events_status_check', sql`${t.status} in ('pending', 'published', 'failed')`),
+    check('outbox_events_type_format', sql`${t.eventType} ~ '^[a-z]+\\.[a-z_]+\\.[a-z_]+$'`),
+    index('outbox_events_pending_idx').on(t.status, t.occurredAt),
+  ],
+);
+
+/** Equipe NexMind (Painel de plataforma). Separada dos usuários dos clientes. */
+export const platformUsers = core.table(
+  'platform_users',
+  {
+    id: pk(),
+    keycloakSubject: text().notNull(),
+    email: text().notNull(),
+    fullName: text().notNull(),
+    role: text().notNull(),
+    isActive: boolean().notNull().default(true),
+    createdAt: tstz().defaultNow().notNull(),
+    updatedAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('platform_users_keycloak_subject_key').on(t.keycloakSubject),
+    check(
+      'platform_users_role_check',
+      sql`${t.role} in ('platform_superadmin', 'platform_support', 'platform_billing')`,
+    ),
+  ],
+);
+
+/** Acesso de suporte a um cliente: motivo, prazo e aprovação obrigatórios. */
+export const supportAccessGrants = core.table(
+  'support_access_grants',
+  {
+    id: pk(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    platformUserId: uuid()
+      .notNull()
+      .references(() => platformUsers.id),
+    reason: text().notNull(),
+    startsAt: tstz().notNull(),
+    expiresAt: tstz().notNull(),
+    approvedBy: uuid().references(() => platformUsers.id),
+    revokedAt: tstz(),
+    createdAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    check('support_access_grants_window', sql`${t.expiresAt} > ${t.startsAt}`),
+    check('support_access_grants_reason', sql`length(trim(${t.reason})) >= 10`),
+  ],
+);
