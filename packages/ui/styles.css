@@ -1,0 +1,15 @@
+/* Estilos base do design system NexMind. Tokens em @nexmind/config/tailwind/nexmind.css. */
+@import '@nexmind/config/tailwind/nexmind.css';
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-brand-deep);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-brand-teal);
+  }
+
+  .dark :focus-visible {
+    outline-color: var(--color-brand-teal);
+    box-shadow: 0 0 0 2px var(--color-brand-deep);
+  }
+}

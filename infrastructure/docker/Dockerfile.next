@@ -1,0 +1,32 @@
+# Imagem dos frontends Next.js (contratos-web, admin), em modo standalone.
+# Uso: docker build -f infrastructure/docker/Dockerfile.next --build-arg APP=contratos-web --build-arg PORT=3000 .
+ARG NODE_VERSION=24
+
+FROM node:${NODE_VERSION}-alpine AS base
+ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /repo
+
+FROM base AS prune
+ARG APP
+COPY . .
+RUN pnpm dlx turbo@2.11.13 prune @nexmind/${APP} --docker
+
+FROM base AS build
+ARG APP
+COPY --from=prune /repo/out/json/ .
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --ignore-scripts
+COPY --from=prune /repo/out/full/ .
+RUN pnpm turbo run build --filter=@nexmind/${APP}
+
+FROM node:${NODE_VERSION}-alpine AS runtime
+ARG APP
+ARG PORT=3000
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 TZ=America/Sao_Paulo PORT=${PORT} HOSTNAME=0.0.0.0
+WORKDIR /app
+COPY --from=build --chown=node:node /repo/apps/${APP}/.next/standalone ./
+COPY --from=build --chown=node:node /repo/apps/${APP}/.next/static ./apps/${APP}/.next/static
+COPY --from=build --chown=node:node /repo/apps/${APP}/public ./apps/${APP}/public
+USER node
+ENV APP_DIR=apps/${APP}
+CMD ["sh", "-c", "node ${APP_DIR}/server.js"]

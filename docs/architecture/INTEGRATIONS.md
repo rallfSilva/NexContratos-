@@ -20,29 +20,29 @@
   "occurred_at": "2026-12-01T18:20:00-03:00",
   "correlation_id": "c-...",
   "actor_user_id": "0193...",
-  "payload": { }
+  "payload": {}
 }
 ```
 
 ## 3. Eventos previstos
 
-| Evento | Origem | Consumidores | Payload principal | Fase prevista |
-|---|---|---|---|---|
-| `planning.pca_item.approved` | NexPlanGov | GovBid, NexContratos | item do PCA, classificação, valor estimado, unidade requisitante | após NexPlanGov |
-| `bidding.process.homologated` | GovBid | NexContratos | processo, modalidade, fornecedores vencedores, itens e preços | após GovBid |
-| `bidding.price_registration.created` | GovBid | NexContratos | ata, órgão gerenciador, participantes, itens | após GovBid |
-| `contracts.contract.signed` | NexContratos | NexAlmox, NexPlanGov | contrato, fornecedor, itens, vigência, valor | 03 |
-| `contracts.amendment.approved` | NexContratos | NexAlmox | contrato, tipo de alteração, novos saldos e vigência | 04 |
-| `contracts.commitment.issued` | NexContratos | NexAlmox | empenho, itens, valores | 07 |
-| `contracts.balance.changed` | NexContratos | NexAlmox | contrato, item, saldo anterior e novo | 07 |
-| `warehouse.receipt.registered` | NexAlmox | NexContratos | contrato, empenho, itens recebidos, nota fiscal | após NexAlmox |
+| Evento                               | Origem       | Consumidores         | Payload principal                                                | Fase prevista   |
+| ------------------------------------ | ------------ | -------------------- | ---------------------------------------------------------------- | --------------- |
+| `planning.pca_item.approved`         | NexPlanGov   | GovBid, NexContratos | item do PCA, classificação, valor estimado, unidade requisitante | após NexPlanGov |
+| `bidding.process.homologated`        | GovBid       | NexContratos         | processo, modalidade, fornecedores vencedores, itens e preços    | após GovBid     |
+| `bidding.price_registration.created` | GovBid       | NexContratos         | ata, órgão gerenciador, participantes, itens                     | após GovBid     |
+| `contracts.contract.signed`          | NexContratos | NexAlmox, NexPlanGov | contrato, fornecedor, itens, vigência, valor                     | 03              |
+| `contracts.amendment.approved`       | NexContratos | NexAlmox             | contrato, tipo de alteração, novos saldos e vigência             | 04              |
+| `contracts.commitment.issued`        | NexContratos | NexAlmox             | empenho, itens, valores                                          | 07              |
+| `contracts.balance.changed`          | NexContratos | NexAlmox             | contrato, item, saldo anterior e novo                            | 07              |
+| `warehouse.receipt.registered`       | NexAlmox     | NexContratos         | contrato, empenho, itens recebidos, nota fiscal                  | após NexAlmox   |
 
 ## 4. Integrações externas (fases futuras)
 
-| Sistema | Uso | Fase |
-|---|---|---|
-| PNCP (API oficial) | Publicação de contratos, atas, aditivos; consulta de dados | 10 (consultar a documentação vigente antes de implementar) |
-| Login gov.br | Federação de identidade no Keycloak | ADR-003, implementação a definir |
-| ICP-Brasil | Assinatura com certificado digital | 05 |
-| EFD-Reinf | Retenções | 08 |
-| SIAFI / sistemas contábeis locais | Empenhos e pagamentos | a definir por cliente |
+| Sistema                           | Uso                                                        | Fase                                                       |
+| --------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
+| PNCP (API oficial)                | Publicação de contratos, atas, aditivos; consulta de dados | 10 (consultar a documentação vigente antes de implementar) |
+| Login gov.br                      | Federação de identidade no Keycloak                        | ADR-003, implementação a definir                           |
+| ICP-Brasil                        | Assinatura com certificado digital                         | 05                                                         |
+| EFD-Reinf                         | Retenções                                                  | 08                                                         |
+| SIAFI / sistemas contábeis locais | Empenhos e pagamentos                                      | a definir por cliente                                      |

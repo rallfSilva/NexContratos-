@@ -4,22 +4,22 @@
 
 ## 1. Organização física
 
-| Schema | Conteúdo | Fase |
-|---|---|---|
-| `core` | NexMind Core: tenants, organização, identidade, acesso, planos, plataforma, auditoria, outbox | 01 |
-| `contracts` | NexContratos: contratos, atas, aditivos, fiscalização, financeiro... | criado vazio na 01, populado a partir da 02 |
-| `planning`, `bidding`, `warehouse` | NexPlanGov, GovBid, NexAlmox | reservados |
+| Schema                             | Conteúdo                                                                                      | Fase                                        |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `core`                             | NexMind Core: tenants, organização, identidade, acesso, planos, plataforma, auditoria, outbox | 01                                          |
+| `contracts`                        | NexContratos: contratos, atas, aditivos, fiscalização, financeiro...                          | criado vazio na 01, populado a partir da 02 |
+| `planning`, `bidding`, `warehouse` | NexPlanGov, GovBid, NexAlmox                                                                  | reservados                                  |
 
 Extensões: `pgcrypto` (hash e `gen_random_bytes`), `vector` (pgvector, só habilitada), `citext` (e-mails), `btree_gist` (restrições de vigência em fases futuras).
 
 ### 1.1 Papéis do banco
 
-| Papel | Uso | Atributos |
-|---|---|---|
-| `nexmind_owner` | Dono dos objetos; usado só pelas migrações | `NOLOGIN` fora do pipeline de migração |
-| `nexmind_app` | Conexão da API e do worker | `LOGIN`, **sem** `BYPASSRLS`, sem `UPDATE`/`DELETE` em `audit_logs` e `access_logs` |
+| Papel              | Uso                                                                | Atributos                                                                                                                              |
+| ------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `nexmind_owner`    | Dono dos objetos; usado só pelas migrações                         | `NOLOGIN` fora do pipeline de migração                                                                                                 |
+| `nexmind_app`      | Conexão da API e do worker                                         | `LOGIN`, **sem** `BYPASSRLS`, sem `UPDATE`/`DELETE` em `audit_logs` e `access_logs`                                                    |
 | `nexmind_platform` | Rotas do Painel NexMind que leem dados agregados de vários tenants | `LOGIN`, sem `BYPASSRLS`; políticas próprias liberam leitura via `app.platform_scope = 'on'` apenas em visões agregadas e tabelas SaaS |
-| `nexmind_readonly` | Relatórios e backups lógicos | somente leitura, sujeito a RLS |
+| `nexmind_readonly` | Relatórios e backups lógicos                                       | somente leitura, sujeito a RLS                                                                                                         |
 
 ### 1.2 Convenções
 
@@ -363,23 +363,23 @@ A inserção usa `pg_advisory_xact_lock(hashtext(tenant_id))` para serializar a 
 
 ## 4. Testes obrigatórios de isolamento (Etapa B)
 
-| # | Cenário | Verificação |
-|---|---|---|
-| 1 | Tenant A consulta seus dados | retorna só linhas de A |
-| 2 | Tenant A tenta ler dados de B (inclusive por `id` conhecido) | 0 linhas |
-| 3 | Consulta sem contexto | 0 linhas em todas as tabelas protegidas |
-| 4 | Inserir unidade de A com `parent_id` de B | erro de chave estrangeira composta |
-| 5 | Pool com 1 conexão: requisição de A seguida de B | B não vê dados de A; `current_setting` vazio após o commit |
-| 6 | Módulo inativo no plano do órgão | rota do módulo devolve 403 (RFC 7807 `module-not-enabled`) |
+| #   | Cenário                                                      | Verificação                                                |
+| --- | ------------------------------------------------------------ | ---------------------------------------------------------- |
+| 1   | Tenant A consulta seus dados                                 | retorna só linhas de A                                     |
+| 2   | Tenant A tenta ler dados de B (inclusive por `id` conhecido) | 0 linhas                                                   |
+| 3   | Consulta sem contexto                                        | 0 linhas em todas as tabelas protegidas                    |
+| 4   | Inserir unidade de A com `parent_id` de B                    | erro de chave estrangeira composta                         |
+| 5   | Pool com 1 conexão: requisição de A seguida de B             | B não vê dados de A; `current_setting` vazio após o commit |
+| 6   | Módulo inativo no plano do órgão                             | rota do módulo devolve 403 (RFC 7807 `module-not-enabled`) |
 
 Os testes rodam contra PostgreSQL real (Testcontainers) conectando como `nexmind_app`, nunca como superusuário.
 
 ## 5. Dados pessoais (prévia do LGPD.md)
 
-| Tabela | Dado pessoal | Finalidade | Base legal (LGPD) | Tratamento |
-|---|---|---|---|---|
-| `users` | nome, e-mail, CPF | identificar o agente público responsável pelos atos | art. 7º, II e III; art. 23 | CPF cifrado + hash para busca; mascarado na auditoria |
-| `memberships` | cargo, matrícula | vincular o servidor ao órgão e à designação | art. 7º, III; art. 23 | visível só no próprio órgão |
-| `access_logs` / `audit_logs` | IP, user agent | segurança e rastreabilidade (Marco Civil, art. 15) | art. 7º, II e IX | retenção definida em política |
+| Tabela                       | Dado pessoal      | Finalidade                                          | Base legal (LGPD)          | Tratamento                                            |
+| ---------------------------- | ----------------- | --------------------------------------------------- | -------------------------- | ----------------------------------------------------- |
+| `users`                      | nome, e-mail, CPF | identificar o agente público responsável pelos atos | art. 7º, II e III; art. 23 | CPF cifrado + hash para busca; mascarado na auditoria |
+| `memberships`                | cargo, matrícula  | vincular o servidor ao órgão e à designação         | art. 7º, III; art. 23      | visível só no próprio órgão                           |
+| `access_logs` / `audit_logs` | IP, user agent    | segurança e rastreabilidade (Marco Civil, art. 15)  | art. 7º, II e IX           | retenção definida em política                         |
 
 A tabela completa, com prazos de retenção, entra em `docs/security/LGPD.md` na Etapa F.

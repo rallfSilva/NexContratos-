@@ -1,0 +1,14 @@
+{
+  "name": "@nexmind/ui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Design system NexMind: tokens, logos e componentes (componentes chegam na Etapa E)",
+  "exports": {
+    "./styles.css": "./styles.css",
+    "./brand/*": "./brand/*"
+  },
+  "dependencies": {
+    "@nexmind/config": "workspace:*"
+  }
+}
