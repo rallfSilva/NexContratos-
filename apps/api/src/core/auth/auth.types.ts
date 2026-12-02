@@ -14,6 +14,8 @@ export interface TenantRequestContext {
   tenantName: string;
   membershipId: string;
   correlationId: string | undefined;
+  ip: string | undefined;
+  userAgent: string | undefined;
 }
 
 /** Alcance de uma permissão: sem restrição, ou limitado a entidades (CNPJ) e unidades. */

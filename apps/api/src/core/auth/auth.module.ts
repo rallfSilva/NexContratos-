@@ -2,7 +2,6 @@ import { Global, Module } from '@nestjs/common';
 import { createRemoteJWKSet } from 'jose';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
-import { AuthGuard } from './auth.guard';
 import { JWKS_RESOLVER, JwtVerifier } from './jwt-verifier.service';
 
 @Global()
@@ -19,8 +18,7 @@ import { JWKS_RESOLVER, JwtVerifier } from './jwt-verifier.service';
         }),
     },
     JwtVerifier,
-    AuthGuard,
   ],
-  exports: [JwtVerifier, AuthGuard, JWKS_RESOLVER],
+  exports: [JwtVerifier, JWKS_RESOLVER],
 })
 export class AuthModule {}

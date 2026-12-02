@@ -54,6 +54,8 @@ export class TenancyGuard implements CanActivate {
       tenantName: membership.tenantName,
       membershipId: membership.membershipId,
       correlationId: typeof req.id === 'string' ? req.id : undefined,
+      ip: req.ip,
+      userAgent: req.headers['user-agent']?.slice(0, 500),
     };
     return true;
   }

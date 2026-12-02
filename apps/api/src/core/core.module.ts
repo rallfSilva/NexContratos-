@@ -1,6 +1,13 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ProblemFilter } from '../common/problem/problem.filter';
+import { AccessLogService } from './audit/access-log.service';
+import { AccessLogsController } from './audit/access-logs.controller';
+import { AuditController } from './audit/audit.controller';
+import { AuditService } from './audit/audit.service';
+import { NotificationsController } from './notifications/notifications.controller';
+import { OutboxService } from './outbox/outbox.service';
+import { SettingsController } from './settings/settings.controller';
 import { AccessModule } from './access/access.module';
 import { ModuleGuard } from './access/module.guard';
 import { PermissionGuard } from './access/permission.guard';
@@ -14,8 +21,19 @@ import { TenancyModule } from './tenancy/tenancy.module';
 /** NexMind Core: ordem dos guards globais = autenticação → órgão → módulo → permissão. */
 @Module({
   imports: [AuthModule, TenancyModule, AccessModule],
-  controllers: [MeController, RolesController],
+  exports: [AuditService, OutboxService, AccessLogService],
+  controllers: [
+    MeController,
+    RolesController,
+    AuditController,
+    AccessLogsController,
+    SettingsController,
+    NotificationsController,
+  ],
   providers: [
+    AuditService,
+    AccessLogService,
+    OutboxService,
     { provide: APP_FILTER, useClass: ProblemFilter },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: TenancyGuard },
