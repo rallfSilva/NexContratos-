@@ -23,19 +23,23 @@ Quem tem vínculo com mais de um órgão cai em `/orgao`; a escolha vira o cabe�
 
 ## Telas
 
-| Rota              | Permissão                | Conteúdo                                                            |
-| ----------------- | ------------------------ | ------------------------------------------------------------------- |
-| `/`               | login                    | painel: indicadores do núcleo, atenção do gestor, movimentações     |
-| `/minha-area`     | login                    | dados, perfis, notificações e ações do próprio usuário              |
-| `/busca`          | login                    | busca global; cada tipo só aparece com a permissão de leitura       |
-| `/usuarios`       | `core:user:read`         | servidores, perfis e alcance (entidade/unidade), busca e filtro     |
-| `/unidades`       | `core:org_unit:read`     | cada CNPJ como entidade, com a árvore de unidades                   |
-| `/perfis`         | `core:role:read`         | perfis e quantidade de permissões                                   |
-| `/auditoria`      | `core:audit:read`        | trilha paginada; "Verificar integridade" com `core:audit:verify`    |
-| `/acessos`        | `core:access_log:read`   | entradas, saídas e falhas de acesso                                 |
-| `/configuracoes`  | `core:settings:read`     | parâmetros do órgão; edição (com motivo) com `core:settings:update` |
-| `/notificacoes`   | `core:notification:read` | notificações do próprio usuário, filtros e marcar como lidas        |
-| `/modulos/<slug>` | login                    | módulo previsto, sem dados (`ModulePlaceholder`)                    |
+| Rota                | Permissão                                    | Conteúdo                                                                       |
+| ------------------- | -------------------------------------------- | ------------------------------------------------------------------------------ |
+| `/`                 | login                                        | painel: indicadores do núcleo, atenção do gestor, movimentações                |
+| `/minha-area`       | login                                        | dados, perfis, notificações e ações do próprio usuário                         |
+| `/busca`            | login                                        | busca global; cada tipo só aparece com a permissão de leitura                  |
+| `/usuarios`         | `core:user:read`                             | servidores, perfis e alcance (entidade/unidade), busca e filtro                |
+| `/unidades`         | `core:org_unit:read`                         | cada CNPJ como entidade, com a árvore de unidades                              |
+| `/perfis`           | `core:role:read`                             | perfis e quantidade de permissões                                              |
+| `/auditoria`        | `core:audit:read`                            | trilha paginada; "Verificar integridade" com `core:audit:verify`               |
+| `/acessos`          | `core:access_log:read`                       | entradas, saídas e falhas de acesso                                            |
+| `/configuracoes`    | `core:settings:read`                         | parâmetros do órgão; edição (com motivo) com `core:settings:update`            |
+| `/contratos`        | `contracts:contract:read` ou `read_assigned` | lista com busca, situação e vencimento; detalhe com itens, designações e ações |
+| `/contratos/novo`   | `contracts:contract:create`                  | rascunho com itens; aprovação pela autoridade na página do contrato            |
+| `/fornecedores`     | `contracts:supplier:read`                    | lista, detalhe com contratos, cadastro e edição (`create`/`update`)            |
+| `/gestores-fiscais` | `contracts:designation:read`                 | designações vigentes ou todas, por função                                      |
+| `/notificacoes`     | `core:notification:read`                     | notificações do próprio usuário, filtros e marcar como lidas                   |
+| `/modulos/<slug>`   | login                                        | módulo previsto, sem dados (`ModulePlaceholder`)                               |
 
 O menu mostra só o que o perfil abre, mas **quem protege é a API**: digitar o endereço de uma tela sem permissão mostra o aviso de acesso negado, vindo do 403 do servidor.
 
@@ -45,6 +49,10 @@ O painel lê `GET /v1/dashboard/summary`, `/alerts` e `/recent-activity`; a Minh
 
 **Sem números inventados.** Os indicadores e alertas contratuais (total de contratos, valores, fiscalizações, garantias etc.) vêm com `status: 'unavailable'` e aparecem como "Em breve", sem valor, até o domínio de contratos existir (fase 02B). As ações da auditoria ganham rótulos legíveis em `AUDIT_ACTION_LABELS` (`@nexmind/contracts`).
 
+## Formulários do módulo de contratos
+
+Os formulários usam ações de servidor com `useActionState`: a API valida, e o erro volta campo a campo (RFC 7807, `errors[]`) sem perder o que foi digitado. Ações que exigem motivo (suspender, encerrar, rescindir, revogar designação) abrem um diálogo com o campo de motivo. Os botões só aparecem quando a API informa em `can` que a ação é permitida; o servidor confere de novo.
+
 ## Teste de ponta a ponta
 
-`pnpm --filter @nexmind/contratos-web e2e` (Playwright, contra a pilha real no ar) cobre: rota protegida → entrada; login → tela de usuários com perfil e alcance, busca e logout; menu e telas conforme o perfil; escolha de órgão para quem tem dois vínculos; administrador caindo na verificação em duas etapas; shell (menu agrupado, recolher, tema); notificações; busca global; painel e Minha área.
+`pnpm --filter @nexmind/contratos-web e2e` (Playwright, contra a pilha real no ar) cobre: rota protegida → entrada; login → tela de usuários com perfil e alcance, busca e logout; menu e telas conforme o perfil; escolha de órgão para quem tem dois vínculos; administrador caindo na verificação em duas etapas; shell (menu agrupado, recolher, tema); notificações; busca global; painel e Minha área; fornecedores, contratos (rascunho, aprovação, designação) e o alcance do fiscal.

@@ -7,19 +7,16 @@ interface Entry {
   label: string;
   icon: IconName;
   permission?: string;
+  /** Basta uma destas permissões (ex.: ler todos os contratos ou só os designados). */
+  anyPermission?: string[];
+  /** Módulo do plano exigido (o item some se o órgão não contratou). */
+  module?: string;
   soon?: boolean;
 }
 
 /** Módulos previstos e ainda não construídos. Cada um abre a página "em desenvolvimento". */
 export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; group: string }> = {
-  contratos: { label: 'Contratos', icon: 'contract', group: 'Gestão contratual' },
   atas: { label: 'Atas de registro de preços', icon: 'clipboard', group: 'Gestão contratual' },
-  fornecedores: { label: 'Fornecedores', icon: 'truck', group: 'Gestão contratual' },
-  'gestores-fiscais': {
-    label: 'Gestores e fiscais',
-    icon: 'user-check',
-    group: 'Gestão contratual',
-  },
   aditivos: { label: 'Aditivos e apostilamentos', icon: 'file-plus', group: 'Gestão contratual' },
   fiscalizacoes: { label: 'Fiscalizações', icon: 'inspect', group: 'Execução' },
   ocorrencias: { label: 'Ocorrências', icon: 'siren', group: 'Execução' },
@@ -53,7 +50,31 @@ const GROUPS: { label: string; items: Entry[] }[] = [
   },
   {
     label: 'Gestão contratual',
-    items: ['contratos', 'atas', 'fornecedores', 'gestores-fiscais', 'aditivos'].map(soon),
+    items: [
+      {
+        href: '/contratos',
+        label: 'Contratos',
+        icon: 'contract',
+        anyPermission: ['contracts:contract:read', 'contracts:contract:read_assigned'],
+        module: 'contracts.core',
+      },
+      soon('atas'),
+      {
+        href: '/fornecedores',
+        label: 'Fornecedores',
+        icon: 'truck',
+        permission: 'contracts:supplier:read',
+        module: 'contracts.registry',
+      },
+      {
+        href: '/gestores-fiscais',
+        label: 'Gestores e fiscais',
+        icon: 'user-check',
+        permission: 'contracts:designation:read',
+        module: 'contracts.core',
+      },
+      soon('aditivos'),
+    ],
   },
   {
     label: 'Execução',
@@ -105,6 +126,8 @@ export function navFor(me: Me): ShellNavGroup[] {
     label: g.label,
     items: g.items
       .filter((e) => !e.permission || me.permissions.includes(e.permission))
+      .filter((e) => !e.anyPermission || e.anyPermission.some((p) => me.permissions.includes(p)))
+      .filter((e) => !e.module || me.modules.includes(e.module))
       .map(({ href, label, icon, soon: s }) => ({ href, label, icon, soon: s })),
   })).filter((g) => g.items.length > 0);
 }

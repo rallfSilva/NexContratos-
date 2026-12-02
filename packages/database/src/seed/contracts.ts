@@ -129,7 +129,7 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     status: 'active',
     startsOn: day(-120),
     endsOn: day(245),
-    globalValue: '1250000.00',
+    globalValue: '1210000.00',
     items: [
       ['Arroz tipo 1', 'kg', '50000', '6.5'],
       ['Feijão carioca', 'kg', '30000', '9.5'],
