@@ -80,7 +80,8 @@ export const DEV_PLANS = [
 ] as const;
 
 /** Permissões implementadas na fase 01 (PERMISSIONS_MATRIX.md, seção 3). */
-export const PHASE_01_PERMISSIONS = [
+/** Permissões do core (fases 01 e 03). O administrador institucional recebe todas. */
+export const CORE_PERMISSIONS = [
   { code: 'core:user:read', description: 'Listar e ver usuários do órgão', requiresReason: false },
   { code: 'core:user:invite', description: 'Convidar usuário', requiresReason: false },
   { code: 'core:user:update', description: 'Editar dados de vínculo', requiresReason: false },
@@ -120,6 +121,16 @@ export const PHASE_01_PERMISSIONS = [
   {
     code: 'core:notification:read',
     description: 'Ver as próprias notificações',
+    requiresReason: false,
+  },
+  {
+    code: 'core:organization:manage',
+    description: 'Cadastrar, editar e inativar entidades (CNPJ) do órgão',
+    requiresReason: true,
+  },
+  {
+    code: 'core:user:read_sensitive',
+    description: 'Ver CPF completo dos usuários',
     requiresReason: false,
   },
 ] as const;
@@ -192,10 +203,28 @@ export const CONTRACTS_PERMISSIONS = [
     description: 'Designar e revogar gestores e fiscais',
     requiresReason: true,
   },
+  {
+    code: 'contracts:supplier_document:manage',
+    moduleCode: 'contracts.registry',
+    description: 'Incluir, substituir e excluir documentos e certidões de fornecedor',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:supplier_bank:read',
+    moduleCode: 'contracts.registry',
+    description: 'Ver dados bancários completos de fornecedor',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:supplier_bank:manage',
+    moduleCode: 'contracts.registry',
+    description: 'Cadastrar e alterar dados bancários de fornecedor',
+    requiresReason: true,
+  },
 ] as const;
 
 type PermissionCode =
-  (typeof PHASE_01_PERMISSIONS)[number]['code'] | (typeof CONTRACTS_PERMISSIONS)[number]['code'];
+  (typeof CORE_PERMISSIONS)[number]['code'] | (typeof CONTRACTS_PERMISSIONS)[number]['code'];
 
 const CONTRACTS_READ: PermissionCode[] = [
   'contracts:supplier:read',
@@ -208,10 +237,14 @@ const CONTRACTS_ASSIGNED: PermissionCode[] = [
   'contracts:contract:read_assigned',
   'contracts:designation:read',
 ];
-const CONTRACTS_OFFICE: PermissionCode[] = [
-  ...CONTRACTS_READ,
+const SUPPLIER_REGISTRY: PermissionCode[] = [
   'contracts:supplier:create',
   'contracts:supplier:update',
+  'contracts:supplier_document:manage',
+];
+const CONTRACTS_OFFICE: PermissionCode[] = [
+  ...CONTRACTS_READ,
+  ...SUPPLIER_REGISTRY,
   'contracts:contract:create',
   'contracts:contract:update',
   'contracts:contract:cancel',
@@ -220,7 +253,7 @@ const CONTRACTS_OFFICE: PermissionCode[] = [
 
 /**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
- * dos órgãos já existentes; mantenha as duas iguais.
+ * dos órgãos já existentes e a 0004 acrescenta as da fase 03; mantenha-as iguais.
  */
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   tenant_admin: CONTRACTS_READ,
@@ -230,7 +263,13 @@ export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   sector_inspector: CONTRACTS_ASSIGNED,
   administrative_inspector: CONTRACTS_ASSIGNED,
   contracts_office: CONTRACTS_OFFICE,
-  finance: ['contracts:supplier:read', 'contracts:contract:read'],
+  procurement_agent: [...CONTRACTS_READ, ...SUPPLIER_REGISTRY],
+  finance: [
+    'contracts:supplier:read',
+    'contracts:contract:read',
+    'contracts:supplier_bank:read',
+    'contracts:supplier_bank:manage',
+  ],
   legal: CONTRACTS_READ,
   internal_control: CONTRACTS_READ,
   viewer: CONTRACTS_READ,
@@ -249,17 +288,18 @@ const OVERSIGHT: PermissionCode[] = [
 export const SYSTEM_ROLES: { code: string; name: string; permissions: PermissionCode[] }[] = [
   {
     code: 'tenant_admin',
-    name: 'Administrador do órgão',
-    permissions: PHASE_01_PERMISSIONS.map((p) => p.code),
+    name: 'Administrador institucional',
+    permissions: CORE_PERMISSIONS.map((p) => p.code),
   },
   { code: 'competent_authority', name: 'Autoridade competente', permissions: OVERSIGHT },
-  { code: 'contract_manager', name: 'Gestor de contrato', permissions: EVERYONE },
+  { code: 'contract_manager', name: 'Gestor de contratos', permissions: EVERYONE },
   { code: 'technical_inspector', name: 'Fiscal técnico', permissions: EVERYONE },
   { code: 'sector_inspector', name: 'Fiscal setorial', permissions: EVERYONE },
   { code: 'administrative_inspector', name: 'Fiscal administrativo', permissions: EVERYONE },
-  { code: 'contracts_office', name: 'Área de contratos', permissions: EVERYONE },
-  { code: 'finance', name: 'Financeiro', permissions: EVERYONE },
-  { code: 'legal', name: 'Jurídico', permissions: EVERYONE },
+  { code: 'procurement_agent', name: 'Agente de contratação', permissions: EVERYONE },
+  { code: 'contracts_office', name: 'Setor de contratos', permissions: EVERYONE },
+  { code: 'finance', name: 'Setor financeiro', permissions: EVERYONE },
+  { code: 'legal', name: 'Assessoria jurídica', permissions: EVERYONE },
   {
     code: 'internal_control',
     name: 'Controle interno',

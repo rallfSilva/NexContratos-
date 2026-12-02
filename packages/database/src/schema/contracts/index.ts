@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
@@ -13,7 +14,8 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { auditColumns, pk, softDelete, tstz } from '../core/_columns.js';
+import { addressColumns, auditColumns, pk, softDelete, tstz } from '../core/_columns.js';
+import { files } from '../core/platform.js';
 import { memberships } from '../core/identity.js';
 import { organizationalUnits, organizations, tenants } from '../core/tenancy.js';
 
@@ -35,9 +37,13 @@ export const suppliers = contracts.table(
     document: text().notNull(),
     name: text().notNull(),
     tradeName: text(),
+    stateRegistration: text(),
+    municipalRegistration: text(),
     email: text(),
     phone: text(),
+    ...addressColumns,
     city: text(),
+    ibgeCode: text(),
     uf: text(),
     status: text().notNull().default('active'),
     notes: text(),
@@ -57,7 +63,126 @@ export const suppliers = contracts.table(
     ),
     check('suppliers_status_check', sql`${t.status} in ('active', 'inactive')`),
     check('suppliers_uf_format', sql`${t.uf} is null or ${t.uf} ~ '^[A-Z]{2}$'`),
+    check(
+      'suppliers_postal_code_format',
+      sql`${t.postalCode} is null or ${t.postalCode} ~ '^[0-9]{8}$'`,
+    ),
+    check('suppliers_ibge_format', sql`${t.ibgeCode} is null or ${t.ibgeCode} ~ '^[0-9]{7}$'`),
     index('suppliers_tenant_idx').on(t.tenantId),
+  ],
+);
+
+const supplierFk = (name: string, t: { tenantId: AnyPgColumn; supplierId: AnyPgColumn }) =>
+  foreignKey({
+    name,
+    columns: [t.tenantId, t.supplierId],
+    foreignColumns: [suppliers.tenantId, suppliers.id],
+  });
+
+/** Representantes e contatos do fornecedor. */
+export const supplierContacts = contracts.table(
+  'supplier_contacts',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    supplierId: uuid().notNull(),
+    kind: text().notNull(),
+    name: text().notNull(),
+    jobTitle: text(),
+    email: text(),
+    phone: text(),
+    notes: text(),
+    ...auditColumns,
+    ...softDelete,
+  },
+  (t) => [
+    unique('supplier_contacts_tenant_id_id_key').on(t.tenantId, t.id),
+    supplierFk('supplier_contacts_supplier_fk', t),
+    check(
+      'supplier_contacts_kind_check',
+      sql`${t.kind} in ('representante_legal', 'procurador', 'preposto', 'comercial', 'tecnico', 'financeiro', 'outro')`,
+    ),
+    index('supplier_contacts_supplier_idx').on(t.tenantId, t.supplierId),
+  ],
+);
+
+/**
+ * Dados bancários do fornecedor. Agência e conta ficam cifradas pela API (AES-256-GCM);
+ * no banco só fica o texto cifrado e os 4 últimos dígitos, para exibição mascarada.
+ */
+export const supplierBankAccounts = contracts.table(
+  'supplier_bank_accounts',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    supplierId: uuid().notNull(),
+    bankCode: text().notNull(),
+    bankName: text(),
+    accountType: text().notNull(),
+    branchEncrypted: text().notNull(),
+    accountEncrypted: text().notNull(),
+    accountLast4: text().notNull(),
+    pixKeyEncrypted: text(),
+    isPrimary: boolean().notNull().default(false),
+    ...auditColumns,
+    ...softDelete,
+  },
+  (t) => [
+    unique('supplier_bank_accounts_tenant_id_id_key').on(t.tenantId, t.id),
+    supplierFk('supplier_bank_accounts_supplier_fk', t),
+    check('supplier_bank_accounts_bank_code_format', sql`${t.bankCode} ~ '^[0-9]{3}$'`),
+    check(
+      'supplier_bank_accounts_type_check',
+      sql`${t.accountType} in ('corrente', 'poupanca', 'pagamento')`,
+    ),
+    check('supplier_bank_accounts_last4_format', sql`${t.accountLast4} ~ '^[0-9A-Za-z]{1,4}$'`),
+    uniqueIndex('supplier_bank_accounts_primary_key')
+      .on(t.tenantId, t.supplierId)
+      .where(sql`${t.isPrimary} and ${t.deletedAt} is null`),
+  ],
+);
+
+/**
+ * Documentos e certidões do fornecedor. A situação (vigente, a vencer, vencida) é calculada
+ * pela validade na consulta; `status` só marca se o documento foi substituído por outro.
+ */
+export const supplierDocuments = contracts.table(
+  'supplier_documents',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    supplierId: uuid().notNull(),
+    kind: text().notNull(),
+    description: text(),
+    number: text(),
+    issuer: text(),
+    issuedOn: date({ mode: 'string' }),
+    validUntil: date({ mode: 'string' }),
+    fileId: uuid(),
+    status: text().notNull().default('current'),
+    notes: text(),
+    ...auditColumns,
+    ...softDelete,
+  },
+  (t) => [
+    unique('supplier_documents_tenant_id_id_key').on(t.tenantId, t.id),
+    supplierFk('supplier_documents_supplier_fk', t),
+    foreignKey({
+      name: 'supplier_documents_file_fk',
+      columns: [t.tenantId, t.fileId],
+      foreignColumns: [files.tenantId, files.id],
+    }),
+    check(
+      'supplier_documents_kind_check',
+      sql`${t.kind} in ('cnd_federal', 'cnd_estadual', 'cnd_municipal', 'cndt', 'crf_fgts', 'contrato_social', 'procuracao', 'representacao', 'outro')`,
+    ),
+    check('supplier_documents_status_check', sql`${t.status} in ('current', 'superseded')`),
+    check(
+      'supplier_documents_period_check',
+      sql`${t.validUntil} is null or ${t.issuedOn} is null or ${t.validUntil} >= ${t.issuedOn}`,
+    ),
+    index('supplier_documents_supplier_idx').on(t.tenantId, t.supplierId),
+    index('supplier_documents_valid_until_idx').on(t.tenantId, t.validUntil),
   ],
 );
 

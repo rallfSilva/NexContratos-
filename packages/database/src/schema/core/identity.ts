@@ -27,6 +27,7 @@ export const users = core.table(
     fullName: text().notNull(),
     cpfEncrypted: text(),
     cpfHash: text(),
+    phone: text(),
     status: text().notNull().default('active'),
     createdAt: tstz().defaultNow().notNull(),
     updatedAt: tstz().defaultNow().notNull(),
@@ -52,7 +53,11 @@ export const memberships = core.table(
       .references(() => users.id),
     jobTitle: text(),
     registrationNumber: text(),
+    /** Unidade de lotação do servidor. */
+    organizationalUnitId: uuid(),
     status: text().notNull().default('invited'),
+    invitedAt: tstz(),
+    activatedAt: tstz(),
     validFrom: date({ mode: 'string' }),
     validUntil: date({ mode: 'string' }),
     ...auditColumns,
@@ -60,6 +65,14 @@ export const memberships = core.table(
   (t) => [
     unique('memberships_tenant_id_id_key').on(t.tenantId, t.id),
     unique('memberships_tenant_user_key').on(t.tenantId, t.userId),
+    foreignKey({
+      name: 'memberships_unit_fk',
+      columns: [t.tenantId, t.organizationalUnitId],
+      foreignColumns: [organizationalUnits.tenantId, organizationalUnits.id],
+    }),
+    uniqueIndex('memberships_tenant_registration_key')
+      .on(t.tenantId, t.registrationNumber)
+      .where(sql`${t.registrationNumber} is not null`),
     check(
       'memberships_status_check',
       sql`${t.status} in ('invited', 'active', 'suspended', 'revoked')`,
@@ -100,6 +113,7 @@ export const roles = core.table(
     name: text().notNull(),
     description: text(),
     isSystem: boolean().notNull().default(false),
+    archivedAt: tstz(),
     ...auditColumns,
   },
   (t) => [

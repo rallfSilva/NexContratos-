@@ -29,6 +29,13 @@
       "when": 1796215555816,
       "tag": "0003_contracts_domain",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796222938476,
+      "tag": "0004_institutional_registry",
+      "breakpoints": true
     }
   ]
 }
