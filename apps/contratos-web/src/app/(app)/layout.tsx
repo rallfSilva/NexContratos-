@@ -1,4 +1,4 @@
-import { Button, NexMindLogo } from '@nexmind/ui';
+import { Button, NexMindLogo, ThemeToggle } from '@nexmind/ui';
 import { MobileMenu, Nav } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { ApiError } from '@/lib/api';
@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
-      <aside className="hidden bg-brand-deep p-5 text-white lg:flex lg:flex-col lg:gap-8">
+      <aside className="hidden bg-sidebar p-5 text-white lg:flex lg:flex-col lg:gap-8">
         <Link href="/" aria-label="NexContratos, página inicial">
           <NexMindLogo variant="dark" className="h-10 w-auto" />
         </Link>
@@ -29,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="relative flex h-16 items-center justify-between gap-4 bg-brand-deep px-4 text-white lg:border-b lg:border-slate-200 lg:bg-white lg:px-8 lg:text-brand-deep">
+        <header className="relative flex h-16 items-center justify-between gap-4 bg-sidebar px-4 text-white lg:border-b lg:border-line lg:bg-surface lg:px-8 lg:text-heading">
           <MobileMenu>
             <Nav items={items} />
           </MobileMenu>
@@ -46,18 +46,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="hidden text-sm sm:inline" data-testid="user-name">
               {me.user.name ?? me.user.email}
             </span>
+            <ThemeToggle className="hidden sm:inline-flex" />
             <form action="/logout" method="post">
               <Button
                 type="submit"
                 variant="ghost"
-                className="h-9 text-white hover:bg-white/10 lg:text-brand-deep lg:hover:bg-brand-mist"
+                className="h-9 text-white hover:bg-white/10 lg:text-heading lg:hover:bg-hover"
               >
                 Sair
               </Button>
             </form>
           </div>
         </header>
-        <main id="conteudo" className="flex-1 bg-slate-50 px-4 py-8 lg:px-8">
+        <main id="conteudo" className="flex-1 bg-surface-muted px-4 py-8 lg:px-8">
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
       </div>

@@ -34,7 +34,7 @@ export default async function RolesPage() {
             {result.data.items.map((r) => (
               <tr key={r.code}>
                 <Td className="font-medium">{r.name}</Td>
-                <Td className="font-mono text-xs text-slate-600">{r.code}</Td>
+                <Td className="font-mono text-xs text-fg-muted">{r.code}</Td>
                 <Td className="text-right tabular-nums">{r.permissionCount}</Td>
                 <Td>
                   <Badge tone={r.isSystem ? 'info' : 'neutral'}>

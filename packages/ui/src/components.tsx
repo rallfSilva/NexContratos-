@@ -6,15 +6,16 @@ import type {
   ThHTMLAttributes,
 } from 'react';
 import { cn } from './cn';
+import { Icon, type IconName } from './icons';
 
 /* ---------------------------------------------------------------- Button */
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
   // texto branco sobre #34729C: 5,21:1
-  primary: 'bg-brand-primary text-white hover:bg-brand-deep',
-  secondary: 'border border-brand-primary bg-white text-brand-deep hover:bg-brand-mist',
-  ghost: 'text-brand-deep hover:bg-brand-mist',
+  primary: 'bg-primary text-white hover:bg-primary-hover',
+  secondary: 'border border-primary bg-surface text-heading hover:bg-hover',
+  ghost: 'text-heading hover:bg-hover',
   danger: 'bg-status-critical text-white hover:bg-red-800',
 };
 
@@ -39,7 +40,7 @@ export function Button({
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('rounded-xl border border-slate-200 bg-white shadow-sm', className)}
+      className={cn('rounded-xl border border-line bg-surface shadow-sm', className)}
       {...props}
     />
   );
@@ -55,10 +56,10 @@ export function CardHeader({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+    <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
       <div>
-        <h2 className="text-base font-semibold text-brand-deep">{title}</h2>
-        {description ? <p className="mt-0.5 text-sm text-slate-600">{description}</p> : null}
+        <h2 className="text-base font-semibold text-heading">{title}</h2>
+        {description ? <p className="mt-0.5 text-sm text-fg-muted">{description}</p> : null}
       </div>
       {action}
     </div>
@@ -68,12 +69,12 @@ export function CardHeader({
 /* ----------------------------------------------------------------- Badge */
 export type BadgeTone = 'neutral' | 'info' | 'ok' | 'warn' | 'critical';
 
-const BADGE: Record<BadgeTone, { cls: string; icon: string }> = {
-  neutral: { cls: 'bg-slate-100 text-slate-700', icon: '•' },
-  info: { cls: 'bg-brand-mist text-brand-deep', icon: 'ℹ' },
-  ok: { cls: 'bg-green-100 text-green-800', icon: '✓' },
-  warn: { cls: 'bg-amber-100 text-amber-900', icon: '!' },
-  critical: { cls: 'bg-red-100 text-red-800', icon: '✕' },
+const BADGE: Record<BadgeTone, { cls: string; icon: IconName }> = {
+  neutral: { cls: 'bg-surface-muted text-fg-muted', icon: 'info' },
+  info: { cls: 'bg-info-soft text-info-fg', icon: 'info' },
+  ok: { cls: 'bg-ok-soft text-ok-fg', icon: 'check' },
+  warn: { cls: 'bg-warn-soft text-warn-fg', icon: 'alert' },
+  critical: { cls: 'bg-critical-soft text-critical-fg', icon: 'error' },
 };
 
 /** Situação sempre com ícone e texto: nunca só a cor (WCAG / eMAG). */
@@ -86,7 +87,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; childr
         t.cls,
       )}
     >
-      <span aria-hidden="true">{t.icon}</span>
+      <Icon name={t.icon} size={12} />
       {children}
     </span>
   );
@@ -106,7 +107,7 @@ export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElemen
     <th
       scope="col"
       className={cn(
-        'border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-slate-600',
+        'border-b border-line bg-surface-muted px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-fg-muted',
         className,
       )}
       {...props}
@@ -116,10 +117,7 @@ export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElemen
 
 export function Td({ className, ...props }: TdHTMLAttributes<HTMLTableCellElement>) {
   return (
-    <td
-      className={cn('border-b border-slate-100 px-4 py-3 align-top text-slate-800', className)}
-      {...props}
-    />
+    <td className={cn('border-b border-line px-4 py-3 align-top text-fg', className)} {...props} />
   );
 }
 
@@ -136,10 +134,8 @@ export function PageHeader({
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-brand-deep">{title}</h1>
-        {description ? (
-          <p className="mt-1 max-w-2xl text-sm text-slate-600">{description}</p>
-        ) : null}
+        <h1 className="text-2xl font-semibold tracking-tight text-heading">{title}</h1>
+        {description ? <p className="mt-1 max-w-2xl text-sm text-fg-muted">{description}</p> : null}
       </div>
       {action}
     </header>
@@ -149,8 +145,8 @@ export function PageHeader({
 export function EmptyState({ title, description }: { title: string; description?: string }) {
   return (
     <div className="px-6 py-12 text-center">
-      <p className="font-medium text-slate-800">{title}</p>
-      {description ? <p className="mt-1 text-sm text-slate-600">{description}</p> : null}
+      <p className="font-medium text-fg">{title}</p>
+      {description ? <p className="mt-1 text-sm text-fg-muted">{description}</p> : null}
     </div>
   );
 }
@@ -158,9 +154,9 @@ export function EmptyState({ title, description }: { title: string; description?
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <Card className="p-5">
-      <p className="text-sm text-slate-600">{label}</p>
-      <p className="mt-1 text-3xl font-semibold tabular-nums text-brand-deep">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+      <p className="text-sm text-fg-muted">{label}</p>
+      <p className="mt-1 text-3xl font-semibold tabular-nums text-heading">{value}</p>
+      {hint ? <p className="mt-1 text-xs text-fg-subtle">{hint}</p> : null}
     </Card>
   );
 }
@@ -178,14 +174,14 @@ export function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-800">
+      <label htmlFor={htmlFor} className="block text-sm font-medium text-fg">
         {label}
       </label>
       {children}
-      {hint ? <p className="text-xs text-slate-600">{hint}</p> : null}
+      {hint ? <p className="text-xs text-fg-muted">{hint}</p> : null}
     </div>
   );
 }
 
 export const inputClass =
-  'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500';
+  'block w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-fg placeholder:text-fg-subtle';

@@ -93,16 +93,16 @@ export default async function UsersPage({
                   return (
                     <tr key={u.membershipId}>
                       <Td>
-                        <p className="font-medium text-slate-900">{u.fullName}</p>
-                        <p className="text-xs text-slate-600">{u.email}</p>
-                        {u.jobTitle ? <p className="text-xs text-slate-600">{u.jobTitle}</p> : null}
+                        <p className="font-medium text-fg">{u.fullName}</p>
+                        <p className="text-xs text-fg-muted">{u.email}</p>
+                        {u.jobTitle ? <p className="text-xs text-fg-muted">{u.jobTitle}</p> : null}
                       </Td>
                       <Td>
                         <ul className="space-y-1">
                           {u.roles.map((r, i) => (
                             <li key={`${r.code}-${i}`} className="text-sm">
                               <span className="font-medium">{r.name}</span>
-                              <span className="text-slate-600">
+                              <span className="text-fg-muted">
                                 {' · '}
                                 {r.unit ?? r.organization ?? 'órgão inteiro'}
                               </span>

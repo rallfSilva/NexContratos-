@@ -19,17 +19,15 @@ export default async function ChooseTenantPage() {
     <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-6 px-4 py-12">
       <NexMindLogo variant="light" className="h-12 w-auto" />
       <div>
-        <h1 className="text-2xl font-semibold text-brand-deep">
-          Em qual órgão você vai trabalhar?
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <h1 className="text-2xl font-semibold text-heading">Em qual órgão você vai trabalhar?</h1>
+        <p className="mt-1 text-sm text-fg-muted">
           Você tem vínculo com mais de um órgão. Pode trocar a qualquer momento.
         </p>
       </div>
       {items.length === 0 ? (
         <Card className="p-6" role="alert">
           <p className="font-medium">Sua conta ainda não tem vínculo ativo com nenhum órgão.</p>
-          <p className="mt-1 text-sm text-slate-600">Peça a um administrador para incluir você.</p>
+          <p className="mt-1 text-sm text-fg-muted">Peça a um administrador para incluir você.</p>
         </Card>
       ) : (
         <ul className="space-y-3">

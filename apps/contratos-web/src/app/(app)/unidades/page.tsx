@@ -35,14 +35,12 @@ function UnitTree({
   const children = units.filter((u) => u.parentId === parentId);
   if (children.length === 0) return null;
   return (
-    <ul
-      className={depth === 0 ? 'space-y-1' : 'mt-1 ml-5 space-y-1 border-l border-slate-200 pl-4'}
-    >
+    <ul className={depth === 0 ? 'space-y-1' : 'mt-1 ml-5 space-y-1 border-l border-line pl-4'}>
       {children.map((u) => (
         <li key={u.id}>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-medium text-slate-900">{u.name}</span>
-            {u.acronym ? <span className="text-slate-600">({u.acronym})</span> : null}
+            <span className="font-medium text-fg">{u.name}</span>
+            {u.acronym ? <span className="text-fg-muted">({u.acronym})</span> : null}
             {u.isManagingUnit ? <Badge tone="info">Unidade gestora</Badge> : null}
           </div>
           <UnitTree units={units} parentId={u.id} depth={depth + 1} />
@@ -82,7 +80,7 @@ export default async function UnitsPage() {
               />
               <div className="p-5">
                 {org.units.length === 0 ? (
-                  <p className="text-sm text-slate-600">Sem unidades cadastradas.</p>
+                  <p className="text-sm text-fg-muted">Sem unidades cadastradas.</p>
                 ) : (
                   <UnitTree units={org.units} />
                 )}
