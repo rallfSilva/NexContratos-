@@ -23,19 +23,28 @@ Quem tem vínculo com mais de um órgão cai em `/orgao`; a escolha vira o cabe�
 
 ## Telas
 
-| Rota             | Permissão                | Conteúdo                                                            |
-| ---------------- | ------------------------ | ------------------------------------------------------------------- |
-| `/`              | login                    | saudação, módulos ativos no plano, contagem de permissões           |
-| `/usuarios`      | `core:user:read`         | servidores, perfis e alcance (entidade/unidade), busca e filtro     |
-| `/unidades`      | `core:org_unit:read`     | cada CNPJ como entidade, com a árvore de unidades                   |
-| `/perfis`        | `core:role:read`         | perfis e quantidade de permissões                                   |
-| `/auditoria`     | `core:audit:read`        | trilha paginada; "Verificar integridade" com `core:audit:verify`    |
-| `/acessos`       | `core:access_log:read`   | entradas, saídas e falhas de acesso                                 |
-| `/configuracoes` | `core:settings:read`     | parâmetros do órgão; edição (com motivo) com `core:settings:update` |
-| `/notificacoes`  | `core:notification:read` | notificações do próprio usuário                                     |
+| Rota              | Permissão                | Conteúdo                                                            |
+| ----------------- | ------------------------ | ------------------------------------------------------------------- |
+| `/`               | login                    | painel: indicadores do núcleo, atenção do gestor, movimentações     |
+| `/minha-area`     | login                    | dados, perfis, notificações e ações do próprio usuário              |
+| `/busca`          | login                    | busca global; cada tipo só aparece com a permissão de leitura       |
+| `/usuarios`       | `core:user:read`         | servidores, perfis e alcance (entidade/unidade), busca e filtro     |
+| `/unidades`       | `core:org_unit:read`     | cada CNPJ como entidade, com a árvore de unidades                   |
+| `/perfis`         | `core:role:read`         | perfis e quantidade de permissões                                   |
+| `/auditoria`      | `core:audit:read`        | trilha paginada; "Verificar integridade" com `core:audit:verify`    |
+| `/acessos`        | `core:access_log:read`   | entradas, saídas e falhas de acesso                                 |
+| `/configuracoes`  | `core:settings:read`     | parâmetros do órgão; edição (com motivo) com `core:settings:update` |
+| `/notificacoes`   | `core:notification:read` | notificações do próprio usuário, filtros e marcar como lidas        |
+| `/modulos/<slug>` | login                    | módulo previsto, sem dados (`ModulePlaceholder`)                    |
 
 O menu mostra só o que o perfil abre, mas **quem protege é a API**: digitar o endereço de uma tela sem permissão mostra o aviso de acesso negado, vindo do 403 do servidor.
 
+## Painel e Minha área (fase 02A)
+
+O painel lê `GET /v1/dashboard/summary`, `/alerts` e `/recent-activity`; a Minha área lê `GET /v1/me/dashboard`. A API calcula cada bloco só quando o perfil tem a permissão (por exemplo, usuários ativos exigem `core:user:read`), sempre no contexto do órgão.
+
+**Sem números inventados.** Os indicadores e alertas contratuais (total de contratos, valores, fiscalizações, garantias etc.) vêm com `status: 'unavailable'` e aparecem como "Em breve", sem valor, até o domínio de contratos existir (fase 02B). As ações da auditoria ganham rótulos legíveis em `AUDIT_ACTION_LABELS` (`@nexmind/contracts`).
+
 ## Teste de ponta a ponta
 
-`pnpm --filter @nexmind/contratos-web e2e` (Playwright, contra a pilha real no ar) cobre: rota protegida → entrada; login → tela de usuários com perfil e alcance, busca e logout; menu e telas conforme o perfil; escolha de órgão para quem tem dois vínculos; administrador caindo na verificação em duas etapas.
+`pnpm --filter @nexmind/contratos-web e2e` (Playwright, contra a pilha real no ar) cobre: rota protegida → entrada; login → tela de usuários com perfil e alcance, busca e logout; menu e telas conforme o perfil; escolha de órgão para quem tem dois vínculos; administrador caindo na verificação em duas etapas; shell (menu agrupado, recolher, tema); notificações; busca global; painel e Minha área.

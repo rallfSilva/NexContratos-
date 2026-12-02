@@ -23,7 +23,10 @@ test('login → tela de usuários (autoridade competente)', async ({ page }) => 
   await expect(page.getByTestId('tenant-name')).toContainText('Exemplo do Norte');
   await expect(page.getByTestId('user-name')).toContainText('Paulo');
 
-  await page.getByRole('link', { name: 'Usuários' }).click();
+  await page
+    .getByRole('navigation', { name: 'Navegação principal' })
+    .getByRole('link', { name: 'Usuários' })
+    .click();
   await expect(page).toHaveURL(/\/usuarios$/);
   await expect(page.getByRole('heading', { name: 'Usuários' })).toBeVisible();
 
