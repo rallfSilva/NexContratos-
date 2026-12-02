@@ -224,11 +224,19 @@ services:
       args: { APP: contratos-web, PORT: 3000 }
     environment:
       API_INTERNAL_URL: http://api:3333
+      APP_URL: http://localhost:3000
+      REDIS_URL: redis://redis:6379
+      # O navegador usa localhost:8080; o servidor do Next alcança o Keycloak pela rede interna.
+      OIDC_ISSUER_URL: http://localhost:${KEYCLOAK_PORT:-8080}/realms/nexmind
+      OIDC_INTERNAL_URL: http://keycloak:8080/realms/nexmind
+      OIDC_CLIENT_ID: contratos-web
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:
       api: { condition: service_healthy }
-    networks: [apps]
+      redis: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    networks: [apps, data]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/']
       interval: 10s

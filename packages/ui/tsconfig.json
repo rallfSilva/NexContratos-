@@ -1,0 +1,13 @@
+{
+  "extends": "@nexmind/config/tsconfig/library.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM"],
+    "noEmit": true,
+    "declaration": false,
+    "types": []
+  },
+  "include": ["src"]
+}

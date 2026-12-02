@@ -1,0 +1,41 @@
+# Frontend: design system, login e telas administrativas
+
+> Implementado na Etapa E. Marca em [BRAND.md](../brand/BRAND.md); acesso em [AUTHENTICATION.md](../security/AUTHENTICATION.md).
+
+## Design system (`packages/ui`)
+
+- Tokens oficiais NexMind (Tailwind 4, `@nexmind/config/tailwind/nexmind.css`) e foco visível em anel duplo.
+- `NexMindLogo` e `NexMindSymbol` (variantes `light`, `dark`, `mono`) saem dos SVGs oficiais sem alterar o desenho: `pnpm --filter @nexmind/ui generate:logo` regenera `src/logo-markup.ts`.
+- Componentes: `Button`, `Card`, `Badge` (situação sempre com ícone e texto), `Table`, `PageHeader`, `Stat`, `Field`, `EmptyState`.
+- Contraste: o símbolo turquesa aparece só sobre branco ou sobre fundos escuros (decisão T6). Navegação em #1E5470 com texto branco; botões primários em #34729C com texto branco (5,21:1).
+
+## Login (`apps/contratos-web`)
+
+Authorization Code + PKCE (S256) feito **no servidor do Next**:
+
+1. `/login` gera `state`, `nonce` e `code_verifier` (guardados no Redis por 10 min; o `state` também vai em cookie httpOnly) e redireciona ao Keycloak.
+2. `/callback` confere `state` (uso único) e `nonce`, troca o código por tokens pelo canal servidor-a-servidor e cria a sessão.
+3. Os tokens ficam **no Redis**; o navegador recebe só um identificador aleatório em cookie httpOnly (`SameSite=Lax`, `Secure` em HTTPS). Nenhum token chega ao JavaScript da página, e o logout apaga a sessão de verdade.
+4. O access token é renovado com o refresh token quando faltam menos de 30 s; se a renovação falha, a sessão termina.
+5. `/logout` (POST) apaga a sessão e encerra a sessão no Keycloak. O `returnTo` aceita só caminhos internos (sem redirecionamento aberto).
+
+Quem tem vínculo com mais de um órgão cai em `/orgao`; a escolha vira o cabeçalho `X-Tenant`, sempre revalidado pela API.
+
+## Telas
+
+| Rota             | Permissão                | Conteúdo                                                            |
+| ---------------- | ------------------------ | ------------------------------------------------------------------- |
+| `/`              | login                    | saudação, módulos ativos no plano, contagem de permissões           |
+| `/usuarios`      | `core:user:read`         | servidores, perfis e alcance (entidade/unidade), busca e filtro     |
+| `/unidades`      | `core:org_unit:read`     | cada CNPJ como entidade, com a árvore de unidades                   |
+| `/perfis`        | `core:role:read`         | perfis e quantidade de permissões                                   |
+| `/auditoria`     | `core:audit:read`        | trilha paginada; "Verificar integridade" com `core:audit:verify`    |
+| `/acessos`       | `core:access_log:read`   | entradas, saídas e falhas de acesso                                 |
+| `/configuracoes` | `core:settings:read`     | parâmetros do órgão; edição (com motivo) com `core:settings:update` |
+| `/notificacoes`  | `core:notification:read` | notificações do próprio usuário                                     |
+
+O menu mostra só o que o perfil abre, mas **quem protege é a API**: digitar o endereço de uma tela sem permissão mostra o aviso de acesso negado, vindo do 403 do servidor.
+
+## Teste de ponta a ponta
+
+`pnpm --filter @nexmind/contratos-web e2e` (Playwright, contra a pilha real no ar) cobre: rota protegida → entrada; login → tela de usuários com perfil e alcance, busca e logout; menu e telas conforme o perfil; escolha de órgão para quem tem dois vínculos; administrador caindo na verificação em duas etapas.

@@ -3,12 +3,26 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Design system NexMind: tokens, logos e componentes (componentes chegam na Etapa E)",
+  "description": "Design system NexMind: tokens, logo e componentes React",
   "exports": {
+    ".": "./src/index.ts",
     "./styles.css": "./styles.css",
     "./brand/*": "./brand/*"
   },
-  "dependencies": {
-    "@nexmind/config": "workspace:*"
+  "dependencies": {},
+  "scripts": {
+    "generate:logo": "node scripts/generate-logo.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@nexmind/config": "workspace:*",
+    "@types/react": "^19.2.0",
+    "eslint": "^9.39.0",
+    "react": "^19.3.1",
+    "typescript": "~6.0.3"
   }
 }
