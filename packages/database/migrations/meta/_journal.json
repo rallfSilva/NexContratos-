@@ -36,6 +36,13 @@
       "when": 1796222938476,
       "tag": "0004_institutional_registry",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796223299490,
+      "tag": "0005_invitations",
+      "breakpoints": true
     }
   ]
 }

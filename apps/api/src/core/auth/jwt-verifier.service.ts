@@ -29,6 +29,7 @@ export class JwtVerifier {
     return {
       subject: payload.sub as string,
       email: typeof payload.email === 'string' ? payload.email : undefined,
+      emailVerified: payload.email_verified === true,
       name: typeof payload.name === 'string' ? payload.name : undefined,
       clientId: typeof payload.azp === 'string' ? payload.azp : undefined,
     };

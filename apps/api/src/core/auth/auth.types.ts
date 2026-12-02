@@ -2,6 +2,8 @@
 export interface AuthIdentity {
   subject: string;
   email: string | undefined;
+  /** O provedor confirmou o e-mail (claim `email_verified`). */
+  emailVerified: boolean;
   name: string | undefined;
   clientId: string | undefined;
 }

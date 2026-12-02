@@ -91,6 +91,29 @@ realm.clients = [
   },
 ];
 
+// Conta de serviço da API para convites (Keycloak Admin API). Em produção o cliente é criado
+// pelo time de operação com segredo do cofre; aqui o segredo vem do .env.
+const adminSecret = process.env.KEYCLOAK_ADMIN_CLIENT_SECRET;
+if (adminSecret) {
+  realm.clients.push({
+    clientId: 'nexmind-api-admin',
+    name: 'API NexMind (conta de serviço para convites)',
+    enabled: true,
+    publicClient: false,
+    secret: adminSecret,
+    serviceAccountsEnabled: true,
+    standardFlowEnabled: false,
+    directAccessGrantsEnabled: false,
+    protocol: 'openid-connect',
+  });
+  (realm.users as Record<string, unknown>[]).push({
+    username: 'service-account-nexmind-api-admin',
+    enabled: true,
+    serviceAccountClientId: 'nexmind-api-admin',
+    clientRoles: { 'realm-management': ['view-users', 'query-users', 'manage-users'] },
+  });
+}
+
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, `${JSON.stringify(realm, null, 2)}\n`);
 console.warn(`Realm de desenvolvimento gerado com ${people.size} usuários fictícios.`);

@@ -24,6 +24,27 @@ export const envSchema = z.object({
   OIDC_ISSUER_URL: z.url(),
   OIDC_AUDIENCE: z.string().min(1).default('api'),
   OIDC_JWKS_URL: z.url(),
+  /**
+   * Chave AES-256 (32 bytes em base64) para CPF e dados bancários. Sem ela, os cadastros que
+   * guardam esses dados respondem 503 em vez de gravar em claro.
+   */
+  DATA_ENCRYPTION_KEY: z
+    .string()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa ter 32 bytes em base64')
+    .optional(),
+  /** Conta de serviço do Keycloak para criar usuários e enviar o e-mail de ativação. */
+  KEYCLOAK_ADMIN_URL: z.url().optional(),
+  KEYCLOAK_REALM: z.string().min(1).default('nexmind'),
+  KEYCLOAK_ADMIN_CLIENT_ID: z.string().min(1).optional(),
+  KEYCLOAK_ADMIN_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Cliente e endereço para onde o e-mail de ativação leva depois de definir a senha. */
+  INVITE_CLIENT_ID: z.string().min(1).default('contratos-web'),
+  INVITE_REDIRECT_URL: z.url().optional(),
+  /** Publica a documentação OpenAPI em /docs (padrão: ligada fora de produção). */
+  API_DOCS_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   type SupplierDetail,
@@ -70,6 +71,7 @@ const toSummary = (r: SupplierRow, fullCpf: boolean): SupplierSummary => ({
 });
 
 /** Fornecedores do órgão (módulo contracts.registry). */
+@ApiTags('Fornecedores')
 @Controller({ path: 'suppliers', version: '1' })
 @RequireModule('contracts.registry')
 export class SuppliersController {

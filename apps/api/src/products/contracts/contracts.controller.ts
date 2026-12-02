@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   type ContractDetail,
@@ -88,6 +89,7 @@ const STATUS_ACTIONS = {
 } as const;
 
 /** Contratos (módulo contracts.core). */
+@ApiTags('Contratos')
 @Controller({ path: 'contracts', version: '1' })
 @RequireModule('contracts.core')
 export class ContractsController {

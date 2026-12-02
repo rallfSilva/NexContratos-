@@ -5,8 +5,13 @@ import { AccessLogService } from './audit/access-log.service';
 import { AccessLogsController } from './audit/access-logs.controller';
 import { AuditController } from './audit/audit.controller';
 import { AuditService } from './audit/audit.service';
+import { FieldCrypto } from '../common/crypto/field-crypto.service';
+import { IDENTITY_PROVISIONER } from './identity-provider/identity-provisioner';
+import { KeycloakAdminService } from './identity-provider/keycloak-admin.service';
 import { OrganizationController } from './organization/organization.controller';
+import { OrgUnitsController } from './organization/org-units.controller';
 import { UsersController } from './users/users.controller';
+import { UsersService } from './users/users.service';
 import { NotificationsController } from './notifications/notifications.controller';
 import { OutboxService } from './outbox/outbox.service';
 import { SettingsController } from './settings/settings.controller';
@@ -29,7 +34,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
 /** NexMind Core: ordem dos guards globais = autenticação → plataforma → órgão → módulo → permissão. */
 @Module({
   imports: [AuthModule, TenancyModule, AccessModule],
-  exports: [AuditService, OutboxService, AccessLogService, ExtensionRegistry],
+  exports: [AuditService, OutboxService, AccessLogService, ExtensionRegistry, FieldCrypto],
   controllers: [
     MeController,
     RolesController,
@@ -39,6 +44,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
     NotificationsController,
     UsersController,
     OrganizationController,
+    OrgUnitsController,
     PlatformController,
     SearchController,
     DashboardController,
@@ -46,6 +52,9 @@ import { TenancyModule } from './tenancy/tenancy.module';
   providers: [
     AuditService,
     ExtensionRegistry,
+    FieldCrypto,
+    UsersService,
+    { provide: IDENTITY_PROVISIONER, useClass: KeycloakAdminService },
     PlatformDb,
     AccessLogService,
     OutboxService,

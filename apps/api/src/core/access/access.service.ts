@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Transaction } from '@nexmind/database';
 import { sql } from '@nexmind/database';
+import { ProblemException } from '../../common/problem/problem.exception';
 import type { PermissionScope } from '../auth/auth.types';
 
 interface GrantRow extends Record<string, unknown> {
@@ -50,6 +51,27 @@ export class AccessService {
 
     const unitIds = await this.expandUnits(tx, unitRoots);
     return { unrestricted: false, organizationIds: [...organizationIds], unitIds };
+  }
+
+  /**
+   * Garante que a entidade (e a unidade, quando houver) está no escopo da permissão. Escopo por
+   * unidade só alcança registros daquela unidade; registros sem unidade exigem escopo de entidade.
+   */
+  async assertInScope(
+    tx: Transaction,
+    membershipId: string,
+    permissionCode: string,
+    target: { organizationId: string | null; unitId?: string | null },
+  ): Promise<void> {
+    const scope = await this.scopeFor(tx, membershipId, permissionCode);
+    if (!scope) throw new ProblemException('permissionDenied');
+    if (scope.unrestricted) return;
+    if (target.organizationId && scope.organizationIds.includes(target.organizationId)) return;
+    if (target.unitId && scope.unitIds.includes(target.unitId)) return;
+    throw new ProblemException(
+      'forbidden',
+      'O registro está fora da entidade ou unidade em que o seu perfil atua.',
+    );
   }
 
   /** Todas as permissões do vínculo (para o frontend esconder o que o usuário não pode fazer). */

@@ -38,3 +38,15 @@ Fluxo de navegador `nexmind-browser`: usuário e senha, depois OTP **somente** p
 - Quem é de um órgão cliente recebe 403 nessas rotas; quem é da equipe NexMind recebe 403 (`identity-unknown`) nas rotas dos clientes.
 - Banco: conexão própria com o papel `nexmind_platform` (`DATABASE_PLATFORM_URL`), que lê clientes, assinaturas, módulos, limites e uso, e **não tem permissão** nas tabelas de negócio (testado no banco).
 - Nesta fase o painel é **somente leitura**: `GET /v1/platform/{me,summary,tenants,tenants/:id,plans}`. Suspender cliente, trocar plano e acesso de suporte exigem trilha de auditoria própria da plataforma e ficam para a próxima etapa.
+
+## Convites e ativação de contas (fase 03)
+
+1. O administrador convida por `POST /v1/users/invite` (exige `core:user:invite` e `core:role:assign`), já com lotação e perfis com escopo.
+2. Com a conta de serviço configurada (`KEYCLOAK_ADMIN_*`), a API procura a conta pelo e-mail no Keycloak e, se não existir, cria sem senha. Depois de gravar o vínculo (`invited`), pede ao Keycloak o e-mail com as ações `VERIFY_EMAIL` e `UPDATE_PASSWORD`. Nenhuma senha passa pela API.
+3. No primeiro login, `core.accept_invitations` ativa os vínculos pendentes da pessoa. Sem conta ligada, a ligação é feita pelo e-mail, mas só quando o token traz `email_verified: true`.
+4. A identidade (`core.users`) é global: a mesma pessoa pode ter vínculos em órgãos diferentes, e cada órgão só enxerga o próprio vínculo. A busca ou criação da identidade passa pela função `core.invite_identity`, que exige contexto de órgão e devolve só o id.
+5. Sem a conta de serviço, o convite grava o vínculo e responde `delivery: not_configured`; a pessoa ativa ao entrar com o e-mail confirmado.
+
+Proteções no servidor: ninguém atribui perfil a si mesmo (regra `role_assign_self`), ninguém muda a própria situação, o órgão mantém ao menos um administrador institucional ativo e o perfil de administrador não perde `core:role:manage`, `core:role:assign`, `core:role:read` e `core:user:read`. CPF e dados bancários são cifrados com AES-256-GCM (`DATA_ENCRYPTION_KEY`); o CPF completo só aparece com `core:user:read_sensitive`.
+
+No desenvolvimento, `pnpm dev:realm` cria o cliente `nexmind-api-admin` (conta de serviço) quando `KEYCLOAK_ADMIN_CLIENT_SECRET` está no `.env`; os e-mails chegam no Mailpit (http://localhost:8025).

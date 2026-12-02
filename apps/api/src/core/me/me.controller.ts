@@ -20,6 +20,10 @@ export class MeController {
   @Get('tenants')
   @NoTenant()
   async tenants(@CurrentAuth() auth: AuthIdentity) {
+    await this.identities.acceptInvitations(
+      auth.subject,
+      auth.emailVerified ? (auth.email ?? null) : null,
+    );
     const identity = await this.identities.resolve(auth.subject);
     return {
       items: (identity?.memberships ?? []).map((m) => ({ slug: m.tenantSlug, name: m.tenantName })),
