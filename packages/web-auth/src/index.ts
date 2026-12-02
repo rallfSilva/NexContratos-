@@ -183,21 +183,41 @@ export function createWebAuth(getOptions: () => WebAuthOptions) {
    * Chamada à API pelo servidor do Next, com o token da sessão (e o órgão escolhido nos apps de
    * clientes). 401 volta à entrada; 409 (órgão obrigatório) leva à escolha do órgão.
    */
+  const send = async (
+    path: string,
+    init: RequestInit = {},
+    options: { noTenant?: boolean } = {},
+  ): Promise<Response> => {
+    const token = await accessToken();
+    const headers = new Headers(init.headers);
+    headers.set('authorization', `Bearer ${token}`);
+    // multipart (upload de arquivo): o fetch define o content-type com o boundary
+    if (init.body && !(init.body instanceof FormData)) {
+      headers.set('content-type', 'application/json');
+    }
+    if (opts().tenantScoped && !options.noTenant) {
+      const tenant = (await cookies()).get(names().tenant)?.value;
+      if (tenant) headers.set('x-tenant', tenant);
+    }
+    return fetch(`${opts().apiUrl}${path}`, { ...init, headers, cache: 'no-store' });
+  };
+
+  /**
+   * Resposta crua da API, para repassar arquivos ao navegador sem carregar tudo na memória.
+   * 401 volta à entrada; os demais erros ficam com quem chamou.
+   */
+  const apiStream = async (path: string): Promise<Response> => {
+    const res = await send(path);
+    if (res.status === 401) redirect('/entrar?erro=sessao');
+    return res;
+  };
+
   const api = async <T>(
     path: string,
     init: RequestInit = {},
     options: { noTenant?: boolean } = {},
   ): Promise<T> => {
-    const token = await accessToken();
-    const headers = new Headers(init.headers);
-    headers.set('authorization', `Bearer ${token}`);
-    if (init.body) headers.set('content-type', 'application/json');
-    if (opts().tenantScoped && !options.noTenant) {
-      const tenant = (await cookies()).get(names().tenant)?.value;
-      if (tenant) headers.set('x-tenant', tenant);
-    }
-
-    const res = await fetch(`${opts().apiUrl}${path}`, { ...init, headers, cache: 'no-store' });
+    const res = await send(path, init, options);
     if (res.ok) return (await res.json()) as T;
 
     const problem = (await res.json().catch(() => null)) as ProblemDetails | null;
@@ -294,5 +314,5 @@ export function createWebAuth(getOptions: () => WebAuthOptions) {
     },
   };
 
-  return { api, readSession, destroySession, setTenant, handlers };
+  return { api, apiStream, readSession, destroySession, setTenant, handlers };
 }

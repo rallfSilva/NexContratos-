@@ -1,5 +1,4 @@
 import { Card, PageHeader } from '@nexmind/ui';
-import { Breadcrumb } from '@nexmind/ui/next';
 import { Problem } from '@/components/problem';
 import { load } from '@/lib/load';
 import { inviteUser } from '../actions';
@@ -12,7 +11,6 @@ export default async function InvitePage() {
   const options = await load(accessOptions);
   return (
     <>
-      <Breadcrumb items={[{ label: 'Usuários', href: '/usuarios' }, { label: 'Convidar' }]} />
       <PageHeader
         title="Convidar usuário"
         description="A pessoa recebe um e-mail para confirmar o endereço e criar a senha. O acesso só começa depois disso."
