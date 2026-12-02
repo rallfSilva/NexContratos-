@@ -28,3 +28,7 @@ Pacote `@nexmind/ui`, consumido como código-fonte pelos dois apps (`contratos-w
 - O cabeçalho mostra o breadcrumb (derivado da rota e dos rótulos do menu) e as ações que cada app passa: notificações, ajuda, tema, usuário e sair.
 - O menu do `contratos-web` está em `src/lib/nav-items.ts`. Itens reais exigem permissão. Módulos ainda não construídos ficam marcados como "Em breve" e abrem `/modulos/<slug>`, que mostra `ModulePlaceholder` sem dados.
 - Constantes usadas por componentes de servidor (`THEME_COOKIE`, `themeInitScript`, `SIDEBAR_COOKIE`) ficam em módulos sem `'use client'`. Importá-las de um módulo de cliente entrega uma referência, não o valor.
+
+## Indicadores ainda sem dados
+
+Indicadores e blocos de módulos que não existem ficam em borda tracejada, com cadeado e "Em breve", e nunca mostram número. `StatCard` só recebe valores que vieram da API.
