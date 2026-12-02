@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const PASSWORD = process.env.DEV_USER_PASSWORD ?? '';
+const PASSWORD = process.env.DEV_USER_PASSWORD ?? 'Dev-Nexmind-2026!';
 
 async function signIn(page: Page, email: string) {
   await page.goto('/');
