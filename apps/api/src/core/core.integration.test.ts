@@ -327,6 +327,8 @@ describe('segregação de funções', () => {
       tenantName: 'x',
       membershipId: '00000000-0000-7000-8000-000000000002',
       correlationId: undefined,
+      ip: undefined,
+      userAgent: undefined,
     };
     await tenants.run(ctx, async (tx) => {
       await expect(sod.evaluate(tx, 'role_assign_self', true)).rejects.toBeInstanceOf(
@@ -338,5 +340,135 @@ describe('segregação de funções', () => {
         ruleCode: 'admin_vs_business',
       });
     });
+  });
+});
+
+describe('auditoria, configurações e outbox', () => {
+  const put = async (email: string, key: string, body: unknown) =>
+    request(app.getHttpServer())
+      .put(`/v1/settings/${key}`)
+      .set(await bearer(email))
+      .send(body as object);
+
+  it('alterar configuração sem motivo é recusado (422 com os campos)', async () => {
+    const res = await put('admin@norte.exemplo.invalid', 'locale.timezone', {
+      value: 'America/Boa_Vista',
+    });
+    expect(res.status).toBe(422);
+    expect(res.body.errors.map((e: { field: string }) => e.field)).toContain('reason');
+  });
+
+  it('perfil sem core:settings:update não altera configuração', async () => {
+    const res = await put('consulta@norte.exemplo.invalid', 'locale.timezone', {
+      value: 'x',
+      reason: 'tentativa sem permissão',
+    });
+    expect(res.status).toBe(409); // dois vínculos: precisa escolher o órgão antes
+    const res2 = await request(app.getHttpServer())
+      .put('/v1/settings/locale.timezone')
+      .set(await bearer('consulta@norte.exemplo.invalid', 'exemplo-norte'))
+      .send({ value: 'x', reason: 'tentativa sem permissão' })
+      .expect(403);
+    expect(res2.body.permission).toBe('core:settings:update');
+  });
+
+  it('a alteração grava auditoria (antes/depois/motivo/autor) e evento no outbox', async () => {
+    await put('admin@norte.exemplo.invalid', 'locale.timezone', {
+      value: 'America/Boa_Vista',
+      reason: 'Fuso do órgão corrigido para Roraima',
+    }).then((r) => expect(r.status).toBe(200));
+
+    const audit = await request(app.getHttpServer())
+      .get('/v1/audit?action=settings.updated')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+    const entry = audit.body.items[0];
+    expect(entry.reason).toBe('Fuso do órgão corrigido para Roraima');
+    expect(entry.beforeData.value).toBe('America/Sao_Paulo');
+    expect(entry.afterData.value).toBe('America/Boa_Vista');
+    expect(entry.actorUserId).toBeTruthy();
+
+    const su = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+    const { rows } = await su.query(
+      `select status from core.outbox_events where event_type = 'core.settings.updated'`,
+    );
+    await su.end();
+    expect(rows[0].status).toBe('pending');
+  });
+
+  it('a cadeia de hashes do órgão está íntegra', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/audit/integrity')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body).toMatchObject({ valid: true, brokenSequence: null });
+    expect(res.body.checkedEvents).toBeGreaterThanOrEqual(1);
+  });
+
+  it('o outro órgão não enxerga a auditoria deste', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/audit')
+      .set(await bearer('admin@sul.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.items).toHaveLength(0);
+  });
+
+  it('fiscal não consulta a trilha de auditoria', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/audit')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(403);
+  });
+
+  it('token inválido gera log de acesso login_failed sem órgão', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/me')
+      .set('Authorization', 'Bearer lixo')
+      .expect(401);
+    const su = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+    const { rows } = await su.query(
+      `select count(*)::int as n from core.access_logs where event = 'login_failed' and tenant_id is null`,
+    );
+    await su.end();
+    expect(rows[0].n).toBeGreaterThanOrEqual(1);
+  });
+
+  it('controle interno consulta logs de acesso do próprio órgão', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/access-logs')
+      .set(await bearer('controle@norte.exemplo.invalid'))
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/v1/access-logs')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(403);
+  });
+
+  it('teste de e-mail enfileira no outbox e audita; e-mail inválido é 422', async () => {
+    const admin = await bearer('admin@norte.exemplo.invalid');
+    await request(app.getHttpServer())
+      .post('/v1/notifications/email-test')
+      .set(admin)
+      .send({ to: 'nao-e-email', reason: 'testando o envio' })
+      .expect(422);
+    await request(app.getHttpServer())
+      .post('/v1/notifications/email-test')
+      .set(admin)
+      .send({ to: 'teste@exemplo.invalid', reason: 'testando o envio' })
+      .expect(201);
+    const su = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+    const { rows } = await su.query(
+      `select payload->>'to' as dest from core.outbox_events where event_type = 'core.notification.email_requested'`,
+    );
+    await su.end();
+    expect(rows[0].dest).toBe('teste@exemplo.invalid');
+  });
+
+  it('lista só as notificações do próprio usuário', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/notifications')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.items).toEqual([]);
   });
 });

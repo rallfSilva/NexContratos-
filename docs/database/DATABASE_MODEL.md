@@ -359,7 +359,7 @@ hash(n) = SHA-256( prev_hash(n) || canonical_json(evento n sem hash) )
 prev_hash(1) = SHA-256('nexmind:' || tenant_id)
 ```
 
-A inserção usa `pg_advisory_xact_lock(hashtext(tenant_id))` para serializar a sequência de cada órgão sem bloquear os demais. O endpoint `GET /v1/audit/integrity` recalcula a cadeia (em lotes) e aponta o primeiro elo quebrado, se houver.
+A inserção usa `pg_advisory_xact_lock(hashtext(tenant_id))` para serializar a sequência de cada órgão sem bloquear os demais. O endpoint `GET /v1/audit/integrity` recalcula a cadeia e aponta o primeiro elo quebrado, se houver. **Implementado na Etapa D como gatilho no banco**, ver [AUDIT.md](../security/AUDIT.md).
 
 ## 4. Testes obrigatórios de isolamento (Etapa B)
 

@@ -198,10 +198,16 @@ services:
     environment:
       NODE_ENV: production
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://nexmind_app:${DB_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-NexMind <nao-responda@nexmind.local>}
       WORKER_HEALTH_PORT: 3334
       LOG_LEVEL: ${LOG_LEVEL:-info}
     depends_on:
       redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      mailpit: { condition: service_healthy }
     networks: [data]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3334/health']
