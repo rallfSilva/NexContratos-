@@ -7,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import { auth } from '@/lib/auth';
 import { getMe } from '@/lib/me';
 import { navFor } from '@/lib/nav-items';
+import { GlobalSearch } from '@/components/global-search';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,10 +55,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       groups={navFor(me)}
       breadcrumbLabels={{
         '/ajuda': 'Ajuda',
+        '/busca': 'Busca',
         '/design-system': 'Design system',
       }}
       actions={
         <>
+          <div className="hidden md:block md:w-64 lg:w-72">
+            <GlobalSearch />
+          </div>
+          <Link href="/busca" aria-label="Buscar" className={`${headerButton} md:hidden`}>
+            <Icon name="search" />
+          </Link>
           {canNotify ? (
             <Tooltip content={bellLabel} side="bottom">
               <Link
