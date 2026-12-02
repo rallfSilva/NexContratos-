@@ -1,0 +1,1707 @@
+<title>NexContratos Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<style>
+  /* Layout: app shell com menu lateral, faixa de aviso e área de conteúdo. Cores: paleta oficial NexMind. */
+  :root {
+    --bg: #f3f7fa;
+    --surface: #ffffff;
+    --surface-2: #e9f2f8;
+    --fg: #12303f;
+    --muted: #4f6a78;
+    --line: #d3e1ea;
+    --brand: #1e5470;
+    --brand-2: #34729c;
+    --sky: #6cb1da;
+    --aqua: #6ec1d1;
+    --ice: #d1ecff;
+    --mist: #cbeaec;
+    --side: #1e5470;
+    --side-fg: #e6f3fa;
+    --side-mute: #a9cde0;
+    --side-hover: #2a6585;
+    --ok: #1f7a4d;
+    --ok-bg: #ddf2e7;
+    --warn: #8a5a00;
+    --warn-bg: #fcebc8;
+    --crit: #a3302b;
+    --crit-bg: #f9dad7;
+    --vision: #6a4c93;
+    --vision-bg: #ece3f7;
+    --focus: #34729c;
+    --font: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --head: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+      --bg: #0d1c25;
+      --surface: #13293a;
+      --surface-2: #183448;
+      --fg: #e3eff6;
+      --muted: #9fb8c6;
+      --line: #24445a;
+      --brand: #6cb1da;
+      --brand-2: #6ec1d1;
+      --sky: #6cb1da;
+      --aqua: #6ec1d1;
+      --ice: #1b3c55;
+      --mist: #18414a;
+      --side: #0a1821;
+      --side-fg: #e3eff6;
+      --side-mute: #8fb0c2;
+      --side-hover: #15303f;
+      --ok: #6fd3a0;
+      --ok-bg: #15382a;
+      --warn: #f0c26a;
+      --warn-bg: #40320f;
+      --crit: #f29b94;
+      --crit-bg: #4a1d1b;
+      --vision: #c9b2ec;
+      --vision-bg: #2f2347;
+      --focus: #6cb1da;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme='dark'] {
+    --bg: #0d1c25;
+    --surface: #13293a;
+    --surface-2: #183448;
+    --fg: #e3eff6;
+    --muted: #9fb8c6;
+    --line: #24445a;
+    --brand: #6cb1da;
+    --brand-2: #6ec1d1;
+    --sky: #6cb1da;
+    --aqua: #6ec1d1;
+    --ice: #1b3c55;
+    --mist: #18414a;
+    --side: #0a1821;
+    --side-fg: #e3eff6;
+    --side-mute: #8fb0c2;
+    --side-hover: #15303f;
+    --ok: #6fd3a0;
+    --ok-bg: #15382a;
+    --warn: #f0c26a;
+    --warn-bg: #40320f;
+    --crit: #f29b94;
+    --crit-bg: #4a1d1b;
+    --vision: #c9b2ec;
+    --vision-bg: #2f2347;
+    --focus: #6cb1da;
+    color-scheme: dark;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  a {
+    color: inherit;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .shell {
+    display: grid;
+    grid-template-columns: 260px minmax(0, 1fr);
+    min-height: 100vh;
+  }
+  .side {
+    background: var(--side);
+    color: var(--side-fg);
+    padding: 16px 12px;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 16px;
+    font-family: var(--head);
+    font-weight: 700;
+    font-size: 18px;
+  }
+  .logo svg {
+    flex: none;
+  }
+  .logo small {
+    display: block;
+    font-family: var(--font);
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--side-mute);
+  }
+  .grp {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--side-mute);
+    padding: 14px 10px 6px;
+  }
+  .nav a {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--side-fg);
+  }
+  .nav a:hover {
+    background: var(--side-hover);
+  }
+  .nav a[aria-current='page'] {
+    background: var(--side-hover);
+    box-shadow: inset 3px 0 0 var(--sky);
+    font-weight: 600;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--ok);
+  }
+  .dot.v {
+    background: var(--vision);
+  }
+  .main {
+    min-width: 0;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px)) 12px
+      max(16px, env(safe-area-inset-left, 0px));
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 5;
+  }
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0 0 auto;
+    height: env(safe-area-inset-top, 0px);
+    z-index: 10;
+    background: var(--surface);
+  }
+  .menu-btn {
+    display: none;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+  }
+  .ctx {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+  }
+  .pill {
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .pill b {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  .tg {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 6px 10px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  .banner {
+    padding: 10px max(16px, env(safe-area-inset-right, 0px)) 10px
+      max(16px, env(safe-area-inset-left, 0px));
+    background: var(--ice);
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .banner span {
+    min-width: 0;
+  }
+  .content {
+    padding: 24px max(16px, env(safe-area-inset-right, 0px)) 48px
+      max(16px, env(safe-area-inset-left, 0px));
+    max-width: 1200px;
+  }
+  h1 {
+    font-family: var(--head);
+    font-size: 26px;
+    line-height: 1.2;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h2 {
+    font-family: var(--head);
+    font-size: 16px;
+    margin: 0 0 12px;
+  }
+  .sub {
+    color: var(--muted);
+    margin: 4px 0 0;
+    max-width: 68ch;
+  }
+  .head {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .badge.ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+  }
+  .badge.v {
+    background: var(--vision-bg);
+    color: var(--vision);
+  }
+  .st {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .st.ok {
+    background: var(--ok-bg);
+    color: var(--ok);
+  }
+  .st.warn {
+    background: var(--warn-bg);
+    color: var(--warn);
+  }
+  .st.crit {
+    background: var(--crit-bg);
+    color: var(--crit);
+  }
+  .st.n {
+    background: var(--surface-2);
+    color: var(--muted);
+  }
+  .vnote {
+    border: 1px dashed var(--vision);
+    background: var(--vision-bg);
+    color: var(--vision);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .grid {
+    display: grid;
+    gap: 16px;
+  }
+  .kpis {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    margin-bottom: 16px;
+  }
+  .two {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    min-width: 0;
+  }
+  .kpi .l {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .kpi .n {
+    font-family: var(--head);
+    font-size: 28px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--brand);
+  }
+  .kpi .d {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .tw {
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th {
+    text-align: left;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+  tr.row {
+    cursor: pointer;
+  }
+  tr.row:hover td {
+    background: var(--surface-2);
+  }
+  tr:last-child td {
+    border-bottom: 0;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 16px;
+  }
+  .tabs button {
+    border: 0;
+    background: none;
+    padding: 8px 14px;
+    cursor: pointer;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+  }
+  .tabs button[aria-selected='true'] {
+    color: var(--brand);
+    border-color: var(--brand-2);
+    font-weight: 600;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 20px;
+    margin: 0;
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0;
+  }
+  .bar {
+    height: 8px;
+    background: var(--surface-2);
+    border-radius: 4px;
+    overflow: hidden;
+    min-width: 80px;
+  }
+  .bar i {
+    display: block;
+    height: 100%;
+    background: var(--brand-2);
+  }
+  .list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 10px;
+  }
+  .list li {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+  }
+  .list .st {
+    flex: none;
+  }
+  .back {
+    border: 0;
+    background: none;
+    color: var(--brand-2);
+    cursor: pointer;
+    padding: 0;
+    margin-bottom: 12px;
+  }
+  .legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    align-items: center;
+    font-size: 12px;
+  }
+  svg text {
+    fill: var(--muted);
+    font-family: var(--font);
+    font-size: 11px;
+  }
+  .tools {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .tools input,
+  .tools select {
+    font: inherit;
+    background: var(--surface);
+    color: var(--fg);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+  @media (max-width: 860px) {
+    .shell {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .side {
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 270px;
+      z-index: 20;
+      transform: translateX(-100%);
+      transition: transform 0.2s;
+      padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    }
+    .side.open {
+      transform: none;
+    }
+    .menu-btn {
+      display: block;
+    }
+    .two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .side {
+      transition: none;
+    }
+  }
+</style>
+
+<div class="shell">
+  <aside class="side" id="side" aria-label="Menu principal">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
+        <rect width="34" height="34" rx="8" fill="#1E5470" />
+        <path
+          d="M9 25V9l16 16V9"
+          stroke="#0CC2AC"
+          stroke-width="3.2"
+          fill="none"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <div>NexContratos<small>NexMind · Gestão pública</small></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <button class="menu-btn" id="menuBtn" aria-label="Abrir menu" aria-expanded="false">
+        Menu
+      </button>
+      <div class="ctx">
+        <span class="pill">Cliente <b>Prefeitura de Boa Vista</b></span>
+        <span class="pill">CNPJ <b>Secretaria de Saúde</b></span>
+        <span class="pill">Unidade <b>Todas</b></span>
+      </div>
+      <button class="tg" id="theme">Alternar tema</button>
+    </header>
+    <div class="banner">
+      <span><b>Modelo para análise.</b> Todos os dados são fictícios e ilustrativos.</span>
+      <span class="legend"
+        ><span class="badge ok">Já existe</span> funcionando hoje no repositório</span
+      >
+      <span class="legend"
+        ><span class="badge v">Visão</span> módulo futuro, ainda não construído</span
+      >
+    </div>
+    <main class="content" id="view" tabindex="-1"></main>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var R = function (n) {
+      return (
+        'R$ ' + n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      );
+    };
+    var M = function (n) {
+      return (
+        'R$ ' +
+        (n / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) +
+        ' mi'
+      );
+    };
+    var esc = function (s) {
+      return String(s).replace(/[&<>"]/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+      });
+    };
+
+    var CT = [
+      {
+        id: '012/2025',
+        obj: 'Fornecimento de medicamentos da atenção básica',
+        forn: 'MedSul Distribuidora Ltda',
+        valor: 4850000,
+        exec: 61,
+        ini: '03/2025',
+        fim: '03/2026',
+        st: ['warn', 'Vence em 90 dias'],
+        mod: 'Pregão eletrônico',
+        fisc: 'Marta Oliveira',
+        unid: 'Farmácia Central',
+      },
+      {
+        id: '027/2025',
+        obj: 'Locação de ambulâncias com condutor',
+        forn: 'Rota Vida Serviços Médicos',
+        valor: 2340000,
+        exec: 48,
+        ini: '05/2025',
+        fim: '05/2026',
+        st: ['ok', 'Vigente'],
+        mod: 'Pregão eletrônico',
+        fisc: 'Paulo Mendes',
+        unid: 'SAMU',
+      },
+      {
+        id: '031/2024',
+        obj: 'Serviço de limpeza e conservação das UBS',
+        forn: 'Brilho Facilities S.A.',
+        valor: 3120000,
+        exec: 93,
+        ini: '01/2024',
+        fim: '01/2026',
+        st: ['crit', 'Vence em 29 dias'],
+        mod: 'Concorrência',
+        fisc: 'Ana Beatriz Lima',
+        unid: 'Administração',
+      },
+      {
+        id: '044/2025',
+        obj: 'Manutenção de equipamentos de diagnóstico por imagem',
+        forn: 'RadTech Manutenção Ltda',
+        valor: 1280000,
+        exec: 37,
+        ini: '08/2025',
+        fim: '08/2026',
+        st: ['ok', 'Vigente'],
+        mod: 'Dispensa (art. 75)',
+        fisc: 'Carlos Eduardo Reis',
+        unid: 'Hospital Municipal',
+      },
+      {
+        id: '051/2025',
+        obj: 'Aquisição de material de consumo hospitalar',
+        forn: 'HospMed Comércio Ltda',
+        valor: 2760000,
+        exec: 72,
+        ini: '09/2025',
+        fim: '09/2026',
+        st: ['ok', 'Vigente'],
+        mod: 'Ata de registro de preços',
+        fisc: 'Marta Oliveira',
+        unid: 'Farmácia Central',
+      },
+      {
+        id: '058/2025',
+        obj: 'Software de prontuário eletrônico (licenciamento)',
+        forn: 'InfoSaúde Tecnologia',
+        valor: 960000,
+        exec: 55,
+        ini: '10/2025',
+        fim: '10/2026',
+        st: ['ok', 'Vigente'],
+        mod: 'Inexigibilidade',
+        fisc: 'Paulo Mendes',
+        unid: 'TI Saúde',
+      },
+      {
+        id: '063/2024',
+        obj: 'Fornecimento de refeições para o hospital',
+        forn: 'Sabor & Saúde Alimentação',
+        valor: 2100000,
+        exec: 98,
+        ini: '12/2024',
+        fim: '12/2025',
+        st: ['crit', 'Vencido, prorrogação em análise'],
+        mod: 'Pregão eletrônico',
+        fisc: 'Ana Beatriz Lima',
+        unid: 'Hospital Municipal',
+      },
+    ];
+    var ATAS = [
+      [
+        'ARP 009/2025',
+        'Material de consumo hospitalar',
+        'HospMed Comércio Ltda',
+        'Vigente até 09/2026',
+        '1.240 itens',
+        '68% consumido',
+      ],
+      [
+        'ARP 014/2025',
+        'Medicamentos genéricos',
+        'MedSul Distribuidora Ltda',
+        'Vigente até 03/2026',
+        '420 itens',
+        '83% consumido',
+      ],
+      [
+        'ARP 021/2025',
+        'Insumos laboratoriais',
+        'LabPrime Ltda',
+        'Vigente até 11/2026',
+        '310 itens',
+        '22% consumido',
+      ],
+    ];
+    var ADIT = [
+      [
+        '031/2024',
+        '1º termo aditivo',
+        'Prorrogação de prazo (12 meses)',
+        'Em análise jurídica',
+        'warn',
+      ],
+      [
+        '063/2024',
+        '2º termo aditivo',
+        'Prorrogação e reajuste (IPCA)',
+        'Aguardando assinatura',
+        'warn',
+      ],
+      ['012/2025', '1º termo aditivo', 'Acréscimo de 18% no quantitativo', 'Assinado', 'ok'],
+      ['027/2025', '1º termo aditivo', 'Reequilíbrio econômico-financeiro', 'Rascunho', 'n'],
+    ];
+    var ALERTS = [
+      [
+        'crit',
+        'Contrato 031/2024 vence em 29 dias',
+        'Sem aditivo protocolado. Prazo para prorrogação: 15 dias.',
+      ],
+      [
+        'crit',
+        'Contrato 063/2024 com vigência encerrada',
+        'Prorrogação em análise. Execução sem cobertura contratual.',
+      ],
+      [
+        'warn',
+        'Contrato 012/2025 vence em 90 dias',
+        'Fiscal setorial deve emitir parecer de continuidade.',
+      ],
+      ['warn', 'ARP 014/2025 com 83% consumido', 'Avalie nova licitação antes do esgotamento.'],
+      ['warn', 'Relatório de fiscalização atrasado', 'Contrato 044/2025, competência de novembro.'],
+      [
+        'ok',
+        'Certidões do fornecedor renovadas',
+        'Brilho Facilities S.A. enviou CND federal e FGTS.',
+      ],
+    ];
+    var FORN = [
+      ['MedSul Distribuidora Ltda', '12.345.678/0001-90', '2 contratos', 'Regular', 'ok'],
+      ['Rota Vida Serviços Médicos', '23.456.789/0001-01', '1 contrato', 'Regular', 'ok'],
+      [
+        'Brilho Facilities S.A.',
+        '34.567.890/0001-12',
+        '1 contrato',
+        'Certidão vence em 10 dias',
+        'warn',
+      ],
+      ['RadTech Manutenção Ltda', '45.678.901/0001-23', '1 contrato', 'Regular', 'ok'],
+      [
+        'Sabor & Saúde Alimentação',
+        '56.789.012/0001-34',
+        '1 contrato',
+        'Sanção em análise',
+        'crit',
+      ],
+    ];
+    var USERS = [
+      [
+        'Helena Prado',
+        'helena.prado@boavista.example',
+        'Gestor de contratos',
+        'Secretaria de Saúde',
+        'Ativo',
+        'ok',
+      ],
+      [
+        'Marta Oliveira',
+        'marta.oliveira@boavista.example',
+        'Fiscal setorial',
+        'Farmácia Central',
+        'Ativo',
+        'ok',
+      ],
+      ['Paulo Mendes', 'paulo.mendes@boavista.example', 'Fiscal setorial', 'SAMU', 'Ativo', 'ok'],
+      [
+        'Dr. Ricardo Alves',
+        'ricardo.alves@boavista.example',
+        'Jurídico',
+        'Procuradoria',
+        'Ativo',
+        'ok',
+      ],
+      [
+        'Sônia Barros',
+        'sonia.barros@boavista.example',
+        'Auditor',
+        'Controladoria',
+        'Convite pendente',
+        'warn',
+      ],
+    ];
+    var UNID = [
+      ['Secretaria de Saúde', '12.345.678/0001-00', 'Organização', '6 unidades'],
+      ['Farmácia Central', '12.345.678/0002-81', 'Unidade', '3 usuários'],
+      ['SAMU', '12.345.678/0003-62', 'Unidade', '2 usuários'],
+      ['Hospital Municipal', '12.345.678/0004-43', 'Unidade', '5 usuários'],
+      ['Secretaria de Educação', '23.456.789/0001-00', 'Organização', '4 unidades'],
+    ];
+    var PERFIS = [
+      ['Administrador do órgão', 'Gerencia usuários, unidades, perfis e configurações.', 'Todas'],
+      ['Gestor de contratos', 'Cadastra e acompanha contratos, atas e aditivos.', 'Contratos'],
+      [
+        'Fiscal setorial',
+        'Fiscaliza os contratos da sua unidade e registra ocorrências.',
+        'Fiscalização',
+      ],
+      ['Jurídico', 'Analisa minutas, aditivos e sanções.', 'Contratos (leitura), aditivos'],
+      ['Auditor', 'Consulta tudo e a trilha de auditoria, sem editar.', 'Leitura total'],
+    ];
+    var AUD = [
+      [
+        '02/12/2026 09:14',
+        'Helena Prado',
+        'organization.update',
+        'Alterou o nome fantasia da organização',
+        'a41f…c9e2',
+      ],
+      [
+        '02/12/2026 09:02',
+        'Helena Prado',
+        'user.invite',
+        'Convidou sonia.barros@boavista.example',
+        '7be0…14d8',
+      ],
+      ['01/12/2026 17:48', 'Marta Oliveira', 'session.login', 'Entrou com MFA', 'c093…aa51'],
+      [
+        '01/12/2026 16:30',
+        'Administrador NexMind',
+        'tenant.view',
+        'Consultou dados do cliente (somente leitura)',
+        '5d2a…e07b',
+      ],
+      [
+        '01/12/2026 11:05',
+        'Helena Prado',
+        'role.assign',
+        'Atribuiu Fiscal setorial a Paulo Mendes',
+        'f18c…3b66',
+      ],
+    ];
+    var CLIENTES = [
+      ['Prefeitura de Boa Vista', 'Município', 'Plano Municipal', '2 organizações', 'Ativo', 'ok'],
+      [
+        'Câmara Municipal de Caracaraí',
+        'Câmara',
+        'Plano Essencial',
+        '1 organização',
+        'Ativo',
+        'ok',
+      ],
+      [
+        'Fundação de Amparo Exemplo',
+        'Fundação',
+        'Plano Estadual',
+        '3 organizações',
+        'Em teste',
+        'warn',
+      ],
+    ];
+
+    var NAV = [
+      [
+        'Gestão',
+        [
+          ['painel', 'Painel', 0],
+          ['contratos', 'Contratos', 0],
+          ['atas', 'Atas de registro de preços', 0],
+          ['aditivos', 'Aditivos', 0],
+          ['fiscalizacao', 'Fiscalização', 0],
+          ['financeiro', 'Financeiro', 0],
+          ['fornecedores', 'Fornecedores', 0],
+          ['alertas', 'Alertas e prazos', 0],
+          ['relatorios', 'Relatórios', 0],
+        ],
+      ],
+      [
+        'Administração do órgão',
+        [
+          ['usuarios', 'Usuários', 1],
+          ['unidades', 'Entidades e unidades', 1],
+          ['perfis', 'Perfis e permissões', 1],
+          ['auditoria', 'Auditoria', 1],
+          ['acessos', 'Registro de acessos', 1],
+          ['configuracoes', 'Configurações', 1],
+          ['notificacoes', 'Notificações', 1],
+        ],
+      ],
+      ['Plataforma NexMind', [['plataforma', 'Painel NexMind', 1]]],
+    ];
+    var STATUS = {};
+    NAV.forEach(function (g) {
+      g[1].forEach(function (i) {
+        STATUS[i[0]] = i[2];
+      });
+    });
+    // Painel (visão geral) existe como página real, mas com dados dos módulos de contratos apenas na visão.
+    STATUS.painel = 0;
+
+    function badge(r) {
+      return STATUS[r]
+        ? '<span class="badge ok">Já existe</span>'
+        : '<span class="badge v">Visão</span>';
+    }
+    function head(r, title, sub, extra) {
+      return (
+        '<div class="head"><div><h1>' +
+        title +
+        '</h1><p class="sub">' +
+        sub +
+        '</p></div><div>' +
+        badge(r) +
+        (extra || '') +
+        '</div></div>' +
+        (STATUS[r]
+          ? ''
+          : '<div class="vnote"><b>Visão do produto.</b> Este módulo ainda não foi construído. A tela mostra como ele deve funcionar, com dados fictícios.</div>')
+      );
+    }
+    function table(cols, rows) {
+      return (
+        '<div class="card tw"><table><thead><tr>' +
+        cols
+          .map(function (c) {
+            return '<th>' + c + '</th>';
+          })
+          .join('') +
+        '</tr></thead><tbody>' +
+        rows.join('') +
+        '</tbody></table></div>'
+      );
+    }
+    function st(k, t) {
+      return '<span class="st ' + k + '">' + esc(t) + '</span>';
+    }
+    function kpi(l, n, d) {
+      return (
+        '<div class="card kpi"><div class="l">' +
+        l +
+        '</div><div class="n">' +
+        n +
+        '</div><div class="d">' +
+        d +
+        '</div></div>'
+      );
+    }
+
+    var tab = 'resumo';
+    var V = {};
+
+    V.painel = function () {
+      var total = CT.reduce(function (a, c) {
+        return a + c.valor;
+      }, 0);
+      var months = [
+        'Jan',
+        'Fev',
+        'Mar',
+        'Abr',
+        'Mai',
+        'Jun',
+        'Jul',
+        'Ago',
+        'Set',
+        'Out',
+        'Nov',
+        'Dez',
+      ];
+      var emp = [310, 420, 380, 510, 460, 590, 540, 620, 700, 660, 720, 810];
+      var max = 900,
+        W = 560,
+        H = 200,
+        pl = 36,
+        pb = 24,
+        bw = (W - pl) / 12;
+      var bars = emp
+        .map(function (v, i) {
+          var h = ((H - pb - 8) * v) / max;
+          return (
+            '<rect x="' +
+            (pl + i * bw + 6) +
+            '" y="' +
+            (H - pb - h) +
+            '" width="' +
+            (bw - 12) +
+            '" height="' +
+            h +
+            '" rx="3" fill="var(--brand-2)"/><text x="' +
+            (pl + i * bw + bw / 2) +
+            '" y="' +
+            (H - 8) +
+            '" text-anchor="middle">' +
+            months[i] +
+            '</text>'
+          );
+        })
+        .join('');
+      var grid = [0, 300, 600, 900]
+        .map(function (v) {
+          var y = H - pb - ((H - pb - 8) * v) / max;
+          return (
+            '<line x1="' +
+            pl +
+            '" x2="' +
+            W +
+            '" y1="' +
+            y +
+            '" y2="' +
+            y +
+            '" stroke="var(--line)"/><text x="' +
+            (pl - 6) +
+            '" y="' +
+            (y + 4) +
+            '" text-anchor="end">' +
+            v +
+            '</text>'
+          );
+        })
+        .join('');
+      return (
+        head(
+          'painel',
+          'Painel de contratos',
+          'Visão consolidada da Secretaria de Saúde. Hoje o painel real mostra dados do órgão e atalhos; os números de contratos virão com o módulo de contratos.',
+        ) +
+        '<div class="grid kpis">' +
+        kpi('Contratos vigentes', '7', '2 vencem em até 30 dias') +
+        kpi('Valor contratado', M(total), 'Somatório dos contratos ativos') +
+        kpi('Executado', '64%', 'Média ponderada pelo valor') +
+        kpi('Alertas abertos', '5', '2 críticos') +
+        '</div>' +
+        '<div class="grid two"><div class="card"><h2>Empenhado por mês, em R$ mil (2026)</h2><svg viewBox="0 0 ' +
+        W +
+        ' ' +
+        H +
+        '" width="100%" role="img" aria-label="Gráfico de barras do valor empenhado por mês em 2026, crescendo de 310 em janeiro para 810 em dezembro, em mil reais">' +
+        grid +
+        bars +
+        '</svg></div>' +
+        '<div class="card"><h2>Atenção agora</h2><ul class="list">' +
+        ALERTS.slice(0, 4)
+          .map(function (a) {
+            return (
+              '<li>' +
+              st(a[0], a[0] === 'crit' ? 'Crítico' : 'Atenção') +
+              '<span><b>' +
+              a[1] +
+              '</b><br><span style="color:var(--muted)">' +
+              a[2] +
+              '</span></span></li>'
+            );
+          })
+          .join('') +
+        '</ul></div></div>'
+      );
+    };
+
+    V.contratos = function () {
+      var rows = CT.map(function (c) {
+        return (
+          '<tr class="row" data-ct="' +
+          c.id +
+          '"><td><b>' +
+          c.id +
+          '</b></td><td>' +
+          esc(c.obj) +
+          '<br><span style="color:var(--muted)">' +
+          esc(c.forn) +
+          '</span></td><td>' +
+          R(c.valor) +
+          '</td><td><div class="bar"><i style="width:' +
+          c.exec +
+          '%"></i></div>' +
+          c.exec +
+          '%</td><td>' +
+          st(c.st[0], c.st[1]) +
+          '</td></tr>'
+        );
+      }).join('');
+      return (
+        head(
+          'contratos',
+          'Contratos',
+          'Todos os contratos do órgão, com situação, execução e prazos. Clique em uma linha para abrir o detalhe.',
+        ) +
+        '<div class="tools"><input aria-label="Buscar contrato" placeholder="Buscar por número, objeto ou fornecedor" size="38"><select aria-label="Situação"><option>Todas as situações</option><option>Vigente</option><option>A vencer</option><option>Vencido</option></select></div>' +
+        table(['Nº', 'Objeto e fornecedor', 'Valor', 'Execução', 'Situação'], [rows])
+      );
+    };
+
+    V.contrato = function (id) {
+      var c =
+        CT.filter(function (x) {
+          return x.id === id;
+        })[0] || CT[0];
+      var pane = {
+        resumo:
+          '<div class="grid two"><div class="card"><h2>Dados do contrato</h2><dl><dt>Número</dt><dd>' +
+          c.id +
+          '</dd><dt>Objeto</dt><dd>' +
+          esc(c.obj) +
+          '</dd><dt>Fornecedor</dt><dd>' +
+          esc(c.forn) +
+          '</dd><dt>Modalidade</dt><dd>' +
+          c.mod +
+          ' (Lei 14.133/2021)</dd><dt>Vigência</dt><dd>' +
+          c.ini +
+          ' a ' +
+          c.fim +
+          '</dd><dt>Valor global</dt><dd>' +
+          R(c.valor) +
+          '</dd><dt>Unidade</dt><dd>' +
+          c.unid +
+          '</dd><dt>Fiscal</dt><dd>' +
+          c.fisc +
+          '</dd></dl></div><div class="card"><h2>Execução financeira</h2><div class="kpi"><div class="n">' +
+          c.exec +
+          '%</div><div class="d">' +
+          R((c.valor * c.exec) / 100) +
+          ' de ' +
+          R(c.valor) +
+          '</div></div><div class="bar" style="margin:12px 0"><i style="width:' +
+          c.exec +
+          '%"></i></div><p class="sub">Saldo disponível: ' +
+          R((c.valor * (100 - c.exec)) / 100) +
+          '</p><p>' +
+          st(c.st[0], c.st[1]) +
+          '</p></div></div>',
+        aditivos: table(
+          ['Termo', 'Tipo', 'Situação'],
+          [
+            [
+              '1º termo aditivo|Prorrogação de prazo|Em análise jurídica|warn',
+              '2º termo aditivo|Acréscimo de 25%|Rascunho|n',
+            ]
+              .map(function (s) {
+                var p = s.split('|');
+                return (
+                  '<tr><td>' +
+                  p[0] +
+                  '</td><td>' +
+                  p[1] +
+                  '</td><td>' +
+                  st(p[3], p[2]) +
+                  '</td></tr>'
+                );
+              })
+              .join(''),
+          ],
+        ),
+        fisc:
+          '<div class="card"><h2>Ocorrências de fiscalização</h2><ul class="list"><li>' +
+          st('ok', 'Conforme') +
+          '<span><b>Entrega de novembro</b><br><span style="color:var(--muted)">Recebimento conferido por ' +
+          c.fisc +
+          ' em 28/11.</span></span></li><li>' +
+          st('warn', 'Pendência') +
+          '<span><b>Nota fiscal com divergência de quantidade</b><br><span style="color:var(--muted)">Fornecedor notificado em 21/11, prazo de 5 dias.</span></span></li><li>' +
+          st('ok', 'Conforme') +
+          '<span><b>Entrega de outubro</b><br><span style="color:var(--muted)">Sem ressalvas.</span></span></li></ul></div>',
+        hist: table(
+          ['Quando', 'Quem', 'O quê'],
+          AUD.slice(0, 3).map(function (a) {
+            return '<tr><td>' + a[0] + '</td><td>' + a[1] + '</td><td>' + a[3] + '</td></tr>';
+          }),
+        ),
+      };
+      var tabs = [
+        ['resumo', 'Resumo'],
+        ['aditivos', 'Aditivos'],
+        ['fisc', 'Fiscalização'],
+        ['hist', 'Histórico'],
+      ];
+      return (
+        '<button class="back" data-go="contratos">← Voltar para contratos</button>' +
+        head('contrato', 'Contrato ' + c.id, esc(c.obj)) +
+        '<div class="tabs" role="tablist">' +
+        tabs
+          .map(function (t) {
+            return (
+              '<button role="tab" aria-selected="' +
+              (tab === t[0]) +
+              '" data-tab="' +
+              t[0] +
+              '">' +
+              t[1] +
+              '</button>'
+            );
+          })
+          .join('') +
+        '</div>' +
+        pane[tab]
+      );
+    };
+
+    V.atas = function () {
+      return (
+        head(
+          'atas',
+          'Atas de registro de preços',
+          'Controle de saldo por item, adesões e prazo de vigência.',
+        ) +
+        table(
+          ['Ata', 'Objeto', 'Fornecedor', 'Vigência', 'Itens', 'Consumo'],
+          [
+            ATAS.map(function (a) {
+              return (
+                '<tr><td><b>' +
+                a[0] +
+                '</b></td><td>' +
+                a[1] +
+                '</td><td>' +
+                a[2] +
+                '</td><td>' +
+                a[3] +
+                '</td><td>' +
+                a[4] +
+                '</td><td>' +
+                a[5] +
+                '</td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.aditivos = function () {
+      return (
+        head(
+          'aditivos',
+          'Aditivos e apostilamentos',
+          'Prorrogações, acréscimos, supressões e reequilíbrios, com fluxo de análise jurídica.',
+        ) +
+        table(
+          ['Contrato', 'Termo', 'Assunto', 'Situação'],
+          [
+            ADIT.map(function (a) {
+              return (
+                '<tr><td><b>' +
+                a[0] +
+                '</b></td><td>' +
+                a[1] +
+                '</td><td>' +
+                a[2] +
+                '</td><td>' +
+                st(a[4], a[3]) +
+                '</td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.fiscalizacao = function () {
+      return (
+        head(
+          'fiscalizacao',
+          'Fiscalização',
+          'Cada fiscal setorial vê e registra apenas os contratos da sua unidade.',
+        ) +
+        '<div class="grid kpis">' +
+        kpi('Fiscais ativos', '4', 'Um por unidade') +
+        kpi('Relatórios do mês', '9 de 12', '3 pendentes') +
+        kpi('Ocorrências abertas', '2', 'Prazo médio 5 dias') +
+        '</div>' +
+        table(
+          ['Contrato', 'Fiscal', 'Último relatório', 'Situação'],
+          [
+            CT.slice(0, 5)
+              .map(function (c, i) {
+                return (
+                  '<tr><td><b>' +
+                  c.id +
+                  '</b></td><td>' +
+                  c.fisc +
+                  '</td><td>' +
+                  ['28/11', '25/11', '20/11', '12/11', '27/11'][i] +
+                  '</td><td>' +
+                  (i === 3 ? st('warn', 'Atrasado') : st('ok', 'Em dia')) +
+                  '</td></tr>'
+                );
+              })
+              .join(''),
+          ],
+        )
+      );
+    };
+    V.financeiro = function () {
+      return (
+        head(
+          'financeiro',
+          'Financeiro',
+          'Empenhos, liquidações e pagamentos por contrato, com saldo atualizado.',
+        ) +
+        '<div class="grid kpis">' +
+        kpi('Empenhado', M(11.4e6), 'No exercício') +
+        kpi('Liquidado', M(8.9e6), '78% do empenhado') +
+        kpi('Pago', M(8.1e6), '91% do liquidado') +
+        '</div>' +
+        table(
+          ['Contrato', 'Empenhado', 'Liquidado', 'Pago', 'Saldo'],
+          [
+            CT.slice(0, 5)
+              .map(function (c) {
+                var e = (c.valor * c.exec) / 100;
+                return (
+                  '<tr><td><b>' +
+                  c.id +
+                  '</b></td><td>' +
+                  R(e) +
+                  '</td><td>' +
+                  R(e * 0.85) +
+                  '</td><td>' +
+                  R(e * 0.78) +
+                  '</td><td>' +
+                  R(c.valor - e) +
+                  '</td></tr>'
+                );
+              })
+              .join(''),
+          ],
+        )
+      );
+    };
+    V.fornecedores = function () {
+      return (
+        head(
+          'fornecedores',
+          'Fornecedores',
+          'Cadastro, regularidade fiscal e histórico de sanções.',
+        ) +
+        table(
+          ['Fornecedor', 'CNPJ', 'Contratos', 'Regularidade'],
+          [
+            FORN.map(function (f) {
+              return (
+                '<tr><td><b>' +
+                f[0] +
+                '</b></td><td>' +
+                f[1] +
+                '</td><td>' +
+                f[2] +
+                '</td><td>' +
+                st(f[4], f[3]) +
+                '</td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.alertas = function () {
+      return (
+        head(
+          'alertas',
+          'Alertas e prazos',
+          'Avisos automáticos por e-mail e no sistema, definidos pelas regras do órgão.',
+        ) +
+        '<div class="card"><ul class="list">' +
+        ALERTS.map(function (a) {
+          return (
+            '<li>' +
+            st(a[0], a[0] === 'crit' ? 'Crítico' : a[0] === 'warn' ? 'Atenção' : 'Info') +
+            '<span><b>' +
+            a[1] +
+            '</b><br><span style="color:var(--muted)">' +
+            a[2] +
+            '</span></span></li>'
+          );
+        }).join('') +
+        '</ul></div>'
+      );
+    };
+    V.relatorios = function () {
+      return (
+        head(
+          'relatorios',
+          'Relatórios',
+          'Modelos prontos para o controle interno e o tribunal de contas.',
+        ) +
+        '<div class="grid kpis">' +
+        [
+          'Contratos por vencimento',
+          'Execução por unidade',
+          'Fornecedores e sanções',
+          'Prestação de contas (TCE)',
+          'Aditivos do exercício',
+          'Consumo de atas',
+        ]
+          .map(function (t) {
+            return (
+              '<div class="card"><b>' +
+              t +
+              '</b><p class="sub">Exportação em PDF e planilha.</p></div>'
+            );
+          })
+          .join('') +
+        '</div>'
+      );
+    };
+
+    V.usuarios = function () {
+      return (
+        head(
+          'usuarios',
+          'Usuários',
+          'Convide pessoas, defina o perfil e acompanhe quem acessa o órgão.',
+        ) +
+        table(
+          ['Nome', 'E-mail', 'Perfil', 'Unidade', 'Situação'],
+          [
+            USERS.map(function (u) {
+              return (
+                '<tr><td><b>' +
+                u[0] +
+                '</b></td><td>' +
+                u[1] +
+                '</td><td>' +
+                u[2] +
+                '</td><td>' +
+                u[3] +
+                '</td><td>' +
+                st(u[5], u[4]) +
+                '</td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.unidades = function () {
+      return (
+        head(
+          'unidades',
+          'Entidades e unidades',
+          'Cada CNPJ do cliente é uma organização. As unidades pertencem a ela.',
+        ) +
+        table(
+          ['Nome', 'CNPJ', 'Tipo', 'Detalhe'],
+          [
+            UNID.map(function (u) {
+              return (
+                '<tr><td><b>' +
+                u[0] +
+                '</b></td><td>' +
+                u[1] +
+                '</td><td>' +
+                u[2] +
+                '</td><td>' +
+                u[3] +
+                '</td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.perfis = function () {
+      return (
+        head(
+          'perfis',
+          'Perfis e permissões',
+          'Perfis do sistema e o que cada um pode fazer. Negado por padrão.',
+        ) +
+        table(
+          ['Perfil', 'O que faz', 'Módulos'],
+          [
+            PERFIS.map(function (p) {
+              return (
+                '<tr><td><b>' + p[0] + '</b></td><td>' + p[1] + '</td><td>' + p[2] + '</td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.auditoria = function () {
+      return (
+        head(
+          'auditoria',
+          'Auditoria',
+          'Trilha imutável com encadeamento de hash. Nenhum registro pode ser alterado ou apagado.',
+          '<div style="margin-top:8px"><span class="st ok">Cadeia íntegra</span></div>',
+        ) +
+        table(
+          ['Quando', 'Quem', 'Ação', 'Descrição', 'Hash'],
+          [
+            AUD.map(function (a) {
+              return (
+                '<tr><td>' +
+                a[0] +
+                '</td><td>' +
+                a[1] +
+                '</td><td><code>' +
+                a[2] +
+                '</code></td><td>' +
+                a[3] +
+                '</td><td><code>' +
+                a[4] +
+                '</code></td></tr>'
+              );
+            }).join(''),
+          ],
+        )
+      );
+    };
+    V.acessos = function () {
+      return (
+        head(
+          'acessos',
+          'Registro de acessos',
+          'Quem entrou, de onde e quando, incluindo tentativas negadas.',
+        ) +
+        table(
+          ['Quando', 'Quem', 'Resultado', 'Origem'],
+          [
+            [
+              ['02/12 09:01', 'Helena Prado', 'Entrou (MFA)', 'Boa Vista, RR'],
+              ['02/12 08:47', 'Paulo Mendes', 'Entrou', 'Boa Vista, RR'],
+              ['01/12 23:10', 'Desconhecido', 'Negado: sem permissão', 'Origem externa'],
+              ['01/12 17:48', 'Marta Oliveira', 'Entrou (MFA)', 'Boa Vista, RR'],
+            ]
+              .map(function (a) {
+                return (
+                  '<tr><td>' +
+                  a[0] +
+                  '</td><td>' +
+                  a[1] +
+                  '</td><td>' +
+                  (a[2].indexOf('Negado') === 0 ? st('crit', a[2]) : st('ok', a[2])) +
+                  '</td><td>' +
+                  a[3] +
+                  '</td></tr>'
+                );
+              })
+              .join(''),
+          ],
+        )
+      );
+    };
+    V.configuracoes = function () {
+      return (
+        head('configuracoes', 'Configurações', 'Dados do órgão e preferências.') +
+        '<div class="card" style="max-width:560px"><dl><dt>Nome do órgão</dt><dd>Prefeitura de Boa Vista</dd><dt>Nome de exibição</dt><dd>Boa Vista</dd><dt>Fuso horário</dt><dd>America/Boa_Vista</dd><dt>Autenticação em dois fatores</dt><dd>Exigida para administradores</dd><dt>Plano</dt><dd>Plano Municipal</dd></dl></div>'
+      );
+    };
+    V.notificacoes = function () {
+      return (
+        head(
+          'notificacoes',
+          'Notificações',
+          'Avisos enviados por e-mail a partir de eventos do sistema.',
+        ) +
+        table(
+          ['Quando', 'Destino', 'Assunto', 'Situação'],
+          [
+            [
+              ['02/12 09:02', 'sonia.barros@…', 'Convite para o NexContratos', 'Enviado'],
+              ['01/12 11:06', 'paulo.mendes@…', 'Seu perfil foi alterado', 'Enviado'],
+              ['30/11 08:00', 'helena.prado@…', 'Resumo semanal do órgão', 'Enviado'],
+            ]
+              .map(function (a) {
+                return (
+                  '<tr><td>' +
+                  a[0] +
+                  '</td><td>' +
+                  a[1] +
+                  '</td><td>' +
+                  a[2] +
+                  '</td><td>' +
+                  st('ok', a[3]) +
+                  '</td></tr>'
+                );
+              })
+              .join(''),
+          ],
+        )
+      );
+    };
+    V.plataforma = function () {
+      return (
+        head(
+          'plataforma',
+          'Painel NexMind',
+          'Área da equipe NexMind. Somente leitura: consulta clientes e planos, sem alterar dados.',
+        ) +
+        '<div class="grid kpis">' +
+        kpi('Clientes ativos', '3', '1 em teste') +
+        kpi('Organizações', '6', 'Entre todos os clientes') +
+        kpi('Usuários', '47', 'Contas ativas') +
+        '</div>' +
+        '<h2>Clientes</h2>' +
+        table(
+          ['Cliente', 'Tipo', 'Plano', 'Organizações', 'Situação'],
+          [
+            CLIENTES.map(function (c) {
+              return (
+                '<tr><td><b>' +
+                c[0] +
+                '</b></td><td>' +
+                c[1] +
+                '</td><td>' +
+                c[2] +
+                '</td><td>' +
+                c[3] +
+                '</td><td>' +
+                st(c[5], c[4]) +
+                '</td></tr>'
+              );
+            }).join(''),
+          ],
+        ) +
+        '<h2 style="margin-top:20px">Planos</h2><div class="grid kpis"><div class="card"><b>Essencial</b><p class="sub">Até 3 organizações e 25 usuários.</p></div><div class="card"><b>Municipal</b><p class="sub">Até 10 organizações e 100 usuários.</p></div><div class="card"><b>Estadual</b><p class="sub">Organizações e usuários sob contrato.</p></div></div>'
+      );
+    };
+
+    var nav = document.getElementById('nav'),
+      view = document.getElementById('view'),
+      side = document.getElementById('side'),
+      mb = document.getElementById('menuBtn');
+    nav.innerHTML = NAV.map(function (g) {
+      return (
+        '<div class="grp">' +
+        g[0] +
+        '</div>' +
+        g[1]
+          .map(function (i) {
+            return (
+              '<a href="#' +
+              i[0] +
+              '" data-r="' +
+              i[0] +
+              '"><span>' +
+              i[1] +
+              '</span><span class="dot' +
+              (i[2] ? '' : ' v') +
+              '" title="' +
+              (i[2] ? 'Já existe' : 'Visão') +
+              '"></span></a>'
+            );
+          })
+          .join('')
+      );
+    }).join('');
+
+    function route() {
+      var h = (location.hash || '#painel').slice(1),
+        sel = h,
+        id = null;
+      if (h.indexOf('contrato-') === 0) {
+        id = h.slice(9).replace('-', '/');
+        sel = 'contratos';
+      }
+      if (!V[sel] && !id) sel = 'painel';
+      view.innerHTML = id ? V.contrato(id) : V[sel]();
+      var cur = id ? 'contratos' : sel;
+      Array.prototype.forEach.call(nav.querySelectorAll('a'), function (a) {
+        a.getAttribute('data-r') === cur
+          ? a.setAttribute('aria-current', 'page')
+          : a.removeAttribute('aria-current');
+      });
+      side.classList.remove('open');
+      mb.setAttribute('aria-expanded', 'false');
+      window.scrollTo(0, 0);
+    }
+    view.addEventListener('click', function (e) {
+      var r = e.target.closest('[data-ct]');
+      if (r) {
+        tab = 'resumo';
+        location.hash = 'contrato-' + r.getAttribute('data-ct').replace('/', '-');
+        return;
+      }
+      var g = e.target.closest('[data-go]');
+      if (g) {
+        location.hash = g.getAttribute('data-go');
+        return;
+      }
+      var t = e.target.closest('[data-tab]');
+      if (t) {
+        tab = t.getAttribute('data-tab');
+        route();
+      }
+    });
+    window.addEventListener('hashchange', route);
+    mb.addEventListener('click', function () {
+      var o = side.classList.toggle('open');
+      mb.setAttribute('aria-expanded', o);
+    });
+    document.getElementById('theme').addEventListener('click', function () {
+      var d = document.documentElement,
+        cur =
+          d.getAttribute('data-theme') ||
+          (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+      d.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+    });
+    route();
+  })();
+</script>

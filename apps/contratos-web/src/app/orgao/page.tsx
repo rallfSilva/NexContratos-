@@ -1,14 +1,14 @@
 import { Button, Card, NexMindLogo } from '@nexmind/ui';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { readSession } from '@/lib/session';
+import { auth } from '@/lib/auth';
 import { chooseTenant } from './actions';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Escolha o órgão · NexContratos' };
 
 export default async function ChooseTenantPage() {
-  if (!(await readSession())) redirect('/entrar');
+  if (!(await auth.readSession())) redirect('/entrar');
   const { items } = await api<{ items: { slug: string; name: string }[] }>(
     '/v1/me/tenants',
     {},

@@ -18,6 +18,8 @@ export const envSchema = z.object({
     ),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  /** Painel NexMind: conexão com o papel de plataforma. Sem ela, as rotas /v1/platform ficam indisponíveis. */
+  DATABASE_PLATFORM_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   OIDC_ISSUER_URL: z.url(),
   OIDC_AUDIENCE: z.string().min(1).default('api'),

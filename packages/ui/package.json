@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./styles.css": "./styles.css",
-    "./brand/*": "./brand/*"
+    "./brand/*": "./brand/*",
+    "./next": "./src/next.ts"
   },
   "dependencies": {},
   "scripts": {
@@ -16,13 +17,15 @@
     "lint": "eslint ."
   },
   "peerDependencies": {
-    "react": "^19.0.0"
+    "react": "^19.0.0",
+    "next": "^16.0.0"
   },
   "devDependencies": {
     "@nexmind/config": "workspace:*",
     "@types/react": "^19.2.0",
     "eslint": "^9.39.0",
     "react": "^19.3.1",
-    "typescript": "~6.0.3"
+    "typescript": "~6.0.3",
+    "next": "^16.4.6"
   }
 }

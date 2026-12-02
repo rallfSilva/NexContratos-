@@ -31,3 +31,10 @@ Fluxo de navegador `nexmind-browser`: usuário e senha, depois OTP **somente** p
 - `pnpm dev:up` gera o realm de desenvolvimento (`infrastructure/keycloak/.generated`, fora do Git) a partir do seed, com `sub` determinístico por e-mail, e sobe a infraestrutura. Exige `DEV_USER_PASSWORD` com 12+ caracteres.
 - O cliente `dev-cli` (password grant) existe só nesse realm gerado, para testes e `curl`. Nunca vai para produção.
 - Testes: `apps/api/src/core/core.integration.test.ts` sobe PostgreSQL real (Testcontainers) e cobre falhas de token, escolha de órgão, módulo por plano, permissão e escopo por unidade, negação por padrão e segregação de funções.
+
+## Painel NexMind (equipe da plataforma)
+
+- Identidade **separada**: `core.platform_users` (papéis `platform_superadmin`, `platform_support`, `platform_billing`), nunca `core.users`. O decorator `@Platform()` marca as rotas `/v1/platform/*`; o `PlatformGuard` confere o `sub` do token contra a equipe ativa.
+- Quem é de um órgão cliente recebe 403 nessas rotas; quem é da equipe NexMind recebe 403 (`identity-unknown`) nas rotas dos clientes.
+- Banco: conexão própria com o papel `nexmind_platform` (`DATABASE_PLATFORM_URL`), que lê clientes, assinaturas, módulos, limites e uso, e **não tem permissão** nas tabelas de negócio (testado no banco).
+- Nesta fase o painel é **somente leitura**: `GET /v1/platform/{me,summary,tenants,tenants/:id,plans}`. Suspender cliente, trocar plano e acesso de suporte exigem trilha de auditoria própria da plataforma e ficam para a próxima etapa.

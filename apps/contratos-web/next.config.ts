@@ -11,7 +11,7 @@ try {
 const config: NextConfig = {
   output: 'standalone',
   outputFileTracingRoot: path.join(import.meta.dirname, '../../'),
-  transpilePackages: ['@nexmind/ui', '@nexmind/contracts'],
+  transpilePackages: ['@nexmind/ui', '@nexmind/contracts', '@nexmind/web-auth'],
   poweredByHeader: false,
 };
 

@@ -15,12 +15,15 @@ import { ModuleGuard } from './access/module.guard';
 import { PermissionGuard } from './access/permission.guard';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
+import { PlatformController } from './platform/platform.controller';
+import { PlatformDb } from './platform/platform-db.service';
+import { PlatformGuard } from './platform/platform.guard';
 import { MeController } from './me/me.controller';
 import { RolesController } from './roles/roles.controller';
 import { TenancyGuard } from './tenancy/tenancy.guard';
 import { TenancyModule } from './tenancy/tenancy.module';
 
-/** NexMind Core: ordem dos guards globais = autenticação → órgão → módulo → permissão. */
+/** NexMind Core: ordem dos guards globais = autenticação → plataforma → órgão → módulo → permissão. */
 @Module({
   imports: [AuthModule, TenancyModule, AccessModule],
   exports: [AuditService, OutboxService, AccessLogService],
@@ -33,13 +36,16 @@ import { TenancyModule } from './tenancy/tenancy.module';
     NotificationsController,
     UsersController,
     OrganizationController,
+    PlatformController,
   ],
   providers: [
     AuditService,
+    PlatformDb,
     AccessLogService,
     OutboxService,
     { provide: APP_FILTER, useClass: ProblemFilter },
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: PlatformGuard },
     { provide: APP_GUARD, useClass: TenancyGuard },
     { provide: APP_GUARD, useClass: ModuleGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },

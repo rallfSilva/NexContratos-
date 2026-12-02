@@ -44,6 +44,9 @@ importers:
       '@nexmind/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@nexmind/web-auth':
+        specifier: workspace:*
+        version: link:../../packages/web-auth
       next:
         specifier: ^16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.2)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -57,6 +60,9 @@ importers:
       '@nexmind/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@playwright/test':
+        specifier: ^1.63.0
+        version: 1.65.2
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5
@@ -187,12 +193,12 @@ importers:
       '@nexmind/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@nexmind/web-auth':
+        specifier: workspace:*
+        version: link:../../packages/web-auth
       ioredis:
         specifier: ^6.1.0
         version: 6.1.0
-      jose:
-        specifier: ^6.2.19
-        version: 6.2.19
       next:
         specifier: ^16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.2)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -398,6 +404,40 @@ importers:
       eslint:
         specifier: ^9.39.0
         version: 9.39.5(jiti@2.7.0)
+      next:
+        specifier: ^16.4.6
+        version: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.2)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  packages/web-auth:
+    dependencies:
+      ioredis:
+        specifier: ^6.1.0
+        version: 6.1.0
+      server-only:
+        specifier: ^0.0.1
+        version: 0.0.1
+    devDependencies:
+      '@nexmind/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      eslint:
+        specifier: ^9.39.0
+        version: 9.39.5(jiti@2.7.0)
+      next:
+        specifier: ^16.4.6
+        version: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.2)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -4149,6 +4189,9 @@ packages:
   serve-static@2.2.1:
     resolution: {integrity: sha512-xRXBn0pPqQTVQiC8wyQrKs2MOlX24zQ0POGaj0kultvoOCstBQM5yvOhAVSUwOMjQtTvsPWoNCHfPGwaaQJhTw==}
     engines: {node: '>= 18'}
+
+  server-only@0.0.1:
+    resolution: {integrity: sha512-qepMx2JxAa5jjfzxG79yPPq+8BuFToHd1hm7kI+Z4zAq1ftQiP7HcxMhDDItrbtwVeLg/cY2JnKnrcFkmiswNA==}
 
   set-function-length@1.2.2:
     resolution: {integrity: sha512-pgRc4hJ4/sNjWCSS9AmnS40x3bNMDTknHgL5UaMBTMyJnU90EgWh1Rz+MC9eFu4BuN/UwZjKQuY/1v3rM7HMfg==}
@@ -8412,6 +8455,8 @@ snapshots:
       send: 1.2.1
     transitivePeerDependencies:
       - supports-color
+
+  server-only@0.0.1: {}
 
   set-function-length@1.2.2:
     dependencies:

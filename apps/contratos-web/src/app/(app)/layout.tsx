@@ -1,17 +1,16 @@
 import { Button, NexMindLogo } from '@nexmind/ui';
+import { MobileMenu, Nav } from '@nexmind/ui/next';
 import Link from 'next/link';
-import { Nav } from '@/components/nav';
-import { MobileMenu } from '@/components/mobile-menu';
 import { ApiError } from '@/lib/api';
 import { getMe } from '@/lib/me';
 import { navFor } from '@/lib/nav-items';
-import { readSession } from '@/lib/session';
+import { auth } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  if (!(await readSession())) redirect('/entrar');
+  if (!(await auth.readSession())) redirect('/entrar');
   const me = await getMe().catch((error: unknown) => {
     if (error instanceof ApiError && error.slug === 'identity-unknown')
       redirect('/entrar?erro=acesso');

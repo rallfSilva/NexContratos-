@@ -15,8 +15,8 @@
   "dependencies": {
     "@nexmind/contracts": "workspace:*",
     "@nexmind/ui": "workspace:*",
+    "@nexmind/web-auth": "workspace:*",
     "ioredis": "^6.1.0",
-    "jose": "^6.2.19",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
