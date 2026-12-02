@@ -40,6 +40,12 @@ export const envSchema = z.object({
   /** Cliente e endereço para onde o e-mail de ativação leva depois de definir a senha. */
   INVITE_CLIENT_ID: z.string().min(1).default('contratos-web'),
   INVITE_REDIRECT_URL: z.url().optional(),
+  /** Armazenamento de arquivos (API S3: SeaweedFS no desenvolvimento). Sem ele, uploads dão 503. */
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default('us-east-1'),
+  S3_ACCESS_KEY: z.string().min(1).optional(),
+  S3_SECRET_KEY: z.string().min(1).optional(),
+  S3_BUCKET: z.string().min(3).default('nexmind-files'),
   /** Publica a documentação OpenAPI em /docs (padrão: ligada fora de produção). */
   API_DOCS_ENABLED: z
     .enum(['true', 'false'])

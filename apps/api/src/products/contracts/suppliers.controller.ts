@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
+  CERTIFICATE_KINDS,
   type SupplierDetail,
   type SupplierList,
   type SupplierSummary,
@@ -18,6 +19,7 @@ import type { TenantRequestContext } from '../../core/auth/auth.types';
 import { CurrentTenant } from '../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../core/tenancy/tenant-db.service';
 import { ContractAccess } from './contract-access.service';
+import { SupplierRegistryService, certificateAlertDays } from './supplier-registry.service';
 import {
   CONTRACT_JOINS,
   CONTRACT_SUMMARY_COLUMNS,
@@ -33,9 +35,17 @@ interface SupplierRow extends Record<string, unknown> {
   document: string;
   name: string;
   trade_name: string | null;
+  state_registration: string | null;
+  municipal_registration: string | null;
   email: string | null;
   phone: string | null;
+  street: string | null;
+  street_number: string | null;
+  complement: string | null;
+  district: string | null;
+  postal_code: string | null;
   city: string | null;
+  ibge_code: string | null;
   uf: string | null;
   status: 'active' | 'inactive';
   notes: string | null;
@@ -46,8 +56,10 @@ interface SupplierRow extends Record<string, unknown> {
 }
 
 const SUPPLIER_COLUMNS = sql`
-  sp.id, sp.person_type, sp.document, sp.name, sp.trade_name, sp.email, sp.phone, sp.city, sp.uf,
-  sp.status, sp.notes, sp.created_at, sp.updated_at,
+  sp.id, sp.person_type, sp.document, sp.name, sp.trade_name, sp.state_registration,
+  sp.municipal_registration, sp.email, sp.phone, sp.street, sp.street_number, sp.complement,
+  sp.district, sp.postal_code, sp.city, sp.ibge_code, sp.uf, sp.status, sp.notes, sp.created_at,
+  sp.updated_at,
   (select count(*)::int from contracts.contracts c
     where c.supplier_id = sp.id and c.status in ('active', 'suspended') and c.deleted_at is null
   ) as active_contracts`;
@@ -70,6 +82,34 @@ const toSummary = (r: SupplierRow, fullCpf: boolean): SupplierSummary => ({
   activeContracts: r.active_contracts,
 });
 
+const SORT = {
+  nome: sql`sp.name`,
+  documento: sql`sp.document`,
+  situacao: sql`sp.status`,
+  contratos: sql`active_contracts`,
+  cidade: sql`sp.city`,
+};
+
+/** Campos editáveis → colunas. */
+const FIELD_COLUMNS: Record<string, string> = {
+  name: 'name',
+  tradeName: 'trade_name',
+  stateRegistration: 'state_registration',
+  municipalRegistration: 'municipal_registration',
+  email: 'email',
+  phone: 'phone',
+  street: 'street',
+  streetNumber: 'street_number',
+  complement: 'complement',
+  district: 'district',
+  postalCode: 'postal_code',
+  city: 'city',
+  ibgeCode: 'ibge_code',
+  uf: 'uf',
+  notes: 'notes',
+  status: 'status',
+};
+
 /** Fornecedores do órgão (módulo contracts.registry). */
 @ApiTags('Fornecedores')
 @Controller({ path: 'suppliers', version: '1' })
@@ -79,6 +119,7 @@ export class SuppliersController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly contractAccess: ContractAccess,
+    private readonly registry: SupplierRegistryService,
   ) {}
 
   @Get()
@@ -92,6 +133,19 @@ export class SuppliersController {
     const digits = q.busca?.replace(/[.\-/\s]/g, '').toUpperCase() ?? '';
     return this.tenantDb.run(tenant, async (tx) => {
       const fullCpf = await this.canEdit(tx, tenant);
+      const days = await certificateAlertDays(tx);
+      const certificates =
+        q.certidoes === undefined
+          ? sql`true`
+          : sql`exists (
+              select 1 from contracts.supplier_documents d
+              where d.supplier_id = sp.id and d.deleted_at is null and d.status = 'current'
+                and d.kind = any(string_to_array(${CERTIFICATE_KINDS.join(',')}, ','))
+                and ${
+                  q.certidoes === 'vencidas'
+                    ? sql`d.valid_until < current_date`
+                    : sql`d.valid_until between current_date and current_date + ${days}::int`
+                })`;
       const { rows } = await tx.execute<SupplierRow>(sql`
         select ${SUPPLIER_COLUMNS}, count(*) over ()::int as total
         from contracts.suppliers sp
@@ -100,7 +154,9 @@ export class SuppliersController {
           and (${term}::text is null
                or sp.name ilike ${term} escape '\\' or sp.trade_name ilike ${term} escape '\\'
                or (${digits.length >= 4} and sp.document like ${`%${digits}%`}))
-        order by sp.name
+          and ${certificates}
+        order by ${SORT[q.ordem]} ${sql.raw(q.direcao === 'desc' ? 'desc nulls last' : 'asc nulls last')},
+          sp.name, sp.id
         limit ${q.limit} offset ${q.offset}
       `);
       return { items: rows.map((r) => toSummary(r, fullCpf)), total: rows[0]?.total ?? 0 };
@@ -126,14 +182,30 @@ export class SuppliersController {
           where c.supplier_id = ${id} and c.deleted_at is null and ${v.where}
           order by c.starts_on desc limit 50`));
       }
+      const documents = await this.registry.documents(tx, id);
       return {
         ...toSummary(row, fullCpf),
+        stateRegistration: row.state_registration,
+        municipalRegistration: row.municipal_registration,
         email: row.email,
         phone: row.phone,
+        street: row.street,
+        streetNumber: row.street_number,
+        complement: row.complement,
+        district: row.district,
+        postalCode: row.postal_code,
+        ibgeCode: row.ibge_code,
         notes: row.notes,
         createdAt: new Date(row.created_at).toISOString(),
         updatedAt: new Date(row.updated_at).toISOString(),
         contracts: contracts.map(toContractSummary),
+        contacts: await this.registry.contacts(tx, id),
+        bankAccounts: await this.registry.bankAccounts(tx, id, false),
+        documents,
+        documentAlerts: {
+          expired: documents.filter((d) => d.situation === 'expired').length,
+          expiring: documents.filter((d) => d.situation === 'expiring').length,
+        },
       };
     });
   }
@@ -158,11 +230,15 @@ export class SuppliersController {
       .run(tenant, async (tx) => {
         const { rows } = await tx.execute<{ id: string }>(sql`
           insert into contracts.suppliers
-            (tenant_id, person_type, document, name, trade_name, email, phone, city, uf, notes,
-             created_by, updated_by)
+            (tenant_id, person_type, document, name, trade_name, state_registration,
+             municipal_registration, email, phone, street, street_number, complement, district,
+             postal_code, city, ibge_code, uf, notes, created_by, updated_by)
           values (${tenant.tenantId}, ${body.personType}, ${body.document}, ${body.name},
-            ${body.tradeName ?? null}, ${body.email ?? null}, ${body.phone ?? null},
-            ${body.city ?? null}, ${body.uf ?? null}, ${body.notes ?? null},
+            ${body.tradeName ?? null}, ${body.stateRegistration ?? null},
+            ${body.municipalRegistration ?? null}, ${body.email ?? null}, ${body.phone ?? null},
+            ${body.street ?? null}, ${body.streetNumber ?? null}, ${body.complement ?? null},
+            ${body.district ?? null}, ${body.postalCode ?? null}, ${body.city ?? null},
+            ${body.ibgeCode ?? null}, ${body.uf ?? null}, ${body.notes ?? null},
             ${tenant.userId}, ${tenant.userId})
           returning id`);
         const id = rows[0]!.id;
@@ -196,24 +272,22 @@ export class SuppliersController {
     const body = parseBody(supplierUpdateSchema, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       const before = await this.load(tx, id);
-      const set = (col: string, value: unknown) =>
-        value === undefined ? sql`` : sql`${sql.raw(col)} = ${value},`;
+      const changes = Object.entries(body).filter(
+        ([k, v]) => v !== undefined && FIELD_COLUMNS[k] && before[FIELD_COLUMNS[k]!] !== v,
+      );
+      if (changes.length === 0) return { id };
+      const sets = sql.join(
+        changes.map(([k, v]) => sql`${sql.identifier(FIELD_COLUMNS[k]!)} = ${v as string | null}`),
+        sql`, `,
+      );
       await tx.execute(sql`
-        update contracts.suppliers set
-          ${set('name', body.name)} ${set('trade_name', body.tradeName)}
-          ${set('email', body.email)} ${set('phone', body.phone)} ${set('city', body.city)}
-          ${set('uf', body.uf)} ${set('notes', body.notes)} ${set('status', body.status)}
-          updated_by = ${tenant.userId}
-        where id = ${id}`);
-      const changed = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined));
+        update contracts.suppliers set ${sets}, updated_by = ${tenant.userId} where id = ${id}`);
       await this.audit.record(tx, tenant, {
         action: 'supplier.updated',
         entityType: 'supplier',
         entityId: id,
-        before: Object.fromEntries(
-          Object.keys(changed).map((k) => [k, before[toSnake(k)] ?? null]),
-        ),
-        after: changed,
+        before: Object.fromEntries(changes.map(([k]) => [k, before[FIELD_COLUMNS[k]!] ?? null])),
+        after: Object.fromEntries(changes),
       });
       return { id };
     });
@@ -231,5 +305,3 @@ export class SuppliersController {
     return (await this.contractAccess.permissions(tx, tenant)).has('contracts:supplier:update');
   }
 }
-
-const toSnake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);

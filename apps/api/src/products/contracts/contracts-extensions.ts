@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
+  CERTIFICATE_KINDS,
   CONTRACT_STATUS,
   type ContractStatus,
   DESIGNATION_ROLES,
@@ -12,6 +13,7 @@ import { type Transaction, sql } from '@nexmind/database';
 import { formatCnpj, maskCpf } from '@nexmind/shared';
 import { type ExtensionContext, ExtensionRegistry } from '../../core/extensions/extension-registry';
 import { ContractAccess } from './contract-access.service';
+import { certificateAlertDays } from './supplier-registry.service';
 
 /** Janela padrão do alerta de vencimento; o órgão ajusta em `contracts.expiry_alert_days`. */
 const DEFAULT_EXPIRY_DAYS = 90;
@@ -164,7 +166,70 @@ export class ContractsExtensions implements OnModuleInit {
     ];
   }
 
-  private async alerts({
+  private async alerts(
+    ctx: ExtensionContext,
+  ): Promise<{ items: DashboardAlert[]; covered: string[] }> {
+    const contracts = await this.contractAlerts(ctx);
+    const certificates = await this.certificateAlerts(ctx);
+    return {
+      items: [...contracts.items, ...certificates.items],
+      covered: [...contracts.covered, ...certificates.covered],
+    };
+  }
+
+  /** Certidões de fornecedores ativos vencidas ou a vencer (só as vigentes de cada tipo). */
+  private async certificateAlerts({
+    tx,
+    permissions,
+  }: ExtensionContext): Promise<{ items: DashboardAlert[]; covered: string[] }> {
+    if (
+      !(await moduleEnabled(tx, 'contracts.registry')) ||
+      !permissions.has('contracts:supplier:read')
+    ) {
+      return { items: [], covered: [] };
+    }
+    const days = await certificateAlertDays(tx);
+    const { rows } = await tx.execute<{ expired: number; expiring: number }>(sql`
+      select
+        count(distinct d.supplier_id) filter (where d.valid_until < current_date)::int as expired,
+        count(distinct d.supplier_id) filter (where d.valid_until >= current_date
+          and d.valid_until <= current_date + ${days}::int)::int as expiring
+      from contracts.supplier_documents d
+      join contracts.suppliers sp on sp.tenant_id = d.tenant_id and sp.id = d.supplier_id
+      where d.deleted_at is null and d.status = 'current' and sp.deleted_at is null
+        and sp.status = 'active'
+        and d.kind = any(string_to_array(${CERTIFICATE_KINDS.join(',')}, ','))`);
+    const r = rows[0]!;
+    const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const items: DashboardAlert[] = [];
+    if (r.expired > 0) {
+      items.push({
+        key: 'suppliers.certificates_expired',
+        severity: 'critical',
+        type: 'Fornecedores',
+        title: `${plural(r.expired, 'fornecedor ativo', 'fornecedores ativos')} com certidão vencida`,
+        description: 'Atualize as certidões antes de novos pagamentos ou prorrogações.',
+        occurredAt: null,
+        responsible: null,
+        href: '/fornecedores?certidoes=vencidas',
+      });
+    }
+    if (r.expiring > 0) {
+      items.push({
+        key: 'suppliers.certificates_expiring',
+        severity: 'warn',
+        type: 'Fornecedores',
+        title: `${plural(r.expiring, 'fornecedor tem', 'fornecedores têm')} certidão vencendo em até ${days} dias`,
+        description: 'Peça ao fornecedor as certidões atualizadas.',
+        occurredAt: null,
+        responsible: null,
+        href: '/fornecedores?certidoes=a_vencer',
+      });
+    }
+    return { items, covered: ['Certidões vencidas'] };
+  }
+
+  private async contractAlerts({
     tx,
     tenant,
     permissions,
