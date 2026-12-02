@@ -196,6 +196,9 @@ importers:
       '@nexmind/web-auth':
         specifier: workspace:*
         version: link:../../packages/web-auth
+      ioredis:
+        specifier: ^6.1.0
+        version: 6.1.0
       next:
         specifier: ^16.4.6
         version: 16.4.6(@babel/core@7.29.16)(@playwright/test@1.65.2)(@types/node@24.19.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

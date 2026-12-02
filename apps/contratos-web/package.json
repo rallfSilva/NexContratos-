@@ -16,6 +16,7 @@
     "@nexmind/contracts": "workspace:*",
     "@nexmind/ui": "workspace:*",
     "@nexmind/web-auth": "workspace:*",
+    "ioredis": "^6.1.0",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
