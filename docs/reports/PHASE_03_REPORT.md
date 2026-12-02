@@ -139,6 +139,7 @@ Além disso:
 4. **Formulário de contrato e tela de unidades** dependiam das unidades embutidas em `/v1/organizations`. Passaram a usar `/v1/org-units`.
 5. **Rótulo "Motivo" do diálogo apontava para o campo do formulário da página** (ids repetidos). Agora cada diálogo usa ids únicos.
 6. **E2E do administrador.** O TOTP obrigatório exigia um autenticador. O teste passou a cadastrar o TOTP lendo o segredo e calculando o código, e devolve o usuário ao estado inicial ao final, para não afetar o teste de MFA existente.
+7. **Upload de documento respondia 503 no ambiente Docker do CI.** O serviço `api` do Compose não recebia as variáveis `S3_*` nem `DATA_ENCRYPTION_KEY`. Agora o Compose as repassa (S3 interno em `http://s3:9000`, com a API esperando o bucket ficar pronto), o CI gera uma chave de cifragem só para a execução, e uma variável vazia passa a contar como ausente em vez de impedir a API de subir.
 
 ## Pendências e limites conhecidos
 
