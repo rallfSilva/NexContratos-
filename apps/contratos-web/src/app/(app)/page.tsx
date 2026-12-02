@@ -1,5 +1,6 @@
 import type {
   DashboardAlert,
+  Indicator,
   DashboardAlerts,
   DashboardSummary,
   RecentActivity,
@@ -161,31 +162,78 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      {summary.data ? (
-        <Card className="mt-6">
+      {summary.data ? <ContractIndicators items={summary.data.contracts} /> : null}
+    </>
+  );
+}
+
+const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const CONTRACT_ICONS: Record<string, IconName> = {
+  'contracts.total': 'contract',
+  'contracts.active': 'check',
+  'contracts.closed': 'folder',
+  'contracts.suspended': 'alert',
+  'contracts.expiring': 'tasks',
+  'finance.global': 'banknote',
+};
+
+/** Indicadores do módulo de contratos: os disponíveis com número, os demais com o motivo. */
+function ContractIndicators({ items }: { items: Indicator[] }) {
+  const available = items.filter((i) => i.status === 'available');
+  const pending = items.filter((i) => i.status === 'unavailable');
+  return (
+    <section aria-labelledby="dash-contracts" className="mt-6">
+      <h2 id="dash-contracts" className="mb-3 text-base font-semibold text-heading">
+        Indicadores contratuais
+      </h2>
+      {available.length > 0 ? (
+        <div
+          className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          data-testid="contract-indicators-available"
+        >
+          {available.map((i) =>
+            i.status === 'available' ? (
+              <StatCard
+                key={i.key}
+                label={i.label}
+                value={
+                  i.format === 'currency' ? brl.format(i.value) : i.value.toLocaleString('pt-BR')
+                }
+                hint={i.hint ?? undefined}
+                icon={CONTRACT_ICONS[i.key]}
+                href={i.href ?? undefined}
+              />
+            ) : null,
+          )}
+        </div>
+      ) : null}
+      {pending.length > 0 ? (
+        <Card>
           <CardHeader
-            title="Indicadores contratuais"
-            description="Aparecem com o módulo de contratos. Nenhum valor é exibido antes de haver dados reais."
+            title={available.length > 0 ? 'Ainda sem dados' : 'Em breve'}
+            description="Nenhum valor é exibido antes de haver dados reais."
           />
           <ul
             className="grid gap-2 p-5 sm:grid-cols-2 lg:grid-cols-3"
             data-testid="contract-indicators"
           >
-            {summary.data.contracts.map((i) => (
-              <li
-                key={i.key}
-                className="flex items-center justify-between gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-sm"
-              >
-                <span className="text-fg-muted">{i.label}</span>
-                <span className="flex items-center gap-1 text-xs text-fg-subtle">
-                  <Icon name="lock" size={14} />
-                  Em breve
-                </span>
-              </li>
-            ))}
+            {pending.map((i) =>
+              i.status === 'unavailable' ? (
+                <li
+                  key={i.key}
+                  className="rounded-lg border border-dashed border-line px-3 py-2 text-sm"
+                >
+                  <span className="flex items-center justify-between gap-2">
+                    <span className="text-fg-muted">{i.label}</span>
+                    <Icon name="lock" size={14} className="shrink-0 text-fg-subtle" />
+                  </span>
+                  <span className="mt-0.5 block text-xs text-fg-subtle">{i.reason}</span>
+                </li>
+              ) : null,
+            )}
           </ul>
         </Card>
       ) : null}
-    </>
+    </section>
   );
 }

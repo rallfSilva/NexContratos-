@@ -18,9 +18,13 @@ test('painel mostra indicadores reais e os contratuais sem números', async ({ p
   await expect(page.getByRole('heading', { name: 'Atenção do gestor' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Últimas movimentações' })).toBeVisible();
 
-  const contracts = page.getByTestId('contract-indicators');
-  await expect(contracts.getByText('Total de contratos')).toBeVisible();
-  await expect(contracts).not.toContainText(/\d/);
+  // contratos: os indicadores com dados vêm do banco; os de módulos futuros ficam sem número
+  const available = page.getByTestId('contract-indicators-available');
+  await expect(available.getByText('Contratos vigentes', { exact: true })).toBeVisible();
+  await expect(available.getByText('Valor global contratado')).toBeVisible();
+  const pending = page.getByTestId('contract-indicators');
+  await expect(pending.getByText('Valor pago')).toBeVisible();
+  await expect(pending).not.toContainText('R$');
 
   await core.getByRole('link', { name: /Usuários ativos/ }).click();
   await expect(page).toHaveURL(/\/usuarios\?situacao=active/);
@@ -43,7 +47,6 @@ test('minha área mostra os dados do próprio usuário', async ({ page }) => {
   await expect(page.getByTestId('my-profile')).toContainText(
     'fiscal.tecnico@norte.exemplo.invalid',
   );
-  await expect(page.getByTestId('my-unavailable')).toContainText(
-    'Contratos sob sua responsabilidade',
-  );
+  await expect(page.getByTestId('my-assignments')).toContainText('014/2026');
+  await expect(page.getByTestId('my-unavailable')).toContainText('Fiscalizações atribuídas');
 });

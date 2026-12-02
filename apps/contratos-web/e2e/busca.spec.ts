@@ -26,7 +26,17 @@ test('busca global pelo cabeçalho respeita o perfil e o órgão', async ({ page
   const users = page.getByRole('list', { name: 'Resultados em Usuários' });
   await expect(users.getByText('Ana Administradora')).toBeVisible();
   await expect(page.getByText('sul.exemplo')).toHaveCount(0);
-  await expect(page.getByText(/Ainda não pesquisáveis/)).toContainText('Contratos');
+  await expect(page.getByText(/Ainda não pesquisáveis/)).toContainText('Atas');
+  await expect(page.getByText(/Ainda não pesquisáveis/)).not.toContainText('Contratos');
+
+  // contratos e fornecedores entram na busca com o módulo de contratos
+  await page.goto('/busca?q=Limpa');
+  await expect(page.getByRole('list', { name: 'Resultados em Contratos' })).toContainText(
+    '001/2026',
+  );
+  const suppliers = page.getByRole('list', { name: 'Resultados em Fornecedores' });
+  await suppliers.getByRole('link', { name: /Limpa Bem/ }).click();
+  await expect(page).toHaveURL(/\/fornecedores\/[0-9a-f-]+$/);
 });
 
 test('perfil sem acesso a usuários não vê esse grupo', async ({ page }) => {

@@ -29,7 +29,8 @@ export default async function ContractsPage({
   const qs = new URLSearchParams({ limit: String(PAGE), offset: String((page - 1) * PAGE) });
   if (busca) qs.set('busca', busca);
   if (situacao in CONTRACT_STATUS) qs.set('situacao', situacao);
-  if (WINDOWS.includes(vencendo)) qs.set('vencendo', vencendo);
+  const days = Number.parseInt(vencendo, 10);
+  if (days >= 1 && days <= 365) qs.set('vencendo', String(days));
   const [me, result] = await Promise.all([
     getMe(),
     load(() => api<ContractList>(`/v1/contracts?${qs}`)),
@@ -73,11 +74,13 @@ export default async function ContractsPage({
         <Field label="Vigentes que vencem em" htmlFor="vencendo">
           <select id="vencendo" name="vencendo" defaultValue={vencendo} className={inputClass}>
             <option value="">Qualquer prazo</option>
-            {WINDOWS.map((d) => (
-              <option key={d} value={d}>
-                até {d} dias
-              </option>
-            ))}
+            {(WINDOWS.includes(vencendo) || !vencendo ? WINDOWS : [...WINDOWS, vencendo]).map(
+              (d) => (
+                <option key={d} value={d}>
+                  até {d} dias
+                </option>
+              ),
+            )}
           </select>
         </Field>
         <button type="submit" className={buttonClass('secondary')}>

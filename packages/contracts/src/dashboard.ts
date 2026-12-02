@@ -10,6 +10,8 @@ export const indicatorSchema = z.discriminatedUnion('status', [
     label: z.string(),
     status: z.literal('available'),
     value: z.number(),
+    /** `currency`: valor em reais; padrão, contagem. */
+    format: z.enum(['count', 'currency']).optional(),
     hint: z.string().nullable(),
     href: z.string().nullable(),
   }),
@@ -68,6 +70,20 @@ export const recentActivitySchema = z.object({
 
 export type RecentActivity = z.infer<typeof recentActivitySchema>;
 
+export const myAssignmentSchema = z.object({
+  contractId: z.string(),
+  number: z.string(),
+  object: z.string(),
+  status: z.string(),
+  role: z.string(),
+  roleLabel: z.string(),
+  isSubstitute: z.boolean(),
+  endsOn: z.string(),
+  daysToEnd: z.number(),
+});
+
+export type MyAssignment = z.infer<typeof myAssignmentSchema>;
+
 export const myDashboardSchema = z.object({
   user: z.object({ name: z.string().nullable(), email: z.string().nullable() }),
   roles: z.array(
@@ -82,6 +98,8 @@ export const myDashboardSchema = z.object({
     z.object({ id: z.string(), title: z.string(), createdAt: z.iso.datetime(), read: z.boolean() }),
   ),
   recentActivity: z.array(activitySchema),
+  /** Contratos em que o usuário tem designação vigente; `null` sem o módulo de contratos. */
+  assignments: z.array(myAssignmentSchema).nullable(),
   /** Blocos que dependem de módulos ainda não construídos. */
   unavailable: z.array(z.object({ key: z.string(), label: z.string() })),
 });
