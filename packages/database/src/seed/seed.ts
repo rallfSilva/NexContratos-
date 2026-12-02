@@ -166,8 +166,8 @@ export const DEV_TENANTS: DevTenant[] = [
         email: 'contratos@norte.exemplo.invalid',
         fullName: '[FICTÍCIO] Carla Contratos',
         role: 'contracts_office',
+        // A área de contratos registra os contratos de toda a Prefeitura (entidade), não só do DECON.
         orgKey: 'pm',
-        unitKey: 'semad-contratos',
       },
       {
         email: 'financeiro@norte.exemplo.invalid',
