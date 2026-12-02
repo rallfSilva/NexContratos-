@@ -51,7 +51,18 @@ function UnitTree({
 }
 
 export default async function UnitsPage() {
-  const result = await load(() => api<{ items: Org[] }>('/v1/organizations'));
+  const result = await load(async () => {
+    const [orgs, units] = await Promise.all([
+      api<{ items: Omit<Org, 'units'>[] }>('/v1/organizations'),
+      api<{ items: (Unit & { organizationId: string })[] }>('/v1/org-units?status=active'),
+    ]);
+    return {
+      items: orgs.items.map((o) => ({
+        ...o,
+        units: units.items.filter((u) => u.organizationId === o.id),
+      })),
+    };
+  });
   if (result.error) return <Problem error={result.error} />;
 
   return (
