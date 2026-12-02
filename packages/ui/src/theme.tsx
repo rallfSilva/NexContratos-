@@ -4,14 +4,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { cn } from './cn';
 import { Icon } from './icons';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
-export const THEME_COOKIE = 'nx-theme';
-
-/**
- * Script executado antes da pintura (colocar no <head>) para aplicar a classe `dark` sem piscar.
- * Lê a preferência do cookie; sem cookie, segue o sistema.
- */
-export const themeInitScript = `(function(){try{var m=document.cookie.match(/(?:^|; )${THEME_COOKIE}=(light|dark|system)/);var p=m?m[1]:'system';var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+import { THEME_COOKIE, type ThemePreference } from './theme-script';
 
 function readPreference(): ThemePreference {
   const m = document.cookie.match(new RegExp(`(?:^|; )${THEME_COOKIE}=(light|dark|system)`));
