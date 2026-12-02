@@ -9,7 +9,7 @@ import { cn } from './cn';
 import { Icon, type IconName } from './icons';
 
 /* ---------------------------------------------------------------- Button */
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const BUTTON_STYLES: Record<ButtonVariant, string> = {
   // texto branco sobre #34729C: 5,21:1

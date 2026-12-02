@@ -13,6 +13,8 @@ const config: NextConfig = {
   outputFileTracingRoot: path.join(import.meta.dirname, '../../'),
   transpilePackages: ['@nexmind/ui', '@nexmind/contracts', '@nexmind/web-auth'],
   poweredByHeader: false,
+  // O selo do Next em desenvolvimento cobre o botão de recolher o menu (canto inferior esquerdo).
+  devIndicators: false,
 };
 
 export default config;
