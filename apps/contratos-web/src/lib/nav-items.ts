@@ -1,44 +1,108 @@
-import type { NavItem } from '@nexmind/ui/next';
+import type { IconName } from '@nexmind/ui';
+import type { ShellNavGroup } from '@nexmind/ui/next';
 import type { Me } from './me';
 
-interface Entry extends NavItem {
+interface Entry {
+  href: string;
+  label: string;
+  icon: IconName;
   permission?: string;
+  soon?: boolean;
 }
 
-const ENTRIES: Entry[] = [
-  { href: '/', label: 'Painel', icon: 'dashboard' },
-  { href: '/usuarios', label: 'Usuários', icon: 'users', permission: 'core:user:read' },
-  {
-    href: '/unidades',
-    label: 'Entidades e unidades',
-    icon: 'building',
-    permission: 'core:org_unit:read',
+/** Módulos previstos e ainda não construídos. Cada um abre a página "em desenvolvimento". */
+export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; group: string }> = {
+  'minha-area': { label: 'Minha área', icon: 'user', group: 'Início' },
+  contratos: { label: 'Contratos', icon: 'contract', group: 'Gestão contratual' },
+  atas: { label: 'Atas de registro de preços', icon: 'clipboard', group: 'Gestão contratual' },
+  fornecedores: { label: 'Fornecedores', icon: 'truck', group: 'Gestão contratual' },
+  'gestores-fiscais': {
+    label: 'Gestores e fiscais',
+    icon: 'user-check',
+    group: 'Gestão contratual',
   },
-  { href: '/perfis', label: 'Perfis de acesso', icon: 'key', permission: 'core:role:read' },
-  { href: '/auditoria', label: 'Auditoria', icon: 'shield', permission: 'core:audit:read' },
+  aditivos: { label: 'Aditivos e apostilamentos', icon: 'file-plus', group: 'Gestão contratual' },
+  fiscalizacoes: { label: 'Fiscalizações', icon: 'inspect', group: 'Execução' },
+  ocorrencias: { label: 'Ocorrências', icon: 'siren', group: 'Execução' },
+  'ordens-servico': { label: 'Ordens de serviço', icon: 'wrench', group: 'Execução' },
+  medicoes: { label: 'Medições', icon: 'ruler', group: 'Execução' },
+  empenhos: { label: 'Empenhos', icon: 'wallet', group: 'Financeiro' },
+  'notas-fiscais': { label: 'Notas fiscais', icon: 'receipt', group: 'Financeiro' },
+  liquidacoes: { label: 'Liquidações', icon: 'approve', group: 'Financeiro' },
+  pagamentos: { label: 'Pagamentos', icon: 'banknote', group: 'Financeiro' },
+  saldos: { label: 'Saldos', icon: 'piggy', group: 'Financeiro' },
+  riscos: { label: 'Riscos', icon: 'risk', group: 'Governança' },
+  garantias: { label: 'Garantias', icon: 'lock', group: 'Governança' },
+  documentos: { label: 'Documentos', icon: 'folder', group: 'Governança' },
+  relatorios: { label: 'Relatórios', icon: 'chart', group: 'Inteligência' },
+  indicadores: { label: 'Indicadores', icon: 'gauge', group: 'Inteligência' },
+  'nexmind-ai': { label: 'NexMind AI', icon: 'sparkles', group: 'Inteligência' },
+};
+
+const soon = (slug: string): Entry => {
+  const m = FUTURE_MODULES[slug]!;
+  return { href: `/modulos/${slug}`, label: m.label, icon: m.icon, soon: true };
+};
+
+const GROUPS: { label: string; items: Entry[] }[] = [
   {
-    href: '/acessos',
-    label: 'Logs de acesso',
-    icon: 'activity',
-    permission: 'core:access_log:read',
+    label: 'Início',
+    items: [{ href: '/', label: 'Painel', icon: 'dashboard' }, soon('minha-area')],
   },
   {
-    href: '/configuracoes',
-    label: 'Configurações',
-    icon: 'settings',
-    permission: 'core:settings:read',
+    label: 'Gestão contratual',
+    items: ['contratos', 'atas', 'fornecedores', 'gestores-fiscais', 'aditivos'].map(soon),
   },
   {
-    href: '/notificacoes',
-    label: 'Notificações',
-    icon: 'bell',
-    permission: 'core:notification:read',
+    label: 'Execução',
+    items: ['fiscalizacoes', 'ocorrencias', 'ordens-servico', 'medicoes'].map(soon),
+  },
+  {
+    label: 'Financeiro',
+    items: ['empenhos', 'notas-fiscais', 'liquidacoes', 'pagamentos', 'saldos'].map(soon),
+  },
+  {
+    label: 'Governança',
+    items: [
+      ...['riscos', 'garantias', 'documentos'].map(soon),
+      { href: '/auditoria', label: 'Auditoria', icon: 'shield', permission: 'core:audit:read' },
+    ],
+  },
+  { label: 'Inteligência', items: ['relatorios', 'indicadores', 'nexmind-ai'].map(soon) },
+  {
+    label: 'Administração',
+    items: [
+      { href: '/usuarios', label: 'Usuários', icon: 'users', permission: 'core:user:read' },
+      { href: '/unidades', label: 'Unidades', icon: 'building', permission: 'core:org_unit:read' },
+      { href: '/perfis', label: 'Perfis e permissões', icon: 'key', permission: 'core:role:read' },
+      {
+        href: '/acessos',
+        label: 'Logs de acesso',
+        icon: 'activity',
+        permission: 'core:access_log:read',
+      },
+      {
+        href: '/notificacoes',
+        label: 'Notificações',
+        icon: 'bell',
+        permission: 'core:notification:read',
+      },
+      {
+        href: '/configuracoes',
+        label: 'Configurações',
+        icon: 'settings',
+        permission: 'core:settings:read',
+      },
+    ],
   },
 ];
 
 /** O menu só mostra o que o usuário pode abrir. A API continua sendo a barreira de verdade. */
-export function navFor(me: Me): NavItem[] {
-  return ENTRIES.filter((e) => !e.permission || me.permissions.includes(e.permission)).map(
-    ({ href, label, icon }) => ({ href, label, icon }),
-  );
+export function navFor(me: Me): ShellNavGroup[] {
+  return GROUPS.map((g) => ({
+    label: g.label,
+    items: g.items
+      .filter((e) => !e.permission || me.permissions.includes(e.permission))
+      .map(({ href, label, icon, soon: s }) => ({ href, label, icon, soon: s })),
+  })).filter((g) => g.items.length > 0);
 }

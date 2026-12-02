@@ -18,3 +18,13 @@ Pacote `@nexmind/ui`, consumido como código-fonte pelos dois apps (`contratos-w
 ## Referência visual
 
 `/design-system` no `contratos-web` lista todos os componentes e estados. A rota só existe fora de produção e usa exemplos de interface, não dados do órgão.
+
+## Estrutura da aplicação (AppShell)
+
+`AppShell` (`@nexmind/ui/next`) monta a sidebar, o cabeçalho e a área de conteúdo.
+
+- Sidebar com grupos (Início, Gestão contratual, Execução, Financeiro, Governança, Inteligência, Administração), estado ativo e tooltips quando recolhida. A preferência fica no cookie `nx-sidebar` e é lida no servidor, então a página não pisca.
+- No celular, o menu abre em painel lateral com foco preso e fechamento por Esc.
+- O cabeçalho mostra o breadcrumb (derivado da rota e dos rótulos do menu) e as ações que cada app passa: notificações, ajuda, tema, usuário e sair.
+- O menu do `contratos-web` está em `src/lib/nav-items.ts`. Itens reais exigem permissão. Módulos ainda não construídos ficam marcados como "Em breve" e abrem `/modulos/<slug>`, que mostra `ModulePlaceholder` sem dados.
+- Constantes usadas por componentes de servidor (`THEME_COOKIE`, `themeInitScript`, `SIDEBAR_COOKIE`) ficam em módulos sem `'use client'`. Importá-las de um módulo de cliente entrega uma referência, não o valor.
