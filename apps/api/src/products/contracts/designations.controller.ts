@@ -1,3 +1,4 @@
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   DESIGNATION_ROLES,
@@ -56,6 +57,7 @@ export const toDesignation = (r: DesignationRow): Designation => ({
 });
 
 /** Gestores e fiscais designados para os contratos (art. 117 da Lei 14.133/2021). */
+@ApiTags('Gestores e fiscais')
 @Controller({ version: '1' })
 @RequireModule('contracts.core')
 export class DesignationsController {

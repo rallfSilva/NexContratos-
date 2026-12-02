@@ -27,6 +27,10 @@ export class TenancyGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     if (!req.auth) throw new ProblemException('unauthenticated');
 
+    await this.identities.acceptInvitations(
+      req.auth.subject,
+      req.auth.emailVerified ? (req.auth.email ?? null) : null,
+    );
     const identity = await this.identities.resolve(req.auth.subject);
     if (!identity) throw new ProblemException('identityUnknown');
     if (identity.userStatus !== 'active') throw new ProblemException('userBlocked');

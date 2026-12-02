@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isoDate, keys, optionalEmail, optionalText, optionalUf, reasonSchema } from './common.js';
 
 /**
  * Módulo de contratos (fase 02B): fornecedores, contratos, itens e designações.
@@ -48,10 +49,6 @@ export const DESIGNATION_ROLES = {
 } as const;
 export type DesignationRole = keyof typeof DESIGNATION_ROLES;
 
-const keys = <T extends Record<string, string>>(o: T) =>
-  Object.keys(o) as [keyof T & string, ...(keyof T & string)[]];
-
-const isoDate = z.iso.date({ message: 'data inválida (AAAA-MM-DD)' });
 const money = z
   .string()
   .trim()
@@ -60,19 +57,6 @@ const decimal4 = z
   .string()
   .trim()
   .regex(/^\d{1,14}(\.\d{1,4})?$/, 'número inválido');
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((v) => (v === '' ? null : v))
-    .nullable()
-    .optional();
-export const reasonSchema = z
-  .string()
-  .trim()
-  .min(10, 'informe o motivo (mínimo de 10 caracteres)')
-  .max(500);
 
 // ---------------------------------------------------------------------------
 // Fornecedores
@@ -86,22 +70,10 @@ export const supplierInputSchema = z.object({
     .transform((v) => v.replace(/[.\-/\s]/g, '').toUpperCase()),
   name: z.string().trim().min(3, 'informe a razão social ou o nome').max(200),
   tradeName: optionalText(200),
-  email: z
-    .email('e-mail inválido')
-    .max(200)
-    .nullable()
-    .optional()
-    .or(z.literal('').transform(() => null)),
+  email: optionalEmail,
   phone: optionalText(30),
   city: optionalText(100),
-  uf: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{2}$/, 'UF inválida')
-    .nullable()
-    .optional()
-    .or(z.literal('').transform(() => null)),
+  uf: optionalUf,
   notes: optionalText(1000),
 });
 export type SupplierInput = z.input<typeof supplierInputSchema>;

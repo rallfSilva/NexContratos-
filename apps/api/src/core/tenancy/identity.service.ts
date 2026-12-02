@@ -23,6 +23,18 @@ export interface ResolvedIdentity {
 export class IdentityService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
+  /**
+   * Ativa os convites pendentes da pessoa (vínculos `invited`). Sem `sub` ligado, liga pelo
+   * e-mail, mas só se o provedor confirmou o endereço.
+   */
+  async acceptInvitations(subject: string, verifiedEmail: string | null): Promise<number> {
+    const { rows } = await this.pool.query<{ accepted: number }>(
+      'select core.accept_invitations($1, $2) as accepted',
+      [subject, verifiedEmail],
+    );
+    return rows[0]?.accepted ?? 0;
+  }
+
   async resolve(subject: string): Promise<ResolvedIdentity | null> {
     const { rows } = await this.pool.query<{
       user_id: string;
