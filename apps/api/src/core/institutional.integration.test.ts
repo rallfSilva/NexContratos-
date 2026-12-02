@@ -432,6 +432,23 @@ describe('usuários, convites e vínculos', () => {
     expect(actions).toEqual(
       expect.arrayContaining(['user_role.granted', 'user_role.revoked', 'user.invited']),
     );
+
+    // histórico de um servidor: só o que diz respeito a ele, com o nome do perfil
+    const own = await api(NORTE_ADMIN).get(`/v1/roles/history?membershipId=${invitedId}`);
+    expect(own.status).toBe(200);
+    expect(own.body.items.length).toBeGreaterThan(0);
+    for (const h of own.body.items as { entityType: string; entityId: string }[]) {
+      expect(['membership', 'user_role']).toContain(h.entityType);
+    }
+    const granted = own.body.items.find(
+      (h: { action: string }) => h.action === 'user_role.granted',
+    );
+    expect(granted.summary).toContain('Fiscal setorial');
+    // e a lista de usuários traz o alcance de cada perfil
+    const list = await api(NORTE_ADMIN).get('/v1/users?pageSize=100');
+    const someone = list.body.items.find((u: { roles: unknown[] }) => u.roles.length > 0);
+    expect(someone.roles[0]).toHaveProperty('unit');
+    expect(someone.roles[0]).toHaveProperty('organization');
   });
 
   it('suspende e reativa o vínculo; o suspenso perde o acesso', async () => {

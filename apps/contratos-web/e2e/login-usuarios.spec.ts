@@ -38,7 +38,7 @@ test('login → tela de usuários (autoridade competente)', async ({ page }) => 
   // dados de outro órgão nunca aparecem
   await expect(page.getByText('Sílvio')).toHaveCount(0);
 
-  await page.getByLabel('Buscar por nome ou e-mail').fill('gabriela');
+  await page.getByLabel('Nome, e-mail ou matrícula').fill('gabriela');
   await page.getByRole('button', { name: 'Filtrar' }).click();
   await expect(table.getByText('Gabriela Gestora')).toBeVisible();
   await expect(table.getByText('Ana Administradora')).toHaveCount(0);

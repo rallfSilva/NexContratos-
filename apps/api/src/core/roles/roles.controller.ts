@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
+  ADMIN_LOCKED_PERMISSIONS,
   type AccessHistoryItem,
   AUDIT_ACTION_LABELS,
   type Page,
@@ -25,13 +26,13 @@ import type { TenantRequestContext } from '../auth/auth.types';
 import { CurrentTenant } from '../tenancy/current-tenant.decorator';
 import { TenantDb } from '../tenancy/tenant-db.service';
 
-/** Permissões que o perfil de administrador institucional nunca perde (evita trancar o órgão). */
-const ADMIN_LOCKED = ['core:role:manage', 'core:role:assign', 'core:role:read', 'core:user:read'];
+const ADMIN_LOCKED: readonly string[] = ADMIN_LOCKED_PERMISSIONS;
 
 const listQuery = z.object({ includeArchived: z.enum(['true', 'false']).default('false') });
 const historyQuery = pageQuery(['occurredAt'], 'occurredAt').extend({
   dir: z.enum(['asc', 'desc']).default('desc'),
   roleId: z.uuid().optional(),
+  membershipId: z.uuid().optional(),
 });
 
 interface RoleRow extends Record<string, unknown> {
@@ -151,14 +152,31 @@ export class RolesController {
         before_data: Record<string, unknown> | null;
         after_data: Record<string, unknown> | null;
         reason: string | null;
+        role_name: string | null;
+        member_name: string | null;
         total: number;
       }>(sql`
         select a.sequence, a.occurred_at, u.full_name as actor, a.action, a.entity_type,
-          a.entity_id, a.before_data, a.after_data, a.reason, count(*) over() as total
+          a.entity_id, a.before_data, a.after_data, a.reason,
+          (select r.name from core.roles r
+            where r.id::text = coalesce(a.after_data ->> 'roleId', a.before_data ->> 'roleId')
+          ) as role_name,
+          (select mu.full_name from core.memberships m
+             join core.users mu on mu.id = m.user_id
+            where m.id::text = coalesce(a.after_data ->> 'membershipId',
+                                        a.before_data ->> 'membershipId',
+                                        case when a.entity_type = 'membership'
+                                             then a.entity_id::text end)
+          ) as member_name,
+          count(*) over() as total
         from core.audit_logs a
         left join core.users u on u.id = a.actor_user_id
         where (a.entity_type in ('role', 'user_role')
-               or a.action in ('user.invited', 'membership.status_changed'))
+               or a.action in ('user.invited', 'membership.status_changed', 'membership.updated'))
+          and (${q.membershipId ?? null}::uuid is null
+               or (a.entity_type = 'membership' and a.entity_id = ${q.membershipId ?? null})
+               or a.after_data ->> 'membershipId' = ${q.membershipId ?? null}::text
+               or a.before_data ->> 'membershipId' = ${q.membershipId ?? null}::text)
           and (${q.roleId ?? null}::uuid is null
                or (a.entity_type = 'role' and a.entity_id = ${q.roleId ?? null})
                or a.after_data ->> 'roleId' = ${q.roleId ?? null}::text
@@ -171,7 +189,7 @@ export class RolesController {
         action: r.action,
         entityType: r.entity_type,
         entityId: r.entity_id,
-        summary: describe(r.action, r.before_data, r.after_data),
+        summary: describe(r.action, r.before_data, r.after_data, r.role_name, r.member_name),
         reason: r.reason,
       }));
     });
@@ -403,8 +421,12 @@ function describe(
   action: string,
   before: Record<string, unknown> | null,
   after: Record<string, unknown> | null,
+  roleName: string | null = null,
+  memberName: string | null = null,
 ): string {
-  const label = AUDIT_ACTION_LABELS[action] ?? action;
+  let label = AUDIT_ACTION_LABELS[action] ?? action;
+  if (action.startsWith('user_role.') && roleName) label += `: ${roleName}`;
+  if (memberName) label += ` (${memberName})`;
   const added = (after?.addedPermissions as string[] | undefined) ?? [];
   const removed = (before?.removedPermissions as string[] | undefined) ?? [];
   const parts = [label];

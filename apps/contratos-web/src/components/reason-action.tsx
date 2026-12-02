@@ -2,7 +2,7 @@
 
 import { Button, type ButtonVariant, Dialog } from '@nexmind/ui';
 import { Textarea } from '@nexmind/ui/next';
-import { useActionState } from 'react';
+import { useActionState, useId } from 'react';
 import { FormField, FormMessage, invalid } from '@/components/form-bits';
 import type { FormState } from '@/lib/form-state';
 
@@ -27,6 +27,8 @@ export function ReasonAction({
   needsReason?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
+  // id próprio: a página pode ter outro campo "reason" (ex.: formulário de edição)
+  const reasonId = `reason-${useId()}`;
   const err = state.fieldErrors?.reason;
   return (
     <Dialog
@@ -46,16 +48,16 @@ export function ReasonAction({
         {needsReason ? (
           <FormField
             label="Motivo"
-            name="reason"
+            name={reasonId}
             required
             error={err}
             hint="Mínimo de 10 caracteres. Fica registrado na auditoria."
           >
             <Textarea
-              id="reason"
+              id={reasonId}
               name="reason"
               defaultValue={state.values?.reason ?? ''}
-              {...invalid('reason', err)}
+              {...invalid(reasonId, err)}
             />
           </FormField>
         ) : null}

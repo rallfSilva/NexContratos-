@@ -96,7 +96,18 @@ const GROUPS: { label: string; items: Entry[] }[] = [
     label: 'Administração',
     items: [
       { href: '/usuarios', label: 'Usuários', icon: 'users', permission: 'core:user:read' },
-      { href: '/unidades', label: 'Unidades', icon: 'building', permission: 'core:org_unit:read' },
+      {
+        href: '/instituicoes',
+        label: 'Instituições',
+        icon: 'home',
+        permission: 'core:org_unit:read',
+      },
+      {
+        href: '/unidades',
+        label: 'Estrutura organizacional',
+        icon: 'building',
+        permission: 'core:org_unit:read',
+      },
       { href: '/perfis', label: 'Perfis e permissões', icon: 'key', permission: 'core:role:read' },
       {
         href: '/acessos',
