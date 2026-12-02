@@ -1,0 +1,35 @@
+/** Identidade autenticada, extraída do token validado. */
+export interface AuthIdentity {
+  subject: string;
+  email: string | undefined;
+  name: string | undefined;
+  clientId: string | undefined;
+}
+
+/** Órgão (cliente) escolhido na requisição, a partir de um vínculo ativo validado no banco. */
+export interface TenantRequestContext {
+  userId: string;
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  membershipId: string;
+  correlationId: string | undefined;
+}
+
+/** Alcance de uma permissão: sem restrição, ou limitado a entidades (CNPJ) e unidades. */
+export interface PermissionScope {
+  unrestricted: boolean;
+  organizationIds: string[];
+  unitIds: string[];
+}
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      auth?: AuthIdentity;
+      tenant?: TenantRequestContext;
+      scopes?: Record<string, PermissionScope>;
+    }
+  }
+}

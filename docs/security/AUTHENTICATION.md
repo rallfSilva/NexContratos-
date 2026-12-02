@@ -1,0 +1,33 @@
+# Autenticação, autorização e módulos por plano
+
+> Implementado na Etapa C. Decisão em [ADR-003](../decisions/ADR-003-AUTH-KEYCLOAK.md); matriz em [PERMISSIONS_MATRIX.md](PERMISSIONS_MATRIX.md); isolamento em [MULTI_TENANCY.md](MULTI_TENANCY.md).
+
+## Cadeia de proteção de cada requisição
+
+Guards globais, nesta ordem (`apps/api/src/core/core.module.ts`):
+
+1. **AuthGuard**: valida o access token do Keycloak (assinatura via JWKS em cache, emissor, audiência `api`, validade). Só algoritmos assimétricos; HS\* e `none` são recusados.
+2. **TenancyGuard**: resolve o `sub` em usuário e vínculos ativos (`core.resolve_identity`). O cabeçalho `X-Tenant` (slug) é só uma preferência entre os vínculos do próprio usuário. Com mais de um vínculo e sem o cabeçalho, a API responde 409 com a lista de órgãos.
+3. **ModuleGuard** (`@RequireModule('contracts.inspection')`): bloqueia módulo fora do plano, desativado, vencido ou de cliente suspenso (`core.module_enabled`).
+4. **PermissionGuard** (`@RequirePermission('modulo:recurso:acao')`): confere a permissão do vínculo e calcula o escopo (órgão inteiro, entidade/CNPJ ou unidades com subunidades).
+
+Rota sem política (`@Public`, `@NoTenant`, `@AnyMember` ou `@RequirePermission`) é **negada por padrão**. Erros saem em RFC 7807 (`application/problem+json`) com tipo estável `urn:nexmind:problem:<codigo>`.
+
+## Rotas desta etapa
+
+| Rota                 | Política         | Retorno                                      |
+| -------------------- | ---------------- | -------------------------------------------- |
+| `GET /v1/health/*`   | pública          | liveness e readiness                         |
+| `GET /v1/me/tenants` | login, sem órgão | órgãos em que o usuário tem vínculo          |
+| `GET /v1/me`         | vínculo ativo    | usuário, órgão, permissões e módulos ativos  |
+| `GET /v1/roles`      | `core:role:read` | perfis do órgão com a contagem de permissões |
+
+## MFA
+
+Fluxo de navegador `nexmind-browser`: usuário e senha, depois OTP **somente** para quem tem o papel de realm `mfa-required`. No desenvolvimento, administradores do órgão e da plataforma recebem o papel; os demais não. Verificado no Keycloak real: o administrador é levado a configurar o autenticador e o fiscal entra direto.
+
+## Desenvolvimento
+
+- `pnpm dev:up` gera o realm de desenvolvimento (`infrastructure/keycloak/.generated`, fora do Git) a partir do seed, com `sub` determinístico por e-mail, e sobe a infraestrutura. Exige `DEV_USER_PASSWORD` com 12+ caracteres.
+- O cliente `dev-cli` (password grant) existe só nesse realm gerado, para testes e `curl`. Nunca vai para produção.
+- Testes: `apps/api/src/core/core.integration.test.ts` sobe PostgreSQL real (Testcontainers) e cobre falhas de token, escolha de órgão, módulo por plano, permissão e escopo por unidade, negação por padrão e segregação de funções.

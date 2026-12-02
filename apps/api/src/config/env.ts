@@ -19,6 +19,9 @@ export const envSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+  OIDC_ISSUER_URL: z.url(),
+  OIDC_AUDIENCE: z.string().min(1).default('api'),
+  OIDC_JWKS_URL: z.url(),
 });
 
 export type Env = z.infer<typeof envSchema>;

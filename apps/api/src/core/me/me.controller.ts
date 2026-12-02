@@ -1,0 +1,51 @@
+import { Controller, Get, Req } from '@nestjs/common';
+import { sql } from '@nexmind/database';
+import type { Request } from 'express';
+import { AnyMember, NoTenant } from '../../common/policy/access-policy.decorators';
+import type { AuthIdentity, TenantRequestContext } from '../auth/auth.types';
+import { AccessService } from '../access/access.service';
+import { CurrentAuth, CurrentTenant } from '../tenancy/current-tenant.decorator';
+import { IdentityService } from '../tenancy/identity.service';
+import { TenantDb } from '../tenancy/tenant-db.service';
+
+@Controller({ path: 'me', version: '1' })
+export class MeController {
+  constructor(
+    private readonly identities: IdentityService,
+    private readonly tenantDb: TenantDb,
+    private readonly access: AccessService,
+  ) {}
+
+  /** Órgãos em que o usuário autenticado tem vínculo ativo (para a tela de escolha). */
+  @Get('tenants')
+  @NoTenant()
+  async tenants(@CurrentAuth() auth: AuthIdentity) {
+    const identity = await this.identities.resolve(auth.subject);
+    return {
+      items: (identity?.memberships ?? []).map((m) => ({ slug: m.tenantSlug, name: m.tenantName })),
+    };
+  }
+
+  /** Quem sou eu no órgão escolhido: dados, permissões e módulos ativos do plano. */
+  @Get()
+  @AnyMember()
+  async me(
+    @CurrentAuth() auth: AuthIdentity,
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Req() _req: Request,
+  ) {
+    return this.tenantDb.run(tenant, async (tx) => {
+      const permissions = await this.access.permissionCodes(tx, tenant.membershipId);
+      const { rows } = await tx.execute<{ code: string }>(sql`
+        select pm.code from core.product_modules pm
+        where core.module_enabled(pm.code) order by pm.code
+      `);
+      return {
+        user: { id: tenant.userId, email: auth.email ?? null, name: auth.name ?? null },
+        tenant: { slug: tenant.tenantSlug, name: tenant.tenantName },
+        permissions,
+        modules: rows.map((r) => r.code),
+      };
+    });
+  }
+}

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Schema Drizzle por domínio, migrações, seeds e helpers de RLS da suíte NexMind",
+  "description": "Schema Drizzle por dom\u00ednio, migra\u00e7\u00f5es, seeds e helpers de RLS da su\u00edte NexMind",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -12,6 +12,14 @@
     "./schema": {
       "types": "./dist/schema/index.d.ts",
       "default": "./dist/schema/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
+    },
+    "./seed": {
+      "types": "./dist/seed/index.d.ts",
+      "default": "./dist/seed/index.js"
     }
   },
   "scripts": {
@@ -23,16 +31,17 @@
     "db:generate": "drizzle-kit generate",
     "db:check-drift": "drizzle-kit generate --name=drift-check && git diff --exit-code --stat -- migrations && test -z \"$(git ls-files --others --exclude-standard migrations)\"",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/cli/migrate.ts",
-    "db:seed": "tsx --env-file-if-exists=../../.env src/cli/seed.ts"
+    "db:seed": "tsx --env-file-if-exists=../../.env src/cli/seed.ts",
+    "keycloak:dev-realm": "tsx --env-file-if-exists=../../.env src/cli/keycloak-dev-realm.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "@nexmind/shared": "workspace:*",
+    "@testcontainers/postgresql": "^12.2.2"
   },
   "devDependencies": {
     "@nexmind/config": "workspace:*",
-    "@nexmind/shared": "workspace:*",
-    "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.15.0",
     "drizzle-kit": "^0.31.11",

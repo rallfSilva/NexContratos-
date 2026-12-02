@@ -12,7 +12,7 @@ Os usuários (servidores públicos) podem atuar em mais de um órgão e em mais 
 - Clientes OIDC: `contratos-web` (público, PKCE), `admin` (público, PKCE, usado só pela equipe NexMind), `api` (bearer-only). Padrão de nomes para os próximos: `planejamento-web`, `licitacoes-web`, `almox-web`, `portal`.
 - Frontends Next.js fazem o fluxo PKCE no servidor (BFF) e guardam a sessão em cookie `httpOnly` cifrado; o access token não fica exposto ao JavaScript do navegador.
 - A API valida emissor, audiência, assinatura (JWKS em cache) e validade com `jose`. Guards separados: autenticação, tenancy, módulo do plano e permissão.
-- Logout com back-channel; MFA obrigatório para administradores e opcional por órgão via fluxo condicional (grupo `mfa-required`); política de senha no realm.
+- Logout com back-channel; MFA obrigatório para administradores e opcional por órgão via fluxo condicional (papel de realm `mfa-required`, atribuído ao usuário); política de senha no realm.
 - Usuários de plataforma (NexMind) ficam em `core.platform_users` e só acessam o cliente `admin`.
 
 ## Preparado, não implementado

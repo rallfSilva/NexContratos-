@@ -12,6 +12,7 @@ import {
   PRODUCTS,
   SYSTEM_ROLES,
 } from './catalog.js';
+import { DEV_PLATFORM_USERS, devSubject } from './dev-identity.js';
 
 /**
  * Dados de DESENVOLVIMENTO, todos fictícios e identificados como tal.
@@ -38,7 +39,7 @@ export function fictitiousCnpj(base12: string): string {
   throw new Error(`Base de CNPJ sem dígito válido: ${base12}`);
 }
 
-interface DevTenant {
+export interface DevTenant {
   slug: string;
   name: string;
   planCode: (typeof DEV_PLANS)[number]['code'];
@@ -61,7 +62,7 @@ interface DevTenant {
   users: { email: string; fullName: string; role: string; orgKey?: string; unitKey?: string }[];
 }
 
-const DEV_TENANTS: DevTenant[] = [
+export const DEV_TENANTS: DevTenant[] = [
   {
     slug: 'exemplo-norte',
     name: '[FICTÍCIO] Prefeitura Municipal de Exemplo do Norte',
@@ -378,7 +379,13 @@ async function seedInstitutional(
       await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`);
       const inserted = await tx
         .insert(s.users)
-        .values({ id: userId, email: u.email, fullName: u.fullName, status: 'active' })
+        .values({
+          id: userId,
+          keycloakSubject: devSubject(u.email),
+          email: u.email,
+          fullName: u.fullName,
+          status: 'active',
+        })
         .onConflictDoNothing()
         .returning({ id: s.users.id });
       if (!inserted[0]) {
@@ -426,6 +433,17 @@ export async function seedDevelopment(options: SeedOptions): Promise<SeedResult>
 
   try {
     await seedCatalogs(platform);
+    await platform
+      .insert(s.platformUsers)
+      .values(
+        DEV_PLATFORM_USERS.map((u) => ({
+          keycloakSubject: devSubject(u.email),
+          email: u.email,
+          fullName: u.fullName,
+          role: u.role,
+        })),
+      )
+      .onConflictDoNothing();
 
     for (const def of DEV_TENANTS) {
       const [existing] = await platform

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule, ENV } from './config/config.module';
 import type { Env } from './config/env';
+import { CoreModule } from './core/core.module';
 import { DatabaseModule } from './infra/database/database.module';
 import { HealthModule } from './infra/health/health.module';
 import { RedisModule } from './infra/redis/redis.module';
@@ -32,6 +33,7 @@ import { RedisModule } from './infra/redis/redis.module';
     DatabaseModule,
     RedisModule,
     HealthModule,
+    CoreModule,
   ],
 })
 export class AppModule {}

@@ -1,8 +1,10 @@
+import { Public } from '../../common/policy/access-policy.decorators';
 import { Controller, Get, HttpCode, HttpStatus, Res } from '@nestjs/common';
 import type { HealthCheck } from '@nexmind/contracts';
 import type { Response } from 'express';
 import { API_VERSION, HealthService } from './health.service';
 
+@Public()
 @Controller({ path: 'health', version: '1' })
 export class HealthController {
   constructor(private readonly health: HealthService) {}

@@ -34,39 +34,6 @@
     "ssl": "false",
     "starttls": "false"
   },
-  "groups": [
-    {
-      "name": "mfa-required",
-      "path": "/mfa-required",
-      "attributes": {
-        "description": ["Usuários com MFA obrigatório (sincronizado pela API, ver ADR-003)"]
-      }
-    }
-  ],
-  "clientScopes": [
-    {
-      "name": "nexmind-api-audience",
-      "description": "Inclui a API da suíte (cliente api) na audiência do token",
-      "protocol": "openid-connect",
-      "attributes": {
-        "include.in.token.scope": "false",
-        "display.on.consent.screen": "false"
-      },
-      "protocolMappers": [
-        {
-          "name": "api-audience",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-audience-mapper",
-          "config": {
-            "included.client.audience": "api",
-            "id.token.claim": "false",
-            "access.token.claim": "true",
-            "introspection.token.claim": "true"
-          }
-        }
-      ]
-    }
-  ],
   "clients": [
     {
       "clientId": "contratos-web",
@@ -87,16 +54,23 @@
         "frontchannel.logout.session.required": "false"
       },
       "frontchannelLogout": false,
-      "defaultClientScopes": [
-        "web-origins",
-        "acr",
-        "profile",
-        "roles",
-        "email",
-        "basic",
-        "nexmind-api-audience"
-      ],
-      "optionalClientScopes": ["offline_access"]
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
     },
     {
       "clientId": "admin",
@@ -117,16 +91,23 @@
         "frontchannel.logout.session.required": "false"
       },
       "frontchannelLogout": false,
-      "defaultClientScopes": [
-        "web-origins",
-        "acr",
-        "profile",
-        "roles",
-        "email",
-        "basic",
-        "nexmind-api-audience"
-      ],
-      "optionalClientScopes": ["offline_access"]
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
     },
     {
       "clientId": "api",
@@ -138,5 +119,95 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false
     }
-  ]
+  ],
+  "roles": {
+    "realm": [
+      {
+        "name": "mfa-required",
+        "description": "Usuários com MFA (TOTP) obrigatório. Sincronizado pela API a partir de tenant_settings e dos perfis administrativos (ADR-003)."
+      }
+    ]
+  },
+  "authenticationFlows": [
+    {
+      "alias": "nexmind-browser",
+      "description": "Login do navegador NexMind: cookie de SSO ou usuário e senha, com TOTP condicional",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "ALTERNATIVE",
+          "priority": 30,
+          "flowAlias": "nexmind-browser-forms",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "nexmind-browser-forms",
+      "description": "Usuário, senha e MFA condicional",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticatorFlow": true,
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "flowAlias": "nexmind-browser-mfa",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "nexmind-browser-mfa",
+      "description": "TOTP exigido de quem tem o papel mfa-required",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-role",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorConfig": "mfa-required-condition",
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorFlow": false,
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": true
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "mfa-required-condition",
+      "config": {
+        "condUserRole": "mfa-required",
+        "negate": "false"
+      }
+    }
+  ],
+  "browserFlow": "nexmind-browser"
 }
