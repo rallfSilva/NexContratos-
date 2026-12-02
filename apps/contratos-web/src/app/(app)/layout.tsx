@@ -57,6 +57,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         '/ajuda': 'Ajuda',
         '/busca': 'Busca',
         '/design-system': 'Design system',
+        '/minha-area': 'Minha área',
       }}
       actions={
         <>

@@ -12,7 +12,6 @@ interface Entry {
 
 /** Módulos previstos e ainda não construídos. Cada um abre a página "em desenvolvimento". */
 export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; group: string }> = {
-  'minha-area': { label: 'Minha área', icon: 'user', group: 'Início' },
   contratos: { label: 'Contratos', icon: 'contract', group: 'Gestão contratual' },
   atas: { label: 'Atas de registro de preços', icon: 'clipboard', group: 'Gestão contratual' },
   fornecedores: { label: 'Fornecedores', icon: 'truck', group: 'Gestão contratual' },
@@ -47,7 +46,10 @@ const soon = (slug: string): Entry => {
 const GROUPS: { label: string; items: Entry[] }[] = [
   {
     label: 'Início',
-    items: [{ href: '/', label: 'Painel', icon: 'dashboard' }, soon('minha-area')],
+    items: [
+      { href: '/', label: 'Painel', icon: 'dashboard' },
+      { href: '/minha-area', label: 'Minha área', icon: 'user' },
+    ],
   },
   {
     label: 'Gestão contratual',

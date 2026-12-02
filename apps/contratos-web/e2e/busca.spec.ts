@@ -13,9 +13,12 @@ async function signIn(page: Page, email: string) {
 
 test('busca global pelo cabeçalho respeita o perfil e o órgão', async ({ page }) => {
   await signIn(page, 'prefeito@norte.exemplo.invalid');
-  await page.keyboard.press('Control+k');
   const input = page.getByRole('searchbox', { name: 'Buscar no NexContratos' });
-  await expect(input).toBeFocused();
+  // o atalho só responde depois da hidratação; repete até o campo receber o foco
+  await expect(async () => {
+    await page.keyboard.press('Control+k');
+    await expect(input).toBeFocused({ timeout: 1000 });
+  }).toPass();
   await input.fill('ana');
   await input.press('Enter');
 

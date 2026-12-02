@@ -601,6 +601,94 @@ describe('busca global', () => {
   });
 });
 
+describe('dashboard e minha área', () => {
+  it('indicadores do núcleo vêm do banco e os contratuais ficam indisponíveis', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/dashboard/summary')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    const keys = res.body.core.map((i: { key: string }) => i.key);
+    expect(keys).toEqual(expect.arrayContaining(['users.active', 'org.units']));
+    const active = res.body.core.find((i: { key: string }) => i.key === 'users.active');
+    expect(active.status).toBe('available');
+    expect(active.value).toBeGreaterThan(0);
+    expect(res.body.contracts.length).toBe(12);
+    for (const c of res.body.contracts) {
+      expect(c.status).toBe('unavailable');
+      expect(c).not.toHaveProperty('value');
+    }
+
+    // fiscal técnico não lê usuários: o indicador nem é calculado
+    const fiscal = await request(app.getHttpServer())
+      .get('/v1/dashboard/summary')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    const fiscalKeys = fiscal.body.core.map((i: { key: string }) => i.key);
+    expect(fiscalKeys).not.toContain('users.active');
+  });
+
+  it('a contagem de usuários é do próprio órgão', async () => {
+    const owner = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+    const { rows } = await owner.query<{ n: number }>(
+      `select count(*)::int as n from core.memberships m join core.tenants t on t.id = m.tenant_id
+       where t.slug = 'exemplo-norte' and m.status = 'active'`,
+    );
+    await owner.end();
+    const res = await request(app.getHttpServer())
+      .get('/v1/dashboard/summary')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    const active = res.body.core.find((i: { key: string }) => i.key === 'users.active');
+    expect(active.value).toBe(rows[0]?.n);
+  });
+
+  it('alertas listam os tipos contratuais como indisponíveis', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/dashboard/alerts')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    expect(Array.isArray(res.body.items)).toBe(true);
+    expect(res.body.unavailable.length).toBe(8);
+    // a cadeia de auditoria está íntegra: nenhum alerta crítico
+    expect(res.body.items.filter((i: { key: string }) => i.key === 'audit.chain_broken')).toEqual(
+      [],
+    );
+  });
+
+  it('movimentações: o órgão para quem lê auditoria, só as próprias para os demais', async () => {
+    const admin = await request(app.getHttpServer())
+      .get('/v1/dashboard/recent-activity')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    expect(admin.body.scope).toBe('tenant');
+    expect(admin.body.items.length).toBeGreaterThan(0);
+    expect(JSON.stringify(admin.body)).not.toContain('sul.exemplo');
+
+    const fiscal = await request(app.getHttpServer())
+      .get('/v1/dashboard/recent-activity')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    expect(fiscal.body.scope).toBe('own');
+    const me = await request(app.getHttpServer())
+      .get('/v1/me/dashboard')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    for (const i of fiscal.body.items) expect(i.actor).toBe(me.body.user.name);
+  });
+
+  it('minha área traz o próprio usuário, perfis e notificações', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me/dashboard')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.user.email).toBe('fiscal.tecnico@norte.exemplo.invalid');
+    expect(res.body.roles.length).toBeGreaterThan(0);
+    expect(typeof res.body.unreadNotifications).toBe('number');
+    expect(res.body.recentNotifications.length).toBeLessThanOrEqual(5);
+    expect(res.body.unavailable.map((u: { key: string }) => u.key)).toContain('contracts');
+  });
+});
+
 describe('usuários e estrutura organizacional', () => {
   it('lista os servidores do órgão com perfis e escopo, sem vazar outro órgão', async () => {
     const res = await request(app.getHttpServer())

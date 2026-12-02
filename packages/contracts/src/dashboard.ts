@@ -1,0 +1,96 @@
+import { z } from 'zod';
+
+/**
+ * Dashboard. Cada indicador informa se está disponível; os de módulos ainda não construídos
+ * voltam como `unavailable`, sem número. A tela nunca inventa valores.
+ */
+export const indicatorSchema = z.discriminatedUnion('status', [
+  z.object({
+    key: z.string(),
+    label: z.string(),
+    status: z.literal('available'),
+    value: z.number(),
+    hint: z.string().nullable(),
+    href: z.string().nullable(),
+  }),
+  z.object({
+    key: z.string(),
+    label: z.string(),
+    status: z.literal('unavailable'),
+    reason: z.string(),
+  }),
+]);
+
+export type Indicator = z.infer<typeof indicatorSchema>;
+
+export const dashboardSummarySchema = z.object({
+  generatedAt: z.iso.datetime(),
+  core: z.array(indicatorSchema),
+  contracts: z.array(indicatorSchema),
+});
+
+export type DashboardSummary = z.infer<typeof dashboardSummarySchema>;
+
+export const alertSchema = z.object({
+  key: z.string(),
+  severity: z.enum(['critical', 'warn', 'info']),
+  type: z.string(),
+  title: z.string(),
+  description: z.string(),
+  occurredAt: z.iso.datetime().nullable(),
+  responsible: z.string().nullable(),
+  href: z.string().nullable(),
+});
+
+export type DashboardAlert = z.infer<typeof alertSchema>;
+
+export const dashboardAlertsSchema = z.object({
+  items: z.array(alertSchema),
+  /** Tipos de alerta previstos que dependem de módulos ainda não construídos. */
+  unavailable: z.array(z.string()),
+});
+
+export type DashboardAlerts = z.infer<typeof dashboardAlertsSchema>;
+
+export const activitySchema = z.object({
+  sequence: z.number(),
+  occurredAt: z.iso.datetime(),
+  actor: z.string().nullable(),
+  action: z.string(),
+  entityType: z.string(),
+});
+
+export const recentActivitySchema = z.object({
+  /** `tenant`: atividade do órgão (perfil com auditoria); `own`: só as ações do próprio usuário. */
+  scope: z.enum(['tenant', 'own']),
+  items: z.array(activitySchema),
+});
+
+export type RecentActivity = z.infer<typeof recentActivitySchema>;
+
+export const myDashboardSchema = z.object({
+  user: z.object({ name: z.string().nullable(), email: z.string().nullable() }),
+  roles: z.array(
+    z.object({
+      name: z.string(),
+      organization: z.string().nullable(),
+      unit: z.string().nullable(),
+    }),
+  ),
+  unreadNotifications: z.number(),
+  recentNotifications: z.array(
+    z.object({ id: z.string(), title: z.string(), createdAt: z.iso.datetime(), read: z.boolean() }),
+  ),
+  recentActivity: z.array(activitySchema),
+  /** Blocos que dependem de módulos ainda não construídos. */
+  unavailable: z.array(z.object({ key: z.string(), label: z.string() })),
+});
+
+export type MyDashboard = z.infer<typeof myDashboardSchema>;
+
+/** Rótulos das ações de auditoria conhecidas (as demais aparecem pelo código). */
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  'settings.created': 'Definiu uma configuração',
+  'settings.updated': 'Alterou uma configuração',
+  'notification.email_test_requested': 'Pediu um teste de e-mail',
+};
