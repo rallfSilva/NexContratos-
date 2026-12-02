@@ -3,7 +3,7 @@ import { AppShell, SIDEBAR_COOKIE } from '@nexmind/ui/next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { auth } from '@/lib/auth';
 import { getMe } from '@/lib/me';
 import { navFor } from '@/lib/nav-items';
@@ -22,6 +22,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   });
   const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed';
   const displayName = me.user.name ?? me.user.email ?? 'Usuário';
+  const canNotify = me.permissions.includes('core:notification:read');
+  // O contador nunca derruba a página: sem resposta, o sino aparece sem número.
+  const unread = canNotify
+    ? await api<{ unread: number }>('/v1/notifications/unread-count')
+        .then((r) => r.unread)
+        .catch(() => 0)
+    : 0;
+  const bellLabel =
+    unread > 0 ? `Notificações, ${unread} não ${unread === 1 ? 'lida' : 'lidas'}` : 'Notificações';
 
   return (
     <AppShell
@@ -49,10 +58,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }}
       actions={
         <>
-          {me.permissions.includes('core:notification:read') ? (
-            <Tooltip content="Notificações" side="bottom">
-              <Link href="/notificacoes" aria-label="Notificações" className={headerButton}>
+          {canNotify ? (
+            <Tooltip content={bellLabel} side="bottom">
+              <Link
+                href="/notificacoes"
+                aria-label={bellLabel}
+                className={`${headerButton} relative`}
+                data-testid="notifications-bell"
+              >
                 <Icon name="bell" />
+                {unread > 0 ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-1.5 right-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-semibold text-white"
+                  >
+                    {unread > 99 ? '99+' : unread}
+                  </span>
+                ) : null}
               </Link>
             </Tooltip>
           ) : null}
