@@ -6,7 +6,6 @@ import {
   type RoleDetail,
 } from '@nexmind/contracts';
 import { Badge, Card, CardHeader, PageHeader } from '@nexmind/ui';
-import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Flash } from '@/components/flash';
@@ -54,9 +53,6 @@ export default async function RolePage({
 
   return (
     <>
-      <Breadcrumb
-        items={[{ label: 'Perfis e permissões', href: '/perfis' }, { label: role.name }]}
-      />
       <PageHeader
         title={role.name}
         description={role.description ?? undefined}

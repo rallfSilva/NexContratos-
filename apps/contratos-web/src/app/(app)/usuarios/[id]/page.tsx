@@ -1,6 +1,5 @@
 import type { AccessHistoryItem, Page, UserDetail } from '@nexmind/contracts';
 import { Badge, Card, CardHeader, PageHeader, Table, Td, Th } from '@nexmind/ui';
-import { Breadcrumb } from '@nexmind/ui/next';
 import { notFound } from 'next/navigation';
 import { DetailItem } from '@/components/detail-item';
 import { Flash } from '@/components/flash';
@@ -84,7 +83,6 @@ export default async function UserPage({
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Usuários', href: '/usuarios' }, { label: u.fullName }]} />
       <PageHeader
         title={u.fullName}
         description={[u.jobTitle, u.unit].filter(Boolean).join(' · ') || u.email}

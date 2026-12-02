@@ -6,7 +6,6 @@ import {
   type Organization,
 } from '@nexmind/contracts';
 import { Badge, buttonClass, Card, CardHeader, PageHeader } from '@nexmind/ui';
-import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DetailItem } from '@/components/detail-item';
@@ -51,7 +50,6 @@ export default async function OrganizationPage({
 
   return (
     <>
-      <Breadcrumb items={[{ label: 'Instituições', href: '/instituicoes' }, { label: o.name }]} />
       <PageHeader
         title={o.name}
         description={`${o.legalName} · CNPJ ${formatCnpj(o.cnpj)}`}

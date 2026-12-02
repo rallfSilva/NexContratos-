@@ -1,6 +1,5 @@
 import { UNIT_KINDS, UNIT_STATUS, type OrgUnit } from '@nexmind/contracts';
 import { Badge, buttonClass, Card, CardHeader, PageHeader } from '@nexmind/ui';
-import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DetailItem } from '@/components/detail-item';
@@ -51,9 +50,6 @@ export default async function UnitPage({
 
   return (
     <>
-      <Breadcrumb
-        items={[{ label: 'Estrutura organizacional', href: '/unidades' }, { label: u.name }]}
-      />
       <PageHeader
         title={u.acronym ? `${u.name} (${u.acronym})` : u.name}
         description={`${UNIT_KINDS[u.kind as keyof typeof UNIT_KINDS] ?? u.kind} · ${u.organization}`}

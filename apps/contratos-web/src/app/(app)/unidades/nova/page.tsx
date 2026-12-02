@@ -1,5 +1,4 @@
 import { Card, PageHeader } from '@nexmind/ui';
-import { Breadcrumb } from '@nexmind/ui/next';
 import { Problem } from '@/components/problem';
 import { load } from '@/lib/load';
 import { createUnit } from '../actions';
@@ -20,12 +19,6 @@ export default async function NewUnitPage({
 
   return (
     <>
-      <Breadcrumb
-        items={[
-          { label: 'Estrutura organizacional', href: '/unidades' },
-          { label: 'Nova unidade' },
-        ]}
-      />
       <PageHeader title="Nova unidade" />
       <Card className="p-5">
         <UnitForm

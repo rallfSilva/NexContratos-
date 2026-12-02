@@ -60,6 +60,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         '/minha-area': 'Minha área',
         '/contratos/novo': 'Novo contrato',
         '/fornecedores/novo': 'Novo fornecedor',
+        '/instituicoes/nova': 'Nova entidade',
+        '/unidades/nova': 'Nova unidade',
+        '/usuarios/convidar': 'Convidar usuário',
+        '/perfis/novo': 'Novo perfil',
       }}
       actions={
         <>
