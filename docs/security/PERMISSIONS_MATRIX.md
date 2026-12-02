@@ -12,19 +12,20 @@
 
 ### Perfis padrão do órgão
 
-| Código                     | Perfil                  | Papel resumido                                                                                                                                            |
-| -------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tenant_admin`             | Administrador do órgão  | Usuários, unidades, perfis, configurações. Não executa atos de gestão contratual por padrão.                                                              |
-| `competent_authority`      | Autoridade competente   | Aprova e assina atos: contratos, aditivos, sanções, designações.                                                                                          |
-| `contract_manager`         | Gestor de contrato      | Coordena a execução dos contratos em que é designado.                                                                                                     |
-| `technical_inspector`      | Fiscal técnico          | Acompanha a execução do objeto, registra ocorrências e medições.                                                                                          |
-| `sector_inspector`         | Fiscal setorial         | Acompanha a execução nas unidades em que o objeto é prestado (escolas, postos de saúde...). Mesmas permissões do fiscal técnico, restritas ao seu escopo. |
-| `administrative_inspector` | Fiscal administrativo   | Acompanha obrigações administrativas, trabalhistas e documentais.                                                                                         |
-| `contracts_office`         | Área de contratos       | Elabora e registra contratos, atas, aditivos e apostilamentos; publica no PNCP.                                                                           |
-| `finance`                  | Financeiro              | Empenhos, notas fiscais, liquidações, pagamentos e retenções.                                                                                             |
-| `legal`                    | Jurídico / Procuradoria | Parecer em minutas, aditivos e sanções.                                                                                                                   |
-| `internal_control`         | Controle interno        | **Somente leitura** de tudo, mais auditoria e verificação de integridade.                                                                                 |
-| `viewer`                   | Consulta                | Leitura dos módulos liberados, sem dados pessoais sensíveis.                                                                                              |
+| Código                     | Perfil                      | Papel resumido                                                                                                                                            |
+| -------------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenant_admin`             | Administrador institucional | Usuários, unidades, perfis, configurações. Não executa atos de gestão contratual por padrão.                                                              |
+| `competent_authority`      | Autoridade competente       | Aprova e assina atos: contratos, aditivos, sanções, designações.                                                                                          |
+| `contract_manager`         | Gestor de contratos         | Coordena a execução dos contratos em que é designado.                                                                                                     |
+| `technical_inspector`      | Fiscal técnico              | Acompanha a execução do objeto, registra ocorrências e medições.                                                                                          |
+| `sector_inspector`         | Fiscal setorial             | Acompanha a execução nas unidades em que o objeto é prestado (escolas, postos de saúde...). Mesmas permissões do fiscal técnico, restritas ao seu escopo. |
+| `administrative_inspector` | Fiscal administrativo       | Acompanha obrigações administrativas, trabalhistas e documentais.                                                                                         |
+| `procurement_agent`        | Agente de contratação       | Conduz a fase de seleção: mantém o cadastro de fornecedores e seus documentos e certidões; consulta contratos.                                            |
+| `contracts_office`         | Setor de contratos          | Elabora e registra contratos, atas, aditivos e apostilamentos; publica no PNCP.                                                                           |
+| `finance`                  | Setor financeiro            | Empenhos, notas fiscais, liquidações, pagamentos e retenções.                                                                                             |
+| `legal`                    | Assessoria jurídica         | Parecer em minutas, aditivos e sanções.                                                                                                                   |
+| `internal_control`         | Controle interno            | **Somente leitura** de tudo, mais auditoria e verificação de integridade.                                                                                 |
+| `viewer`                   | Consulta                    | Leitura dos módulos liberados, sem dados pessoais sensíveis.                                                                                              |
 
 ### Legenda
 
@@ -121,6 +122,20 @@ Catálogo em `packages/database/src/seed/catalog.ts` (`CONTRACTS_PERMISSIONS` e 
 | `contracts:contract:cancel` ✎          | Cancelar rascunho ou rescindir                           | contracts_office                                                                              |
 | `contracts:designation:read`           | Ver gestores e fiscais designados                        | todos, exceto finance                                                                         |
 | `contracts:designation:manage` ✎       | Designar e revogar gestores e fiscais                    | contracts_office                                                                              |
+
+## 3.2 Permissões da fase 03
+
+A migração `0004` cria o perfil `procurement_agent` nos órgãos existentes, renomeia os perfis padrão conforme o PROMPT 03 e aplica as permissões abaixo.
+
+| Código                               | Descrição                                                | Perfis padrão                       |
+| ------------------------------------ | -------------------------------------------------------- | ----------------------------------- |
+| `core:organization:manage` ✎         | Cadastrar, editar e inativar entidades (CNPJ) do órgão   | tenant_admin                        |
+| `core:user:read_sensitive`           | Ver CPF completo dos usuários (os demais veem mascarado) | tenant_admin                        |
+| `contracts:supplier_document:manage` | Incluir, substituir e excluir documentos e certidões     | contracts_office, procurement_agent |
+| `contracts:supplier_bank:read`       | Ver dados bancários completos (os demais veem mascarado) | finance                             |
+| `contracts:supplier_bank:manage` ✎   | Cadastrar e alterar dados bancários                      | finance                             |
+
+`procurement_agent` também recebe `contracts:supplier:read`, `create` e `update`, `contracts:contract:read` e `contracts:designation:read`.
 
 Os demais módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:measurement:attest`, `contracts:payment:authorize`).
 

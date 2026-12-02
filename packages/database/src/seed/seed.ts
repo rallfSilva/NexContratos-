@@ -10,7 +10,7 @@ import {
   DEV_PLANS,
   CONTRACTS_PERMISSIONS,
   CONTRACTS_ROLE_GRANTS,
-  PHASE_01_PERMISSIONS,
+  CORE_PERMISSIONS,
   PRODUCTS,
   SYSTEM_ROLES,
 } from './catalog.js';
@@ -64,6 +64,17 @@ export interface DevTenant {
   }[];
   users: { email: string; fullName: string; role: string; orgKey?: string; unitKey?: string }[];
 }
+
+/** Tipo da unidade pelo nome (mesma regra da migração 0004 para os dados existentes). */
+const unitKind = (name: string) => {
+  const n = name.toLowerCase();
+  if (n.startsWith('secretaria')) return 'secretaria';
+  if (n.startsWith('departamento')) return 'departamento';
+  if (n.startsWith('coordena')) return 'coordenadoria';
+  if (n.startsWith('divis')) return 'divisao';
+  if (n.startsWith('setor')) return 'setor';
+  return 'unidade_administrativa';
+};
 
 export const DEV_TENANTS: DevTenant[] = [
   {
@@ -256,7 +267,7 @@ async function seedCatalogs(platform: ReturnType<typeof drizzle>): Promise<void>
 
   await platform
     .insert(s.permissions)
-    .values(PHASE_01_PERMISSIONS.map((p) => ({ ...p, moduleCode: 'core' })))
+    .values(CORE_PERMISSIONS.map((p) => ({ ...p, moduleCode: 'core' })))
     .onConflictDoNothing();
   await platform
     .insert(s.permissions)
@@ -336,6 +347,7 @@ async function seedInstitutional(
       cnpj: fictitiousCnpj(org.cnpjBase),
       kind: org.kind,
       isPrimary: org.isPrimary,
+      power: 'executivo',
       uf: 'RR',
     });
   }
@@ -351,6 +363,7 @@ async function seedInstitutional(
         parentId: unit.parentKey ? unitIds.get(unit.parentKey) : null,
         name: unit.name,
         acronym: unit.acronym,
+        kind: unitKind(unit.name),
         isManagingUnit: unit.isManagingUnit ?? false,
       });
     }
@@ -411,6 +424,8 @@ async function seedInstitutional(
       tenantId,
       userId,
       status: 'active',
+      activatedAt: new Date(),
+      organizationalUnitId: u.unitKey ? unitIds.get(u.unitKey) : null,
       jobTitle: SYSTEM_ROLES.find((r) => r.code === u.role)!.name,
     });
     await tx.insert(s.userRoles).values({

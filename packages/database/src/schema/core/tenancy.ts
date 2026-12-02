@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, foreignKey, index, text, unique, uuid } from 'drizzle-orm/pg-core';
-import { auditColumns, core, pk, softDelete, tstz } from './_columns.js';
+import { addressColumns, auditColumns, core, pk, softDelete, tstz } from './_columns.js';
 
 /**
  * Cliente da NexMind (ex.: a Prefeitura). Isolamento por RLS em todas as tabelas
@@ -48,8 +48,16 @@ export const organizations = core.table(
     kind: text().notNull(),
     legalRegime: text().notNull().default('lei_14133'),
     pncpUnitCode: text(),
+    power: text(),
+    ...addressColumns,
+    city: text(),
     ibgeCode: text(),
     uf: text(),
+    phone: text(),
+    email: text(),
+    legalRepresentative: text(),
+    legalRepresentativeTitle: text(),
+    status: text().notNull().default('active'),
     isPrimary: boolean().notNull().default(false),
     ...auditColumns,
     ...softDelete,
@@ -69,11 +77,24 @@ export const organizations = core.table(
     ),
     check('organizations_legal_regime_check', sql`${t.legalRegime} in ('lei_14133', 'lei_13303')`),
     check('organizations_uf_format', sql`${t.uf} is null or ${t.uf} ~ '^[A-Z]{2}$'`),
+    check(
+      'organizations_power_check',
+      sql`${t.power} is null or ${t.power} in ('executivo', 'legislativo', 'judiciario', 'ministerio_publico', 'defensoria', 'tribunal_contas')`,
+    ),
+    check('organizations_status_check', sql`${t.status} in ('active', 'inactive')`),
+    check(
+      'organizations_postal_code_format',
+      sql`${t.postalCode} is null or ${t.postalCode} ~ '^[0-9]{8}$'`,
+    ),
+    check('organizations_ibge_format', sql`${t.ibgeCode} is null or ${t.ibgeCode} ~ '^[0-9]{7}$'`),
     index('organizations_tenant_idx').on(t.tenantId),
   ],
 );
 
-/** Unidades organizacionais (secretarias, departamentos, unidades gestoras), hierárquicas. */
+/**
+ * Unidades organizacionais (secretaria, departamento, coordenadoria, divisão, setor, unidade
+ * administrativa), hierárquicas dentro da mesma entidade. Ciclos são barrados por trigger.
+ */
 export const organizationalUnits = core.table(
   'organizational_units',
   {
@@ -83,8 +104,12 @@ export const organizationalUnits = core.table(
       .references(() => tenants.id),
     organizationId: uuid().notNull(),
     parentId: uuid(),
+    kind: text().notNull().default('unidade_administrativa'),
     name: text().notNull(),
     acronym: text(),
+    phone: text(),
+    email: text(),
+    status: text().notNull().default('active'),
     isManagingUnit: boolean().notNull().default(false),
     uasgCode: text(),
     siafiCode: text(),
@@ -107,29 +132,12 @@ export const organizationalUnits = core.table(
       'organizational_units_not_self_parent',
       sql`${t.parentId} is null or ${t.parentId} <> ${t.id}`,
     ),
+    check(
+      'organizational_units_kind_check',
+      sql`${t.kind} in ('secretaria', 'departamento', 'coordenadoria', 'divisao', 'setor', 'unidade_administrativa')`,
+    ),
+    check('organizational_units_status_check', sql`${t.status} in ('active', 'archived')`),
     index('organizational_units_tenant_org_idx').on(t.tenantId, t.organizationId),
     index('organizational_units_tenant_parent_idx').on(t.tenantId, t.parentId),
-  ],
-);
-
-export const departments = core.table(
-  'departments',
-  {
-    id: pk(),
-    tenantId: uuid()
-      .notNull()
-      .references(() => tenants.id),
-    organizationalUnitId: uuid().notNull(),
-    name: text().notNull(),
-    ...auditColumns,
-    ...softDelete,
-  },
-  (t) => [
-    unique('departments_tenant_id_id_key').on(t.tenantId, t.id),
-    foreignKey({
-      name: 'departments_unit_fk',
-      columns: [t.tenantId, t.organizationalUnitId],
-      foreignColumns: [organizationalUnits.tenantId, organizationalUnits.id],
-    }),
   ],
 );

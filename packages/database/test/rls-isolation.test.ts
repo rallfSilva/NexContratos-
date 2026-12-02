@@ -4,6 +4,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { createDatabase, withTenantContext, type Database } from '../src/client.js';
 import * as s from '../src/schema/index.js';
+import { SYSTEM_ROLES } from '../src/seed/index.js';
 
 /**
  * Os 6 testes obrigatórios de isolamento entre clientes (PROMPT 01, seção 5;
@@ -70,7 +71,7 @@ describe('1. um cliente consulta seus próprios dados', () => {
     expect(result.organizations).toHaveLength(2);
     expect(result.units.length).toBeGreaterThan(0);
     expect(result.memberships).toHaveLength(11);
-    expect(result.roles).toHaveLength(11);
+    expect(result.roles).toHaveLength(SYSTEM_ROLES.length);
     expect(result.users).toHaveLength(11);
     expect(result.tenants.map((t) => t.id)).toEqual([NORTE]);
     for (const rows of [result.organizations, result.units, result.memberships, result.roles]) {

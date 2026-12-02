@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { pgSchema, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { pgSchema, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 
 /** Schema compartilhado por todos os produtos (NexMind Core). */
 export const core = pgSchema('core');
@@ -23,4 +23,13 @@ export const auditColumns = {
 /** Exclusão lógica para entidades de negócio. */
 export const softDelete = {
   deletedAt: tstz(),
+};
+
+/** Endereço postal (entidades e fornecedores). Município e UF ficam em colunas próprias. */
+export const addressColumns = {
+  street: text(),
+  streetNumber: text(),
+  complement: text(),
+  district: text(),
+  postalCode: text(),
 };

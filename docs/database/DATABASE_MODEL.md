@@ -404,3 +404,22 @@ A tabela completa, com prazos de retenção, entra em `docs/security/LGPD.md` na
 - A aplicação não apaga contratos, fornecedores nem designações: usa exclusão lógica e mudança de situação.
 - Situações do contrato: `draft` → `active` (aprovação) → `suspended` ↔ `active` → `closed`; `terminated` (rescisão) e `cancelled` (rascunho descartado).
 - O seed de desenvolvimento cria fornecedores e contratos marcados `[FICTÍCIO]` só no órgão de exemplo do norte.
+
+## 8. Cadastros institucionais e de fornecedores (fase 03, migração 0004)
+
+| Tabela                             | Mudança                                                                                                                                                               |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core.organizations`               | poder, endereço (logradouro, número, complemento, bairro, CEP, município), telefone, e-mail, responsável legal e cargo, situação                                      |
+| `core.organizational_units`        | tipo (secretaria, departamento, coordenadoria, divisão, setor, unidade administrativa), telefone, e-mail, situação (ativa ou arquivada)                               |
+| `core.departments`                 | removida: nunca foi usada e duplicava a hierarquia de unidades                                                                                                        |
+| `core.users`                       | telefone                                                                                                                                                              |
+| `core.memberships`                 | unidade de lotação (FK composta), datas de convite e ativação, matrícula única por órgão                                                                              |
+| `core.roles`                       | `archived_at` para arquivar perfis criados pelo órgão                                                                                                                 |
+| `contracts.suppliers`              | inscrição estadual e municipal, endereço completo e código IBGE                                                                                                       |
+| `contracts.supplier_contacts`      | representantes e contatos (representante legal, procurador, preposto, comercial, técnico, financeiro)                                                                 |
+| `contracts.supplier_bank_accounts` | banco, tipo de conta, agência, conta e chave PIX cifradas pela API, 4 últimos dígitos para exibição; uma conta principal por fornecedor                               |
+| `contracts.supplier_documents`     | certidões e documentos (CND federal, estadual e municipal, CNDT, CRF do FGTS, contrato social, procuração, representação), emissão, validade, arquivo em `core.files` |
+
+- A trigger `core.check_unit_hierarchy` exige que a unidade superior seja da mesma entidade e barra ciclos na hierarquia.
+- As tabelas novas têm RLS forçado e a aplicação não as apaga fisicamente.
+- A situação da certidão (vigente, a vencer, vencida) é calculada pela validade na consulta.
