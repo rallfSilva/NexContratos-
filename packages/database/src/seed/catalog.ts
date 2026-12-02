@@ -124,7 +124,117 @@ export const PHASE_01_PERMISSIONS = [
   },
 ] as const;
 
-type PermissionCode = (typeof PHASE_01_PERMISSIONS)[number]['code'];
+/** Permissões do módulo de contratos (fase 02B). `moduleCode` é o módulo do plano que as libera. */
+export const CONTRACTS_PERMISSIONS = [
+  {
+    code: 'contracts:supplier:read',
+    moduleCode: 'contracts.registry',
+    description: 'Consultar fornecedores',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:supplier:create',
+    moduleCode: 'contracts.registry',
+    description: 'Cadastrar fornecedor',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:supplier:update',
+    moduleCode: 'contracts.registry',
+    description: 'Editar ou inativar fornecedor',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:contract:read',
+    moduleCode: 'contracts.core',
+    description: 'Consultar contratos do escopo do perfil',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:contract:read_assigned',
+    moduleCode: 'contracts.core',
+    description: 'Consultar só os contratos em que está designado',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:contract:create',
+    moduleCode: 'contracts.core',
+    description: 'Registrar contrato (rascunho)',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:contract:update',
+    moduleCode: 'contracts.core',
+    description: 'Editar contrato e mudar a situação (suspender, retomar, encerrar)',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:contract:approve',
+    moduleCode: 'contracts.core',
+    description: 'Aprovar o contrato e iniciar a vigência',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:contract:cancel',
+    moduleCode: 'contracts.core',
+    description: 'Cancelar rascunho ou rescindir contrato',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:designation:read',
+    moduleCode: 'contracts.core',
+    description: 'Consultar gestores e fiscais designados',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:designation:manage',
+    moduleCode: 'contracts.core',
+    description: 'Designar e revogar gestores e fiscais',
+    requiresReason: true,
+  },
+] as const;
+
+type PermissionCode =
+  (typeof PHASE_01_PERMISSIONS)[number]['code'] | (typeof CONTRACTS_PERMISSIONS)[number]['code'];
+
+const CONTRACTS_READ: PermissionCode[] = [
+  'contracts:supplier:read',
+  'contracts:contract:read',
+  'contracts:designation:read',
+];
+/** Gestor e fiscais leem só os contratos em que estão designados (escopo "D" da matriz). */
+const CONTRACTS_ASSIGNED: PermissionCode[] = [
+  'contracts:supplier:read',
+  'contracts:contract:read_assigned',
+  'contracts:designation:read',
+];
+const CONTRACTS_OFFICE: PermissionCode[] = [
+  ...CONTRACTS_READ,
+  'contracts:supplier:create',
+  'contracts:supplier:update',
+  'contracts:contract:create',
+  'contracts:contract:update',
+  'contracts:contract:cancel',
+  'contracts:designation:manage',
+];
+
+/**
+ * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
+ * dos órgãos já existentes; mantenha as duas iguais.
+ */
+export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  tenant_admin: CONTRACTS_READ,
+  competent_authority: [...CONTRACTS_READ, 'contracts:contract:approve'],
+  contract_manager: CONTRACTS_ASSIGNED,
+  technical_inspector: CONTRACTS_ASSIGNED,
+  sector_inspector: CONTRACTS_ASSIGNED,
+  administrative_inspector: CONTRACTS_ASSIGNED,
+  contracts_office: CONTRACTS_OFFICE,
+  finance: ['contracts:supplier:read', 'contracts:contract:read'],
+  legal: CONTRACTS_READ,
+  internal_control: CONTRACTS_READ,
+  viewer: CONTRACTS_READ,
+};
 
 const EVERYONE: PermissionCode[] = ['core:org_unit:read', 'core:notification:read'];
 const OVERSIGHT: PermissionCode[] = [

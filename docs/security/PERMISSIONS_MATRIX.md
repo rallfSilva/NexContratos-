@@ -105,7 +105,24 @@ O Fiscal setorial segue a mesma coluna do Fiscal técnico nesta matriz, com esco
 | `core:access_log:read`            | Consultar logs de acesso                   | tenant_admin, internal_control                                       |
 | `core:notification:read`          | Ver as próprias notificações               | todos                                                                |
 
-Os módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:contract:create`, `contracts:measurement:attest`, `contracts:payment:authorize`).
+## 3.1 Permissões do módulo de contratos (fase 02B)
+
+Catálogo em `packages/database/src/seed/catalog.ts` (`CONTRACTS_PERMISSIONS` e `CONTRACTS_ROLE_GRANTS`). A migração `0003` aplica a mesma tabela aos perfis padrão dos órgãos que já existiam.
+
+| Código                                 | Descrição                                                | Perfis padrão                                                                                 |
+| -------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `contracts:supplier:read`              | Consultar fornecedores                                   | todos                                                                                         |
+| `contracts:supplier:create` / `update` | Cadastrar, editar ou inativar fornecedor                 | contracts_office                                                                              |
+| `contracts:contract:read`              | Contratos do escopo (U) do perfil                        | tenant_admin, competent_authority, contracts_office, finance, legal, internal_control, viewer |
+| `contracts:contract:read_assigned`     | Só os contratos em que está designado (D)                | contract_manager e os três perfis de fiscal                                                   |
+| `contracts:contract:create`            | Registrar contrato (rascunho)                            | contracts_office                                                                              |
+| `contracts:contract:update` ✎          | Editar e mudar a situação (suspender, retomar, encerrar) | contracts_office                                                                              |
+| `contracts:contract:approve`           | Aprovar o rascunho e iniciar a vigência                  | competent_authority                                                                           |
+| `contracts:contract:cancel` ✎          | Cancelar rascunho ou rescindir                           | contracts_office                                                                              |
+| `contracts:designation:read`           | Ver gestores e fiscais designados                        | todos, exceto finance                                                                         |
+| `contracts:designation:manage` ✎       | Designar e revogar gestores e fiscais                    | contracts_office                                                                              |
+
+Os demais módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:measurement:attest`, `contracts:payment:authorize`).
 
 ## 4. Segregação de funções (validada no servidor)
 
