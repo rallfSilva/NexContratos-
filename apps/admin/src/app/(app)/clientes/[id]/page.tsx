@@ -61,7 +61,7 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
             <Badge tone={status.tone}>{status.label}</Badge>
             <Link
               href="/clientes"
-              className="text-sm text-brand-deep underline-offset-2 hover:underline"
+              className="text-sm text-heading underline-offset-2 hover:underline"
             >
               ← Clientes
             </Link>
@@ -75,11 +75,11 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
           {current ? (
             <dl className="grid grid-cols-2 gap-4 p-5 text-sm">
               <div>
-                <dt className="text-slate-600">Plano</dt>
+                <dt className="text-fg-muted">Plano</dt>
                 <dd className="font-medium">{current.plan.name}</dd>
               </div>
               <div>
-                <dt className="text-slate-600">Situação</dt>
+                <dt className="text-fg-muted">Situação</dt>
                 <dd>
                   <Badge tone={SUBSCRIPTION_STATUS[current.status]?.tone ?? 'neutral'}>
                     {SUBSCRIPTION_STATUS[current.status]?.label ?? current.status}
@@ -87,24 +87,24 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-600">Início</dt>
+                <dt className="text-fg-muted">Início</dt>
                 <dd>{formatDate(current.startsOn)}</dd>
               </div>
               <div>
-                <dt className="text-slate-600">Fim</dt>
+                <dt className="text-fg-muted">Fim</dt>
                 <dd>{current.endsOn ? formatDate(current.endsOn) : 'Sem data de término'}</dd>
               </div>
               <div>
-                <dt className="text-slate-600">Usuários no plano</dt>
+                <dt className="text-fg-muted">Usuários no plano</dt>
                 <dd className="tabular-nums">{current.maxUsers ?? 'Ilimitado'}</dd>
               </div>
               <div>
-                <dt className="text-slate-600">Armazenamento no plano</dt>
+                <dt className="text-fg-muted">Armazenamento no plano</dt>
                 <dd>{formatBytes(current.maxStorageBytes)}</dd>
               </div>
             </dl>
           ) : (
-            <p className="p-5 text-sm text-slate-600">Sem assinatura.</p>
+            <p className="p-5 text-sm text-fg-muted">Sem assinatura.</p>
           )}
         </Card>
 
@@ -115,9 +115,9 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
           />
           <div className="space-y-4 p-5 text-sm">
             <div>
-              <p className="font-medium text-slate-800">Limites do cliente</p>
+              <p className="font-medium text-fg">Limites do cliente</p>
               {t.limits.length === 0 ? (
-                <p className="text-slate-600">Segue os limites do plano.</p>
+                <p className="text-fg-muted">Segue os limites do plano.</p>
               ) : (
                 <ul className="mt-1 space-y-1">
                   {t.limits.map((l) => (
@@ -130,9 +130,9 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
               )}
             </div>
             <div>
-              <p className="font-medium text-slate-800">Uso</p>
+              <p className="font-medium text-fg">Uso</p>
               {t.usage.length === 0 ? (
-                <p className="text-slate-600">Sem medições ainda.</p>
+                <p className="text-fg-muted">Sem medições ainda.</p>
               ) : (
                 <ul className="mt-1 space-y-1">
                   {t.usage.map((u) => (
@@ -168,7 +168,7 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
               <tr key={m.code}>
                 <Td>
                   <p className="font-medium">{m.name}</p>
-                  <p className="font-mono text-xs text-slate-600">
+                  <p className="font-mono text-xs text-fg-muted">
                     {m.code}
                     {m.isPremium ? ' · premium' : ''}
                   </p>

@@ -1,15 +1,117 @@
-/* Estilos base do design system NexMind. Tokens em @nexmind/config/tailwind/nexmind.css. */
+/* Estilos base do design system NexMind. Tokens de marca em @nexmind/config/tailwind/nexmind.css. */
 @import '@nexmind/config/tailwind/nexmind.css';
+
+/* Tema escuro por classe `dark` no <html> (ver theme.tsx). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Tokens semânticos. Os componentes usam estes nomes (bg-surface, text-fg, border-line...)
+ * e nunca cores literais, para que o tema claro e o escuro troquem juntos.
+ * Contraste mínimo AA verificado para texto sobre cada superfície.
+ */
+:root {
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+  --fg: #0f172a;
+  --fg-muted: #475569;
+  --fg-subtle: #64748b;
+  --heading: #1e5470;
+  --hover: #d1ecff;
+  --primary: #34729c;
+  --primary-hover: #1e5470;
+  --sidebar: #1e5470;
+  --ok-soft: #dcfce7;
+  --ok-line: #86efac;
+  --ok-fg: #14532d;
+  --warn-soft: #fef3c7;
+  --warn-line: #fcd34d;
+  --warn-fg: #78350f;
+  --critical-soft: #fee2e2;
+  --critical-line: #fca5a5;
+  --critical-fg: #7f1d1d;
+  --info-soft: #d1ecff;
+  --info-fg: #1e5470;
+  --overlay: rgb(15 23 42 / 0.45);
+  --shadow-pop: 0 8px 24px rgb(15 23 42 / 0.14);
+  color-scheme: light;
+}
+
+.dark {
+  --canvas: #0b1720;
+  --surface: #11222e;
+  --surface-muted: #172c3a;
+  --line: #264152;
+  --line-strong: #35566b;
+  --fg: #e6f0f6;
+  --fg-muted: #a9bfcc;
+  --fg-subtle: #8aa3b2;
+  --heading: #bfe3f7;
+  --hover: #1b3c55;
+  --primary: #34729c;
+  --primary-hover: #2b6389;
+  --sidebar: #0a1a24;
+  --ok-soft: #12301f;
+  --ok-line: #1f5a38;
+  --ok-fg: #86e0aa;
+  --warn-soft: #3a2a0b;
+  --warn-line: #6b4e12;
+  --warn-fg: #f3c969;
+  --critical-soft: #3f1a1a;
+  --critical-line: #7a2d2d;
+  --critical-fg: #f5a3a3;
+  --info-soft: #1b3c55;
+  --info-fg: #bfe3f7;
+  --overlay: rgb(2 8 12 / 0.65);
+  --shadow-pop: 0 8px 24px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-heading: var(--heading);
+  --color-hover: var(--hover);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-sidebar: var(--sidebar);
+  --color-ok-soft: var(--ok-soft);
+  --color-ok-line: var(--ok-line);
+  --color-ok-fg: var(--ok-fg);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-warn-fg: var(--warn-fg);
+  --color-critical-soft: var(--critical-soft);
+  --color-critical-line: var(--critical-line);
+  --color-critical-fg: var(--critical-fg);
+  --color-info-soft: var(--info-soft);
+  --color-info-fg: var(--info-fg);
+  --color-overlay: var(--overlay);
+  --shadow-pop: var(--shadow-pop);
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
 
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--color-brand-deep);
+    outline: 2px solid var(--heading);
     outline-offset: 2px;
-    box-shadow: 0 0 0 2px var(--color-brand-teal);
   }
 
-  .dark :focus-visible {
-    outline-color: var(--color-brand-teal);
-    box-shadow: 0 0 0 2px var(--color-brand-deep);
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

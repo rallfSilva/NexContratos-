@@ -73,17 +73,17 @@ export default async function AuditPage({
         <Card
           className={
             integrity.data.valid
-              ? 'mb-4 border-green-300 bg-green-50 p-4'
-              : 'mb-4 border-red-300 bg-red-50 p-4'
+              ? 'mb-4 border-ok-line bg-ok-soft p-4'
+              : 'mb-4 border-critical-line bg-critical-soft p-4'
           }
           role="status"
         >
           {integrity.data.valid ? (
-            <p className="text-sm font-medium text-green-900" data-testid="integrity-result">
+            <p className="text-sm font-medium text-ok-fg" data-testid="integrity-result">
               ✓ Cadeia íntegra: {integrity.data.checkedEvents} eventos conferidos.
             </p>
           ) : (
-            <p className="text-sm font-medium text-red-900" data-testid="integrity-result">
+            <p className="text-sm font-medium text-critical-fg" data-testid="integrity-result">
               ✕ Cadeia quebrada no evento {integrity.data.brokenSequence}: {integrity.data.reason}.
             </p>
           )}
@@ -116,16 +116,16 @@ export default async function AuditPage({
                     <Td className="whitespace-nowrap">{formatDateTime(e.occurredAt)}</Td>
                     <Td>
                       <Badge tone="info">{e.action}</Badge>
-                      <p className="mt-1 text-xs text-slate-600">{e.entityType}</p>
+                      <p className="mt-1 text-xs text-fg-muted">{e.entityType}</p>
                     </Td>
-                    <Td className="max-w-md text-slate-700">{e.reason ?? '—'}</Td>
+                    <Td className="max-w-md text-fg-muted">{e.reason ?? '—'}</Td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           )}
           {result.data.nextCursor ? (
-            <div className="border-t border-slate-100 p-4">
+            <div className="border-t border-line p-4">
               <Link
                 href={`/auditoria?cursor=${result.data.nextCursor}`}
                 className={buttonClass('secondary')}
