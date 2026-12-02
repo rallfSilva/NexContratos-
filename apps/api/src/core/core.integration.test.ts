@@ -89,6 +89,7 @@ beforeAll(async () => {
   Object.assign(process.env, {
     NODE_ENV: 'test',
     DATABASE_URL: db.appUrl,
+    DATABASE_PLATFORM_URL: db.platformUrl,
     REDIS_URL: 'redis://localhost:6379',
     OIDC_ISSUER_URL: ISSUER,
     OIDC_AUDIENCE: AUDIENCE,
@@ -527,5 +528,75 @@ describe('usuários e estrutura organizacional', () => {
       'SEMSA',
       'UBS-C',
     ]);
+  });
+});
+
+describe('Painel NexMind (plataforma)', () => {
+  const asPlatform = (email = 'plataforma@nexmind.invalid') => bearer(email);
+
+  it('a equipe NexMind lista os clientes com plano e módulos ativos', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/platform/tenants')
+      .set(await asPlatform())
+      .expect(200);
+    const slugs = res.body.items.map((t: { slug: string }) => t.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['exemplo-norte', 'exemplo-sul']));
+    const norte = res.body.items.find((t: { slug: string }) => t.slug === 'exemplo-norte');
+    expect(norte.plan.code).toBe('dev-profissional');
+    expect(norte.activeModules).toBeGreaterThan(10);
+  });
+
+  it('usuário de um órgão cliente não acessa a plataforma', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/platform/tenants')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(403);
+    expect(res.body.type).toBe('urn:nexmind:problem:forbidden');
+  });
+
+  it('a equipe NexMind não entra nas rotas dos clientes', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set(await asPlatform())
+      .expect(403);
+    expect(res.body.type).toBe('urn:nexmind:problem:identity-unknown');
+  });
+
+  it('sem token, a rota da plataforma exige autenticação', async () => {
+    await request(app.getHttpServer()).get('/v1/platform/summary').expect(401);
+  });
+
+  it('detalha um cliente: assinatura, módulos e limites', async () => {
+    const norte = db.tenants.find((t) => t.slug === 'exemplo-norte')!;
+    const res = await request(app.getHttpServer())
+      .get(`/v1/platform/tenants/${norte.id}`)
+      .set(await asPlatform('suporte@nexmind.invalid'))
+      .expect(200);
+    expect(res.body.slug).toBe('exemplo-norte');
+    expect(res.body.subscriptions[0].plan.code).toBe('dev-profissional');
+    expect(res.body.modules.map((m: { code: string }) => m.code)).toContain('contracts.inspection');
+    await request(app.getHttpServer())
+      .get('/v1/platform/tenants/00000000-0000-7000-8000-000000000000')
+      .set(await asPlatform())
+      .expect(404);
+    await request(app.getHttpServer())
+      .get('/v1/platform/tenants/nao-e-uuid')
+      .set(await asPlatform())
+      .expect(422);
+  });
+
+  it('lista planos com módulos e resume a base', async () => {
+    const plans = await request(app.getHttpServer())
+      .get('/v1/platform/plans')
+      .set(await asPlatform())
+      .expect(200);
+    const essencial = plans.body.items.find((p: { code: string }) => p.code === 'dev-essencial');
+    expect(essencial.modules).not.toContain('contracts.inspection');
+    expect(essencial.tenantCount).toBe(1);
+    const summary = await request(app.getHttpServer())
+      .get('/v1/platform/summary')
+      .set(await asPlatform())
+      .expect(200);
+    expect(summary.body.totalTenants).toBe(2);
   });
 });

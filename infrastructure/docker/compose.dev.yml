@@ -170,6 +170,7 @@ services:
       API_PORT: 3333
       API_CORS_ORIGINS: http://localhost:3000,http://localhost:3001
       DATABASE_URL: postgres://nexmind_app:${DB_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}
+      DATABASE_PLATFORM_URL: postgres://nexmind_platform:${DB_PLATFORM_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}
       REDIS_URL: redis://redis:6379
       OIDC_ISSUER_URL: http://localhost:${KEYCLOAK_PORT:-8080}/realms/nexmind
       OIDC_AUDIENCE: api
@@ -252,11 +253,18 @@ services:
       args: { APP: admin, PORT: 3001 }
     environment:
       API_INTERNAL_URL: http://api:3333
+      APP_URL: http://localhost:3001
+      REDIS_URL: redis://redis:6379
+      OIDC_ISSUER_URL: http://localhost:${KEYCLOAK_PORT:-8080}/realms/nexmind
+      OIDC_INTERNAL_URL: http://keycloak:8080/realms/nexmind
+      OIDC_CLIENT_ID: admin
     ports:
       - '127.0.0.1:3001:3001'
     depends_on:
       api: { condition: service_healthy }
-    networks: [apps]
+      redis: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    networks: [apps, data]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3001/']
       interval: 10s

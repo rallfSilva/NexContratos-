@@ -1,10 +1,11 @@
-import { SetMetadata } from '@nestjs/common';
+import { applyDecorators, SetMetadata } from '@nestjs/common';
 
 export const IS_PUBLIC = 'nexmind:public';
 export const NO_TENANT = 'nexmind:no-tenant';
 export const ANY_MEMBER = 'nexmind:any-member';
 export const REQUIRED_PERMISSIONS = 'nexmind:permissions';
 export const REQUIRED_MODULE = 'nexmind:module';
+export const IS_PLATFORM = 'nexmind:platform';
 
 /** Rota sem autenticação (ex.: health checks). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -23,3 +24,10 @@ export const RequirePermission = (...codes: string[]) => SetMetadata(REQUIRED_PE
 
 /** Exige que o módulo esteja ativo no plano do órgão (ex.: contracts.inspection). */
 export const RequireModule = (moduleCode: string) => SetMetadata(REQUIRED_MODULE, moduleCode);
+
+/**
+ * Rota do Painel NexMind: identidade separada (equipe da plataforma, `core.platform_users`), sem
+ * órgão. Usuários dos clientes não passam; a equipe NexMind não entra nas rotas dos clientes.
+ */
+export const Platform = () =>
+  applyDecorators(SetMetadata(IS_PLATFORM, true), SetMetadata(NO_TENANT, true));

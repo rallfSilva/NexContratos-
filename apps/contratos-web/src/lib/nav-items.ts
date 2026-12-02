@@ -1,4 +1,4 @@
-import type { NavItem } from '@/components/nav';
+import type { NavItem } from '@nexmind/ui/next';
 import type { Me } from './me';
 
 interface Entry extends NavItem {

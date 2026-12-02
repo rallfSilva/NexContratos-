@@ -49,14 +49,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env
-      - name: Sobe a infraestrutura e espera os health checks
-        run: docker compose -f infrastructure/docker/compose.dev.yml --env-file .env up -d --wait --wait-timeout 300
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Gera o realm de desenvolvimento do Keycloak (usuários e MFA do seed)
+        run: pnpm dev:realm
+      - name: Sobe a infraestrutura e espera os health checks
+        run: docker compose -f infrastructure/docker/compose.dev.yml --env-file .env up -d --wait --wait-timeout 300
       - name: Migrações e seed de desenvolvimento
         run: pnpm db:migrate && pnpm db:seed
       - name: Constrói os apps e espera os health checks
@@ -64,8 +66,14 @@ jobs:
       - name: Verifica API e frontends
         run: |
           curl -fsS http://localhost:3333/v1/health/ready
-          curl -fsS http://localhost:3000/ > /dev/null
-          curl -fsS http://localhost:3001/ > /dev/null
+          curl -fsS http://localhost:3000/entrar > /dev/null
+          curl -fsS http://localhost:3001/entrar > /dev/null
+      - name: Instala o Chromium do Playwright
+        run: pnpm --filter @nexmind/contratos-web exec playwright install --with-deps chromium
+      - name: E2E (login até a tela de usuários e Painel NexMind)
+        run: |
+          pnpm --filter @nexmind/contratos-web e2e
+          pnpm --filter @nexmind/admin e2e
       - name: Logs em caso de falha
         if: failure()
         run: docker compose -f infrastructure/docker/compose.dev.yml --env-file .env --profile apps logs --tail 200

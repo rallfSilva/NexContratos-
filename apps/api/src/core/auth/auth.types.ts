@@ -25,6 +25,13 @@ export interface PermissionScope {
   unitIds: string[];
 }
 
+export interface PlatformIdentity {
+  id: string;
+  email: string;
+  fullName: string;
+  role: 'platform_superadmin' | 'platform_support' | 'platform_billing';
+}
+
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -32,6 +39,7 @@ declare global {
       auth?: AuthIdentity;
       tenant?: TenantRequestContext;
       scopes?: Record<string, PermissionScope>;
+      platformUser?: PlatformIdentity;
     }
   }
 }

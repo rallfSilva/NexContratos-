@@ -15,6 +15,7 @@ export const PROBLEM_CODES = {
   segregationOfDuties: { status: 403, title: 'Segregação de funções' },
   validation: { status: 422, title: 'Dados inválidos' },
   notFound: { status: 404, title: 'Não encontrado' },
+  unavailable: { status: 503, title: 'Recurso indisponível neste ambiente' },
   internal: { status: 500, title: 'Erro interno' },
 } as const;
 
