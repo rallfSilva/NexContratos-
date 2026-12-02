@@ -1,13 +1,17 @@
-import { Button, NexMindLogo, ThemeToggle } from '@nexmind/ui';
-import { MobileMenu, Nav } from '@nexmind/ui/next';
+import { Icon, NexMindLogo, NexMindSymbol, ThemeToggle, Tooltip } from '@nexmind/ui';
+import { AppShell, SIDEBAR_COOKIE } from '@nexmind/ui/next';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { ApiError } from '@/lib/api';
+import { auth } from '@/lib/auth';
 import { getMe } from '@/lib/me';
 import { navFor } from '@/lib/nav-items';
-import { auth } from '@/lib/auth';
-import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
+
+const headerButton =
+  'inline-flex h-10 w-10 items-center justify-center rounded-lg text-fg-muted hover:bg-surface-muted hover:text-heading';
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   if (!(await auth.readSession())) redirect('/entrar');
@@ -16,52 +20,67 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       redirect('/entrar?erro=acesso');
     throw error;
   });
-  const items = navFor(me);
+  const collapsed = (await cookies()).get(SIDEBAR_COOKIE)?.value === 'collapsed';
+  const displayName = me.user.name ?? me.user.email ?? 'Usuário';
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
-      <aside className="hidden bg-sidebar p-5 text-white lg:flex lg:flex-col lg:gap-8">
-        <Link href="/" aria-label="NexContratos, página inicial">
-          <NexMindLogo variant="dark" className="h-10 w-auto" />
-        </Link>
-        <Nav items={items} />
-        <p className="mt-auto text-xs text-slate-200">NexContratos · NexMind</p>
-      </aside>
-
-      <div className="flex min-w-0 flex-col">
-        <header className="relative flex h-16 items-center justify-between gap-4 bg-sidebar px-4 text-white lg:border-b lg:border-line lg:bg-surface lg:px-8 lg:text-heading">
-          <MobileMenu>
-            <Nav items={items} />
-          </MobileMenu>
-          <p className="truncate text-sm font-medium" data-testid="tenant-name">
+    <AppShell
+      initialCollapsed={collapsed}
+      brand={<NexMindLogo variant="dark" className="h-9 w-auto" />}
+      brandCompact={<NexMindSymbol variant="dark" className="h-9 w-9" />}
+      institution={
+        <div className="rounded-lg bg-white/10 px-3 py-2.5">
+          <p className="text-[11px] tracking-wider text-slate-300 uppercase">Instituição</p>
+          <p className="mt-0.5 text-sm leading-snug font-medium" data-testid="tenant-name">
             {me.tenant.name}
           </p>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/orgao"
-              className="hidden text-sm underline-offset-2 hover:underline sm:inline"
-            >
-              Trocar órgão
+          <Link
+            href="/orgao"
+            className="mt-1 inline-block text-xs text-slate-200 underline-offset-2 hover:underline"
+          >
+            Trocar órgão
+          </Link>
+        </div>
+      }
+      groups={navFor(me)}
+      breadcrumbLabels={{
+        '/ajuda': 'Ajuda',
+        '/design-system': 'Design system',
+      }}
+      actions={
+        <>
+          {me.permissions.includes('core:notification:read') ? (
+            <Tooltip content="Notificações" side="bottom">
+              <Link href="/notificacoes" aria-label="Notificações" className={headerButton}>
+                <Icon name="bell" />
+              </Link>
+            </Tooltip>
+          ) : null}
+          <Tooltip content="Ajuda" side="bottom">
+            <Link href="/ajuda" aria-label="Ajuda" className={headerButton}>
+              <Icon name="help" />
             </Link>
-            <span className="hidden text-sm sm:inline" data-testid="user-name">
-              {me.user.name ?? me.user.email}
-            </span>
-            <ThemeToggle className="hidden sm:inline-flex" />
-            <form action="/logout" method="post">
-              <Button
-                type="submit"
-                variant="ghost"
-                className="h-9 text-white hover:bg-white/10 lg:text-heading lg:hover:bg-hover"
-              >
-                Sair
-              </Button>
-            </form>
+          </Tooltip>
+          <div className="hidden md:block">
+            <ThemeToggle />
           </div>
-        </header>
-        <main id="conteudo" className="flex-1 bg-surface-muted px-4 py-8 lg:px-8">
-          <div className="mx-auto max-w-6xl">{children}</div>
-        </main>
-      </div>
-    </div>
+          <div className="ml-1 hidden items-center gap-2 border-l border-line pl-3 sm:flex">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-hover text-heading">
+              <Icon name="user" size={16} />
+            </span>
+            <span className="max-w-40 truncate text-sm font-medium text-fg" data-testid="user-name">
+              {displayName}
+            </span>
+          </div>
+          <form action="/logout" method="post">
+            <button type="submit" aria-label="Sair" title="Sair" className={headerButton}>
+              <Icon name="logout" />
+            </button>
+          </form>
+        </>
+      }
+    >
+      {children}
+    </AppShell>
   );
 }
