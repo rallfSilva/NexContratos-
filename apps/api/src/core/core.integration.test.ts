@@ -465,12 +465,108 @@ describe('auditoria, configurações e outbox', () => {
     expect(rows[0].dest).toBe('teste@exemplo.invalid');
   });
 
-  it('lista só as notificações do próprio usuário', async () => {
-    const res = await request(app.getHttpServer())
+  it('central de notificações: só as próprias, filtros, contador e marcar como lidas', async () => {
+    const su = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+    const ids = async (email: string, slug: string) =>
+      (
+        await su.query<{ user_id: string; tenant_id: string }>(
+          `select u.id as user_id, t.id as tenant_id from core.users u
+             join core.memberships m on m.user_id = u.id
+             join core.tenants t on t.id = m.tenant_id
+           where u.email = $1 and t.slug = $2`,
+          [email, slug],
+        )
+      ).rows[0]!;
+    const fiscal = await ids('fiscal.tecnico@norte.exemplo.invalid', 'exemplo-norte');
+    const admin = await ids('admin@norte.exemplo.invalid', 'exemplo-norte');
+    const insert = (
+      who: { user_id: string; tenant_id: string },
+      type: string,
+      title: string,
+      href?: string,
+    ) =>
+      su.query(
+        `insert into core.notifications (tenant_id, user_id, type, title, payload)
+         values ($1, $2, $3, $4, $5::jsonb)`,
+        [who.tenant_id, who.user_id, type, title, JSON.stringify(href ? { href } : {})],
+      );
+    await insert(fiscal, 'sistema.aviso', 'Primeira', '/configuracoes');
+    await insert(fiscal, 'seguranca.aviso', 'Segunda', 'https://externo.invalid');
+    await insert(admin, 'sistema.aviso', 'Do administrador');
+    await su.end();
+
+    const fiscalAuth = await bearer('fiscal.tecnico@norte.exemplo.invalid');
+    const list = await request(app.getHttpServer())
       .get('/v1/notifications')
-      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .set(fiscalAuth)
       .expect(200);
-    expect(res.body.items).toEqual([]);
+    const titles = list.body.items.map((n: { title: string }) => n.title);
+    expect(titles).toEqual(expect.arrayContaining(['Primeira', 'Segunda']));
+    expect(titles).not.toContain('Do administrador');
+    const segunda = list.body.items.find((n: { title: string }) => n.title === 'Segunda');
+    expect(segunda.href).toBeNull(); // link externo nunca é devolvido
+    expect(segunda.category).toBe('seguranca');
+
+    const filtered = await request(app.getHttpServer())
+      .get('/v1/notifications?category=sistema')
+      .set(fiscalAuth)
+      .expect(200);
+    expect(filtered.body.items.map((n: { title: string }) => n.title)).toEqual(['Primeira']);
+    expect(filtered.body.items[0].href).toBe('/configuracoes');
+
+    const page = await request(app.getHttpServer())
+      .get('/v1/notifications?limit=1')
+      .set(fiscalAuth)
+      .expect(200);
+    expect(page.body.items).toHaveLength(1);
+    expect(page.body.nextCursor).toEqual(expect.any(String));
+
+    let count = await request(app.getHttpServer())
+      .get('/v1/notifications/unread-count')
+      .set(fiscalAuth)
+      .expect(200);
+    expect(count.body.unread).toBeGreaterThanOrEqual(2);
+
+    // não marca a notificação de outra pessoa
+    const adminList = await request(app.getHttpServer())
+      .get('/v1/notifications')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+    const adminNote = adminList.body.items.find(
+      (n: { title: string }) => n.title === 'Do administrador',
+    );
+    await request(app.getHttpServer())
+      .patch(`/v1/notifications/${adminNote.id}/read`)
+      .set(fiscalAuth)
+      .expect(404);
+
+    const first = list.body.items.find((n: { title: string }) => n.title === 'Primeira');
+    const read = await request(app.getHttpServer())
+      .patch(`/v1/notifications/${first.id}/read`)
+      .set(fiscalAuth)
+      .expect(200);
+    expect(read.body.readAt).toEqual(expect.any(String));
+    const unreadOnly = await request(app.getHttpServer())
+      .get('/v1/notifications?status=unread')
+      .set(fiscalAuth)
+      .expect(200);
+    expect(unreadOnly.body.items.map((n: { title: string }) => n.title)).not.toContain('Primeira');
+
+    const all = await request(app.getHttpServer())
+      .post('/v1/notifications/read-all')
+      .set(fiscalAuth)
+      .expect(200);
+    expect(all.body.updated).toBeGreaterThanOrEqual(1);
+    count = await request(app.getHttpServer())
+      .get('/v1/notifications/unread-count')
+      .set(fiscalAuth)
+      .expect(200);
+    expect(count.body.unread).toBe(0);
+
+    await request(app.getHttpServer())
+      .get('/v1/notifications?status=qualquer')
+      .set(fiscalAuth)
+      .expect(422);
   });
 });
 

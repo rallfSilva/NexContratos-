@@ -4,6 +4,7 @@ import nodemailer from 'nodemailer';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sendEmail } from './email.js';
+import { createInAppNotification } from './in-app.js';
 import { type OutboxEvent, queueFor, relayOutbox } from './outbox-relay.js';
 
 let db: TestDatabase;
@@ -106,6 +107,41 @@ describe('envio de e-mail', () => {
   it('payload inválido é recusado antes de enviar', async () => {
     await expect(
       sendEmail(transport, 'a@b.invalid', { to: 'nao-e-email' }, { tenantId: norte }),
+    ).rejects.toThrow();
+  });
+});
+
+describe('notificação interna', () => {
+  it('grava para o usuário no próprio órgão e recusa quem não tem vínculo nele', async () => {
+    const { rows: users } = await su.query<{ id: string }>(
+      `select u.id from core.users u join core.memberships m on m.user_id = u.id
+       where m.tenant_id = $1
+         and not exists (select 1 from core.memberships o where o.user_id = u.id and o.tenant_id <> $1)
+       order by u.email limit 1`,
+      [norte],
+    );
+    const userId = users[0]!.id;
+    await createInAppNotification(app.pool, {
+      tenantId: norte,
+      userId,
+      type: 'sistema.email_teste_enviado',
+      title: 'Teste de e-mail enviado',
+      href: '/configuracoes',
+    });
+    const { rows } = await su.query(
+      `select type, payload->>'href' as href from core.notifications where user_id = $1`,
+      [userId],
+    );
+    expect(rows).toContainEqual({ type: 'sistema.email_teste_enviado', href: '/configuracoes' });
+
+    const sul = db.tenants.find((t) => t.slug === 'exemplo-sul')!.id;
+    await expect(
+      createInAppNotification(app.pool, {
+        tenantId: sul,
+        userId,
+        type: 'sistema.x',
+        title: 'não pode',
+      }),
     ).rejects.toThrow();
   });
 });

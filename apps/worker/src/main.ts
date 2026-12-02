@@ -5,6 +5,7 @@ import { Redis } from 'ioredis';
 import { pino } from 'pino';
 import { ZodError } from 'zod';
 import { createMailer, sendEmail } from './email.js';
+import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
 import { type OutboxEvent, relayOutbox } from './outbox-relay.js';
 import { DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js';
@@ -50,14 +51,42 @@ async function enqueue(queue: QueueName, event: OutboxEvent): Promise<void> {
   );
 }
 
+interface NotificationJobData {
+  tenantId: string;
+  payload: unknown;
+  correlationId: string | null;
+  actorUserId: string | null;
+}
+
+/**
+ * Confirma no sistema, para quem pediu, o resultado de um envio marcado com `confirm: true`.
+ * Falha aqui só é registrada: o e-mail já saiu e não pode ser reenviado por causa disso.
+ */
+async function confirmToActor(data: NotificationJobData, type: string, title: string) {
+  const payload = data.payload as { confirm?: unknown; to?: unknown } | null;
+  if (!data.actorUserId || payload?.confirm !== true) return;
+  const to = typeof payload.to === 'string' ? payload.to : 'o destinatário';
+  try {
+    await createInAppNotification(pool, {
+      tenantId: data.tenantId,
+      userId: data.actorUserId,
+      type,
+      title,
+      body:
+        type === 'sistema.email_teste_enviado'
+          ? `A mensagem de teste foi entregue ao servidor de e-mail para ${to}.`
+          : `Não foi possível enviar a mensagem de teste para ${to}. Verifique a configuração de e-mail.`,
+      href: '/configuracoes',
+    });
+  } catch (err) {
+    logger.error({ err, tenantId: data.tenantId }, 'falha ao gravar notificação interna');
+  }
+}
+
 const notificationsWorker = new Worker(
   QUEUES.notifications,
   async (job) => {
-    const data = job.data as {
-      tenantId: string;
-      payload: unknown;
-      correlationId: string | null;
-    };
+    const data = job.data as NotificationJobData;
     if (job.name !== 'core.notification.email_requested') {
       throw new UnrecoverableError(`tipo de notificação desconhecido: ${job.name}`);
     }
@@ -67,6 +96,7 @@ const notificationsWorker = new Worker(
         { jobId: job.id, tenantId: data.tenantId, correlationId: data.correlationId, messageId },
         'e-mail enviado',
       );
+      await confirmToActor(data, 'sistema.email_teste_enviado', 'Teste de e-mail enviado');
     } catch (error) {
       // Payload inválido nunca passa a valer numa nova tentativa.
       if (error instanceof ZodError) throw new UnrecoverableError(error.message);
@@ -84,6 +114,18 @@ const integrationsWorker = new Worker(
   },
   { connection: redis, concurrency: env.WORKER_CONCURRENCY },
 );
+
+notificationsWorker.on('failed', (job, err) => {
+  if (!job) return;
+  const final = err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
+  if (final && job.name === 'core.notification.email_requested') {
+    void confirmToActor(
+      job.data as NotificationJobData,
+      'sistema.email_teste_falhou',
+      'Falha no teste de e-mail',
+    );
+  }
+});
 
 for (const w of [notificationsWorker, integrationsWorker]) {
   w.on('failed', (job, err) =>
