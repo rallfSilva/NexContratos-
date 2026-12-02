@@ -287,9 +287,9 @@ describe('permissões e escopo', () => {
   it('escopo por unidade inclui subunidades quando o perfil permite', async () => {
     const res = await request(app.getHttpServer())
       .get('/v1/probe/scope')
-      .set(await bearer('contratos@norte.exemplo.invalid'))
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
       .expect(200);
-    expect(res.body.unitIds).toContain(unitIds['exemplo-norte:DECON']);
+    expect(res.body.unitIds).toContain(unitIds['exemplo-norte:SEMED']);
 
     // Fundo de Saúde: o fiscal setorial da UBS não alcança a Secretaria de Saúde (unidade-mãe).
     const sara = await request(app.getHttpServer())

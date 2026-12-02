@@ -4,6 +4,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { ConfigModule, ENV } from './config/config.module';
 import type { Env } from './config/env';
 import { CoreModule } from './core/core.module';
+import { ContractsModule } from './products/contracts/contracts.module';
 import { DatabaseModule } from './infra/database/database.module';
 import { HealthModule } from './infra/health/health.module';
 import { RedisModule } from './infra/redis/redis.module';
@@ -34,6 +35,7 @@ import { RedisModule } from './infra/redis/redis.module';
     RedisModule,
     HealthModule,
     CoreModule,
+    ContractsModule,
   ],
 })
 export class AppModule {}

@@ -1,4 +1,4 @@
 export * from './client.js';
 export * from './migrate.js';
 export * as schema from './schema/index.js';
-export { and, eq, sql } from 'drizzle-orm';
+export { and, eq, sql, type SQL } from 'drizzle-orm';
