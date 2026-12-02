@@ -472,3 +472,60 @@ describe('auditoria, configurações e outbox', () => {
     expect(res.body.items).toEqual([]);
   });
 });
+
+describe('usuários e estrutura organizacional', () => {
+  it('lista os servidores do órgão com perfis e escopo, sem vazar outro órgão', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/users')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    const emails = res.body.items.map((u: { email: string }) => u.email);
+    expect(emails).toContain('admin@norte.exemplo.invalid');
+    expect(emails).not.toContain('admin@sul.exemplo.invalid');
+    const sara = res.body.items.find(
+      (u: { email: string }) => u.email === 'fiscal.setorial@norte.exemplo.invalid',
+    );
+    expect(sara.roles).toEqual([
+      {
+        code: 'sector_inspector',
+        name: 'Fiscal setorial',
+        organization: expect.any(String),
+        unit: 'UBS Centro',
+      },
+    ]);
+  });
+
+  it('busca por nome e filtra por situação', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/users?search=gabriela&status=active')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.items).toHaveLength(1);
+    expect(res.body.items[0].fullName).toMatch(/Gabriela/);
+    await request(app.getHttpServer())
+      .get('/v1/users?status=qualquer')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(422);
+  });
+
+  it('perfil sem core:user:read não lista usuários', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/users')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(403);
+  });
+
+  it('lista as entidades (CNPJ) e unidades do órgão', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/organizations')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.items).toHaveLength(2);
+    expect(res.body.items[0].isPrimary).toBe(true);
+    const fundo = res.body.items.find((o: { kind: string }) => o.kind === 'fundo');
+    expect(fundo.units.map((u: { acronym: string }) => u.acronym).sort()).toEqual([
+      'SEMSA',
+      'UBS-C',
+    ]);
+  });
+});

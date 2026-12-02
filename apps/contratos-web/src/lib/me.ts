@@ -1,0 +1,15 @@
+import 'server-only';
+import { cache } from 'react';
+import { api } from './api';
+
+export interface Me {
+  user: { id: string; email: string | null; name: string | null };
+  tenant: { slug: string; name: string };
+  permissions: string[];
+  modules: string[];
+}
+
+/** Quem sou eu no órgão escolhido; uma consulta por requisição, compartilhada entre componentes. */
+export const getMe = cache(() => api<Me>('/v1/me'));
+
+export const can = (me: Me, permission: string) => me.permissions.includes(permission);

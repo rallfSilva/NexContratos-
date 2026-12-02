@@ -5,6 +5,8 @@ import { AccessLogService } from './audit/access-log.service';
 import { AccessLogsController } from './audit/access-logs.controller';
 import { AuditController } from './audit/audit.controller';
 import { AuditService } from './audit/audit.service';
+import { OrganizationController } from './organization/organization.controller';
+import { UsersController } from './users/users.controller';
 import { NotificationsController } from './notifications/notifications.controller';
 import { OutboxService } from './outbox/outbox.service';
 import { SettingsController } from './settings/settings.controller';
@@ -29,6 +31,8 @@ import { TenancyModule } from './tenancy/tenancy.module';
     AccessLogsController,
     SettingsController,
     NotificationsController,
+    UsersController,
+    OrganizationController,
   ],
   providers: [
     AuditService,
