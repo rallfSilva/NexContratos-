@@ -390,3 +390,17 @@ A tabela completa, com prazos de retenção, entra em `docs/security/LGPD.md` na
 - O script de inicialização do PostgreSQL cria só papéis e extensões; schemas, tabelas e privilégios vêm das migrações, executadas como `nexmind_owner`.
 - Ajustes em relação ao diagrama acima: `feature_flags` virou catálogo global, com sobreposição por cliente em `tenant_feature_flags`; `organizational_units.path` (ltree) ficou para quando houver consulta de subárvore com volume que justifique, usando por ora `parent_id` com índice; `sod_rules` ganhou `mode` (`block` ou `warn`).
 - Detalhes do isolamento e dos testes: [MULTI_TENANCY.md](../security/MULTI_TENANCY.md).
+
+## 7. Schema `contracts` (fase 02B)
+
+| Tabela                  | Conteúdo                                                                                                        | Regras no banco                                                                                                               |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `suppliers`             | Fornecedor PJ (CNPJ, inclusive alfanumérico) ou PF (CPF), contato, situação                                     | documento único por órgão entre os ativos; formato conferido por `check`                                                      |
+| `contracts`             | Número, processo, objeto, tipo, modalidade, situação, vigência, valor global, entidade (CNPJ) e unidade gestora | chaves compostas `(tenant_id, id)` com entidade, unidade e fornecedor; vigência e valor conferidos; número único por entidade |
+| `contract_items`        | Itens com quantidade e preço unitário                                                                           | apagados junto com o contrato                                                                                                 |
+| `contract_designations` | Gestor e fiscais (técnico, administrativo, setorial), titular ou substituto, ato de designação, período         | o designado precisa ser vínculo do mesmo órgão; revogação exige motivo                                                        |
+
+- Todas com RLS forçado por órgão (`core.apply_tenant_rls`) e `updated_at` automático.
+- A aplicação não apaga contratos, fornecedores nem designações: usa exclusão lógica e mudança de situação.
+- Situações do contrato: `draft` → `active` (aprovação) → `suspended` ↔ `active` → `closed`; `terminated` (rescisão) e `cancelled` (rascunho descartado).
+- O seed de desenvolvimento cria fornecedores e contratos marcados `[FICTÍCIO]` só no órgão de exemplo do norte.

@@ -8,10 +8,13 @@ import {
   CONTRACT_MODULES,
   DEFAULT_SOD_RULES,
   DEV_PLANS,
+  CONTRACTS_PERMISSIONS,
+  CONTRACTS_ROLE_GRANTS,
   PHASE_01_PERMISSIONS,
   PRODUCTS,
   SYSTEM_ROLES,
 } from './catalog.js';
+import { seedNorteContracts } from './contracts.js';
 import { DEV_PLATFORM_USERS, devSubject } from './dev-identity.js';
 
 /**
@@ -255,6 +258,10 @@ async function seedCatalogs(platform: ReturnType<typeof drizzle>): Promise<void>
     .insert(s.permissions)
     .values(PHASE_01_PERMISSIONS.map((p) => ({ ...p, moduleCode: 'core' })))
     .onConflictDoNothing();
+  await platform
+    .insert(s.permissions)
+    .values([...CONTRACTS_PERMISSIONS])
+    .onConflictDoNothing();
 
   for (const plan of DEV_PLANS) {
     await platform
@@ -360,7 +367,7 @@ async function seedInstitutional(
       .insert(s.roles)
       .values({ id, tenantId, code: role.code, name: role.name, isSystem: true });
     await tx.insert(s.rolePermissions).values(
-      role.permissions.map((code) => ({
+      [...role.permissions, ...(CONTRACTS_ROLE_GRANTS[role.code] ?? [])].map((code) => ({
         tenantId,
         roleId: id,
         permissionId: permissionByCode.get(code)!,
@@ -371,6 +378,7 @@ async function seedInstitutional(
   await tx.insert(s.sodRules).values(DEFAULT_SOD_RULES.map((r) => ({ ...r, tenantId })));
 
   // Usuários (identidade global), vínculos e perfis
+  const membershipByEmail = new Map<string, string>();
   for (const u of def.users) {
     let userId = knownUsers.get(u.email);
     if (!userId) {
@@ -397,6 +405,7 @@ async function seedInstitutional(
     }
 
     const membershipId = uuidv7();
+    membershipByEmail.set(u.email, membershipId);
     await tx.insert(s.memberships).values({
       id: membershipId,
       tenantId,
@@ -413,6 +422,16 @@ async function seedInstitutional(
     });
   }
   await tx.execute(sql`select set_config('app.user_id', '', true)`);
+
+  if (def.slug === 'exemplo-norte') {
+    await seedNorteContracts(tx, {
+      tenantId,
+      cnpj: fictitiousCnpj,
+      orgIds,
+      unitIds,
+      membershipByEmail,
+    });
+  }
 
   await tx.insert(s.tenantSettings).values([
     { tenantId, key: 'locale.timezone', value: 'America/Sao_Paulo' },
