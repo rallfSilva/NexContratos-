@@ -19,7 +19,7 @@ export function MobileMenu({ children }: { children: ReactNode }) {
       {open ? (
         <div
           id="menu-mobile"
-          className="absolute inset-x-0 top-16 z-20 bg-brand-deep p-4 shadow-lg"
+          className="absolute inset-x-0 top-16 z-20 bg-sidebar p-4 shadow-lg"
           onClick={() => setOpen(false)}
         >
           {children}

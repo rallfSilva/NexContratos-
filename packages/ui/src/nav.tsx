@@ -1,13 +1,14 @@
 'use client';
 
 import { cn } from './cn';
+import { Icon, type IconName } from './icons';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 export interface NavItem {
   href: string;
   label: string;
-  icon: string;
+  icon: IconName;
 }
 
 export function Nav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
@@ -25,12 +26,10 @@ export function Nav({ items, onNavigate }: { items: NavItem[]; onNavigate?: () =
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  active ? 'bg-white text-brand-deep' : 'text-slate-100 hover:bg-white/10',
+                  active ? 'bg-surface text-heading' : 'text-slate-100 hover:bg-white/10',
                 )}
               >
-                <span aria-hidden="true" className="w-5 text-center text-base">
-                  {item.icon}
-                </span>
+                <Icon name={item.icon} />
                 {item.label}
               </Link>
             </li>

@@ -18,7 +18,7 @@ export default async function SignInPage({
   const message = erro ? (MESSAGES[erro] ?? MESSAGES.login) : null;
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center bg-brand-night px-6 py-12 text-white">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-sidebar px-6 py-12 text-white">
       <div className="w-full max-w-sm space-y-8">
         <NexMindLogo variant="dark" className="h-14 w-auto" />
         <div className="space-y-2">
@@ -30,7 +30,7 @@ export default async function SignInPage({
         {message ? (
           <p
             role="alert"
-            className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900"
+            className="rounded-lg border border-critical-line bg-critical-soft px-4 py-3 text-sm text-critical-fg"
           >
             {message}
           </p>
@@ -39,7 +39,7 @@ export default async function SignInPage({
           href="/login"
           className={buttonClass(
             'primary',
-            'h-12 w-full bg-white text-base text-brand-deep hover:bg-brand-mist',
+            'h-12 w-full bg-surface text-base text-heading hover:bg-hover',
           )}
         >
           Entrar

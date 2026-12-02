@@ -48,7 +48,7 @@ export default async function DashboardPage() {
           {me.modules.map((code) => (
             <li
               key={code}
-              className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm"
+              className="flex items-center justify-between rounded-lg bg-surface-muted px-3 py-2 text-sm"
             >
               <span>{MODULE_LABELS[code] ?? code}</span>
               <Badge tone="ok">Ativo</Badge>

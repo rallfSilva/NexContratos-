@@ -33,23 +33,23 @@ export default async function PlansPage() {
                 <Badge tone={p.isActive ? 'ok' : 'warn'}>{p.isActive ? 'Ativo' : 'Inativo'}</Badge>
               }
             />
-            <dl className="grid grid-cols-3 gap-3 border-b border-slate-100 p-5 text-sm">
+            <dl className="grid grid-cols-3 gap-3 border-b border-line p-5 text-sm">
               <div>
-                <dt className="text-slate-600">Clientes</dt>
+                <dt className="text-fg-muted">Clientes</dt>
                 <dd className="tabular-nums font-medium">{p.tenantCount}</dd>
               </div>
               <div>
-                <dt className="text-slate-600">Usuários</dt>
+                <dt className="text-fg-muted">Usuários</dt>
                 <dd className="tabular-nums font-medium">{p.maxUsers ?? 'Ilimitado'}</dd>
               </div>
               <div>
-                <dt className="text-slate-600">Armazenamento</dt>
+                <dt className="text-fg-muted">Armazenamento</dt>
                 <dd className="font-medium">{formatBytes(p.maxStorageBytes)}</dd>
               </div>
             </dl>
             <ul className="space-y-1 p-5 text-sm">
               {p.modules.map((m) => (
-                <li key={m} className="font-mono text-xs text-slate-700">
+                <li key={m} className="font-mono text-xs text-fg-muted">
                   ✓ {m}
                 </li>
               ))}

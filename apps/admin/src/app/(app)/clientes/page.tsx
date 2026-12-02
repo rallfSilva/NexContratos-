@@ -51,11 +51,11 @@ export default async function TenantsPage() {
                     <Td>
                       <Link
                         href={`/clientes/${t.id}`}
-                        className="font-medium text-brand-deep underline-offset-2 hover:underline"
+                        className="font-medium text-heading underline-offset-2 hover:underline"
                       >
                         {t.name}
                       </Link>
-                      <p className="font-mono text-xs text-slate-600">{t.slug}</p>
+                      <p className="font-mono text-xs text-fg-muted">{t.slug}</p>
                     </Td>
                     <Td>{SPHERE[t.sphere] ?? t.sphere}</Td>
                     <Td>
@@ -65,7 +65,7 @@ export default async function TenantsPage() {
                           {sub ? <Badge tone={sub.tone}>{sub.label}</Badge> : null}
                         </>
                       ) : (
-                        <span className="text-slate-600">Sem plano</span>
+                        <span className="text-fg-muted">Sem plano</span>
                       )}
                     </Td>
                     <Td className="text-right tabular-nums">{t.activeModules}</Td>

@@ -27,7 +27,7 @@ export default async function SummaryPage() {
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Clientes por situação" />
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-line">
             {Object.entries(s.tenantsByStatus).map(([k, n]) => (
               <li key={k} className="flex justify-between px-5 py-3 text-sm">
                 <span>{TENANT_STATUS[k]?.label ?? k}</span>
@@ -38,7 +38,7 @@ export default async function SummaryPage() {
         </Card>
         <Card>
           <CardHeader title="Assinaturas por situação" />
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-line">
             {Object.entries(s.subscriptionsByStatus).map(([k, n]) => (
               <li key={k} className="flex justify-between px-5 py-3 text-sm">
                 <span>{SUBSCRIPTION_STATUS[k]?.label ?? k}</span>
