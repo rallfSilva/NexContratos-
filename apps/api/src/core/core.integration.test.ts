@@ -570,6 +570,37 @@ describe('auditoria, configurações e outbox', () => {
   });
 });
 
+describe('busca global', () => {
+  it('busca só no próprio órgão e só nos tipos que o perfil pode ler', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/search?q=ana')
+      .set(await bearer('prefeito@norte.exemplo.invalid'))
+      .expect(200);
+    const users = res.body.groups.find((g: { type: string }) => g.type === 'usuarios');
+    expect(users.items.map((i: { title: string }) => i.title)).toContain(
+      '[FICTÍCIO] Ana Administradora',
+    );
+    // ninguém de outro órgão aparece
+    const all = JSON.stringify(res.body);
+    expect(all).not.toContain('sul.exemplo');
+    expect(res.body.unavailable.map((u: { type: string }) => u.type)).toContain('contratos');
+
+    // fiscal técnico não lê usuários: o grupo nem é consultado
+    const fiscal = await request(app.getHttpServer())
+      .get('/v1/search?q=ana')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    expect(fiscal.body.groups.map((g: { type: string }) => g.type)).not.toContain('usuarios');
+  });
+
+  it('curingas são texto e termos curtos são recusados', async () => {
+    const auth = await bearer('prefeito@norte.exemplo.invalid');
+    const res = await request(app.getHttpServer()).get('/v1/search?q=%25%25').set(auth).expect(200);
+    for (const g of res.body.groups) expect(g.items).toEqual([]);
+    await request(app.getHttpServer()).get('/v1/search?q=a').set(auth).expect(422);
+  });
+});
+
 describe('usuários e estrutura organizacional', () => {
   it('lista os servidores do órgão com perfis e escopo, sem vazar outro órgão', async () => {
     const res = await request(app.getHttpServer())

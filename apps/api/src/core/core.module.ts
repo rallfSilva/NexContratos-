@@ -20,6 +20,7 @@ import { PlatformDb } from './platform/platform-db.service';
 import { PlatformGuard } from './platform/platform.guard';
 import { MeController } from './me/me.controller';
 import { RolesController } from './roles/roles.controller';
+import { SearchController } from './search/search.controller';
 import { TenancyGuard } from './tenancy/tenancy.guard';
 import { TenancyModule } from './tenancy/tenancy.module';
 
@@ -37,6 +38,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
     UsersController,
     OrganizationController,
     PlatformController,
+    SearchController,
   ],
   providers: [
     AuditService,
