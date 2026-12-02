@@ -27,7 +27,8 @@ async function adminToken(): Promise<string> {
   return ((await res.json()) as { access_token: string }).access_token;
 }
 
-async function resetOtp(email: string) {
+/** Apaga o TOTP do usuário: o próximo login volta a pedir o cadastro do autenticador. */
+export async function resetOtp(email = 'admin@norte.exemplo.invalid') {
   const token = await adminToken();
   const headers = { authorization: `Bearer ${token}` };
   const base = `${KC}/admin/realms/${REALM}/users`;

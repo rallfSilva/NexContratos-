@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { adminMfaAvailable, signInAsAdmin } from './support/admin-mfa';
+import { adminMfaAvailable, resetOtp, signInAsAdmin } from './support/admin-mfa';
 
 const PASSWORD = process.env.DEV_USER_PASSWORD ?? 'Dev-Nexmind-2026!';
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Navegação principal' });
@@ -15,6 +15,11 @@ async function signIn(page: Page, email: string) {
 }
 
 test.describe.configure({ mode: 'serial' });
+
+// devolve o administrador ao estado inicial (TOTP ainda não cadastrado), que outros testes esperam
+test.afterAll(async () => {
+  if (adminMfaAvailable) await resetOtp();
+});
 
 test('autoridade competente consulta instituições, estrutura e perfis sem editar', async ({
   page,
