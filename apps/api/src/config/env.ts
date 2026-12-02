@@ -28,10 +28,14 @@ export const envSchema = z.object({
    * Chave AES-256 (32 bytes em base64) para CPF e dados bancários. Sem ela, os cadastros que
    * guardam esses dados respondem 503 em vez de gravar em claro.
    */
-  DATA_ENCRYPTION_KEY: z
-    .string()
-    .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa ter 32 bytes em base64')
-    .optional(),
+  DATA_ENCRYPTION_KEY: z.preprocess(
+    // Variável vazia (ex.: repassada pelo Compose sem valor) conta como ausente.
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa ter 32 bytes em base64')
+      .optional(),
+  ),
   /** Conta de serviço do Keycloak para criar usuários e enviar o e-mail de ativação. */
   KEYCLOAK_ADMIN_URL: z.url().optional(),
   KEYCLOAK_REALM: z.string().min(1).default('nexmind'),
