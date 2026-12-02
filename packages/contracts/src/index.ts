@@ -6,3 +6,4 @@ export * from './search.js';
 export * from './dashboard.js';
 export * from './contracts-domain.js';
 export * from './institutional.js';
+export * from './suppliers.js';

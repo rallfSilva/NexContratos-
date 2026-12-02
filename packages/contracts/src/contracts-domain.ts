@@ -1,5 +1,13 @@
 import { z } from 'zod';
-import { isoDate, keys, optionalEmail, optionalText, optionalUf, reasonSchema } from './common.js';
+import type { SupplierBankAccount, SupplierContact, SupplierDocument } from './suppliers.js';
+import {
+  addressFields,
+  isoDate,
+  keys,
+  optionalEmail,
+  optionalText,
+  reasonSchema,
+} from './common.js';
 
 /**
  * Módulo de contratos (fase 02B): fornecedores, contratos, itens e designações.
@@ -70,10 +78,11 @@ export const supplierInputSchema = z.object({
     .transform((v) => v.replace(/[.\-/\s]/g, '').toUpperCase()),
   name: z.string().trim().min(3, 'informe a razão social ou o nome').max(200),
   tradeName: optionalText(200),
+  stateRegistration: optionalText(30),
+  municipalRegistration: optionalText(30),
   email: optionalEmail,
   phone: optionalText(30),
-  city: optionalText(100),
-  uf: optionalUf,
+  ...addressFields,
   notes: optionalText(1000),
 });
 export type SupplierInput = z.input<typeof supplierInputSchema>;
@@ -88,6 +97,10 @@ export const supplierListQuerySchema = z.object({
   situacao: z.enum(keys(SUPPLIER_STATUS)).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+  /** Fornecedores com certidão vigente vencida ou a vencer (janela do órgão). */
+  certidoes: z.enum(['vencidas', 'a_vencer']).optional(),
+  ordem: z.enum(['nome', 'documento', 'situacao', 'contratos', 'cidade']).default('nome'),
+  direcao: z.enum(['asc', 'desc']).default('asc'),
 });
 
 export interface SupplierSummary {
@@ -104,12 +117,25 @@ export interface SupplierSummary {
 }
 
 export interface SupplierDetail extends SupplierSummary {
+  stateRegistration: string | null;
+  municipalRegistration: string | null;
   email: string | null;
   phone: string | null;
+  street: string | null;
+  streetNumber: string | null;
+  complement: string | null;
+  district: string | null;
+  postalCode: string | null;
+  ibgeCode: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
   contracts: ContractSummary[];
+  contacts: SupplierContact[];
+  bankAccounts: SupplierBankAccount[];
+  documents: SupplierDocument[];
+  /** Documentos vencidos ou a vencer na janela de alerta. */
+  documentAlerts: { expired: number; expiring: number };
 }
 
 export interface SupplierList {

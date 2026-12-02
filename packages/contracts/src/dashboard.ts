@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { INSTITUTIONAL_AUDIT_LABELS } from './institutional.js';
+import { SUPPLIER_AUDIT_LABELS } from './suppliers.js';
 
 /**
  * Dashboard. Cada indicador informa se está disponível; os de módulos ainda não construídos
@@ -125,4 +126,5 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   'designation.created': 'Designou gestor ou fiscal',
   'designation.revoked': 'Revogou uma designação',
   ...INSTITUTIONAL_AUDIT_LABELS,
+  ...SUPPLIER_AUDIT_LABELS,
 };
