@@ -22,13 +22,14 @@ import { MeController } from './me/me.controller';
 import { RolesController } from './roles/roles.controller';
 import { SearchController } from './search/search.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
+import { ExtensionRegistry } from './extensions/extension-registry';
 import { TenancyGuard } from './tenancy/tenancy.guard';
 import { TenancyModule } from './tenancy/tenancy.module';
 
 /** NexMind Core: ordem dos guards globais = autenticação → plataforma → órgão → módulo → permissão. */
 @Module({
   imports: [AuthModule, TenancyModule, AccessModule],
-  exports: [AuditService, OutboxService, AccessLogService],
+  exports: [AuditService, OutboxService, AccessLogService, ExtensionRegistry],
   controllers: [
     MeController,
     RolesController,
@@ -44,6 +45,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
   ],
   providers: [
     AuditService,
+    ExtensionRegistry,
     PlatformDb,
     AccessLogService,
     OutboxService,

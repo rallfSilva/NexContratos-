@@ -4,6 +4,7 @@ import { CoreModule } from '../../core/core.module';
 import { TenancyModule } from '../../core/tenancy/tenancy.module';
 import { ContractAccess } from './contract-access.service';
 import { ContractsController } from './contracts.controller';
+import { ContractsExtensions } from './contracts-extensions';
 import { DesignationsController } from './designations.controller';
 import { SuppliersController } from './suppliers.controller';
 
@@ -11,7 +12,7 @@ import { SuppliersController } from './suppliers.controller';
 @Module({
   imports: [CoreModule, AccessModule, TenancyModule],
   controllers: [SuppliersController, ContractsController, DesignationsController],
-  providers: [ContractAccess],
+  providers: [ContractAccess, ContractsExtensions],
   exports: [ContractAccess],
 })
 export class ContractsModule {}

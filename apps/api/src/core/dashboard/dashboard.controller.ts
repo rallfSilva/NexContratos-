@@ -14,8 +14,22 @@ import { AuditService } from '../audit/audit.service';
 import type { TenantRequestContext } from '../auth/auth.types';
 import { CurrentTenant } from '../tenancy/current-tenant.decorator';
 import { TenantDb } from '../tenancy/tenant-db.service';
+import { ExtensionRegistry, type ExtensionContext } from '../extensions/extension-registry';
 
 const CONTRACTS_PENDING = 'Disponível quando o módulo de contratos for liberado.';
+const AMENDMENTS_PENDING = 'Depende do módulo de aditivos e apostilamentos (fase 04).';
+const FINANCE_PENDING = 'Depende do módulo financeiro (fase 07).';
+const INSPECTION_PENDING = 'Depende do módulo de fiscalização (fase 06).';
+
+/** Motivo padrão de cada indicador contratual enquanto nenhum produto o atende. */
+const DEFAULT_REASON: Record<string, string> = {
+  'finance.updated': AMENDMENTS_PENDING,
+  'finance.committed': FINANCE_PENDING,
+  'finance.liquidated': FINANCE_PENDING,
+  'finance.paid': FINANCE_PENDING,
+  'finance.balance': FINANCE_PENDING,
+  'inspection.pending': INSPECTION_PENDING,
+};
 
 /** Indicadores contratuais previstos. Ficam indisponíveis até o domínio existir (fase 02B). */
 const CONTRACT_INDICATORS: [string, string][] = [
@@ -76,6 +90,7 @@ export class DashboardController {
     private readonly tenantDb: TenantDb,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly extensions: ExtensionRegistry,
   ) {}
 
   @Get('dashboard/summary')
@@ -168,12 +183,7 @@ export class DashboardController {
       return {
         generatedAt: new Date().toISOString(),
         core,
-        contracts: CONTRACT_INDICATORS.map(([key, label]) => ({
-          key,
-          label,
-          status: 'unavailable' as const,
-          reason: CONTRACTS_PENDING,
-        })),
+        contracts: await this.contractIndicators({ tx, tenant, permissions: perms }),
       };
     });
   }
@@ -243,8 +253,14 @@ export class DashboardController {
       }
 
       const order = { critical: 0, warn: 1, info: 2 } as const;
+      const covered = new Set<string>();
+      for (const c of this.extensions.dashboard) {
+        const r = await c.alerts({ tx, tenant, permissions: perms });
+        items.push(...r.items);
+        for (const t of r.covered) covered.add(t);
+      }
       items.sort((a, b) => order[a.severity] - order[b.severity]);
-      return { items, unavailable: CONTRACT_ALERTS };
+      return { items, unavailable: CONTRACT_ALERTS.filter((t) => !covered.has(t)) };
     });
   }
 
@@ -309,6 +325,12 @@ export class DashboardController {
         from core.audit_logs a where a.actor_user_id = ${tenant.userId}
         order by a.sequence desc limit 10
       `);
+      const permissions = new Set(await this.access.permissionCodes(tx, tenant.membershipId));
+      let assignments: MyDashboard['assignments'] = null;
+      for (const c of this.extensions.dashboard) {
+        const found = await c.assignments({ tx, tenant, permissions });
+        if (found) assignments = [...(assignments ?? []), ...found];
+      }
       return {
         user: { name: users[0]?.full_name ?? null, email: users[0]?.email ?? null },
         roles: roles.map((r) => ({ name: r.name, organization: r.organization, unit: r.unit })),
@@ -320,8 +342,11 @@ export class DashboardController {
           read: n.read_at !== null,
         })),
         recentActivity: activity.map(toActivity),
+        assignments,
         unavailable: [
-          { key: 'contracts', label: 'Contratos sob sua responsabilidade' },
+          ...(assignments === null
+            ? [{ key: 'contracts', label: 'Contratos sob sua responsabilidade' }]
+            : []),
           { key: 'inspections', label: 'Fiscalizações atribuídas' },
           { key: 'tasks', label: 'Tarefas pendentes' },
           { key: 'occurrences', label: 'Ocorrências para análise' },
@@ -330,5 +355,22 @@ export class DashboardController {
         ],
       };
     });
+  }
+
+  /** Indicadores contratuais: os atendidos por um produto substituem os indisponíveis. */
+  private async contractIndicators(ctx: ExtensionContext): Promise<Indicator[]> {
+    const provided = new Map<string, Indicator>();
+    for (const c of this.extensions.dashboard) {
+      for (const i of await c.indicators(ctx)) provided.set(i.key, i);
+    }
+    return CONTRACT_INDICATORS.map(
+      ([key, label]) =>
+        provided.get(key) ?? {
+          key,
+          label,
+          status: 'unavailable' as const,
+          reason: DEFAULT_REASON[key] ?? CONTRACTS_PENDING,
+        },
+    );
   }
 }

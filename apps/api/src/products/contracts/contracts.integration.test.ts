@@ -203,6 +203,82 @@ describe('contratos: alcance de leitura', () => {
   });
 });
 
+describe('painel, minha área e busca', () => {
+  it('indicadores contratuais vêm do banco, no alcance do perfil', async () => {
+    const res = await http()
+      .get('/v1/dashboard/summary')
+      .set(await as(ADMIN))
+      .expect(200);
+    const byKey = Object.fromEntries(res.body.contracts.map((i: { key: string }) => [i.key, i]));
+    expect(byKey['contracts.active']).toMatchObject({ status: 'available', value: 2 });
+    expect(byKey['contracts.closed']).toMatchObject({ status: 'available', value: 1 });
+    expect(byKey['contracts.expiring']).toMatchObject({ status: 'available', value: 1 });
+    expect(byKey['finance.global']).toMatchObject({
+      status: 'available',
+      value: 1690000,
+      format: 'currency',
+    });
+    // o que depende de módulos futuros continua sem número
+    expect(byKey['finance.paid'].status).toBe('unavailable');
+    expect(byKey['finance.paid']).not.toHaveProperty('value');
+
+    const fiscal = await http()
+      .get('/v1/dashboard/summary')
+      .set(await as(FISCAL))
+      .expect(200);
+    const active = fiscal.body.contracts.find((i: { key: string }) => i.key === 'contracts.active');
+    expect(active.value).toBe(1);
+  });
+
+  it('alertas de vencimento e de contrato sem gestor', async () => {
+    const res = await http()
+      .get('/v1/dashboard/alerts')
+      .set(await as(ADMIN))
+      .expect(200);
+    const keys = res.body.items.map((i: { key: string }) => i.key);
+    expect(keys).toContain('contracts.expiring');
+    expect(keys).toContain('contracts.no_manager');
+    expect(res.body.unavailable).not.toContain('Contratos próximos do vencimento');
+    // só quem aprova recebe o aviso de rascunhos
+    expect(keys).not.toContain('contracts.drafts');
+    const prefeito = await http()
+      .get('/v1/dashboard/alerts')
+      .set(await as(PREFEITO))
+      .expect(200);
+    expect(prefeito.body.items.map((i: { key: string }) => i.key)).toContain('contracts.drafts');
+  });
+
+  it('minha área lista os contratos em que o servidor está designado', async () => {
+    const res = await http()
+      .get('/v1/me/dashboard')
+      .set(await as(FISCAL))
+      .expect(200);
+    expect(res.body.assignments.map((a: { number: string }) => a.number)).toEqual(['014/2026']);
+    expect(res.body.assignments[0].roleLabel).toBe('Fiscal técnico');
+    expect(res.body.unavailable.map((u: { key: string }) => u.key)).not.toContain('contracts');
+  });
+
+  it('a busca global encontra contratos e fornecedores no alcance do perfil', async () => {
+    const res = await http()
+      .get('/v1/search?q=FICT')
+      .set(await as(ADMIN))
+      .expect(200);
+    const types = res.body.groups.map((g: { type: string }) => g.type);
+    expect(types).toEqual(expect.arrayContaining(['contratos', 'fornecedores']));
+    const unavailable = res.body.unavailable.map((u: { type: string }) => u.type);
+    expect(unavailable).not.toContain('contratos');
+
+    const fiscal = await http()
+      .get('/v1/search?q=FICT')
+      .set(await as(FISCAL))
+      .expect(200);
+    const contratos = fiscal.body.groups.find((g: { type: string }) => g.type === 'contratos');
+    expect(contratos.items.map((i: { title: string }) => i.title)).toEqual([
+      expect.stringContaining('014/2026'),
+    ]);
+  });
+});
+
 describe('contratos: ciclo de vida', () => {
   let contractId = '';
   let supplierId = '';

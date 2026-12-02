@@ -13,6 +13,7 @@ import { AccessService } from '../access/access.service';
 import type { TenantRequestContext } from '../auth/auth.types';
 import { CurrentTenant } from '../tenancy/current-tenant.decorator';
 import { TenantDb } from '../tenancy/tenant-db.service';
+import { ExtensionRegistry } from '../extensions/extension-registry';
 
 interface Provider {
   type: SearchType;
@@ -21,7 +22,7 @@ interface Provider {
   run: (tx: Transaction, pattern: string, limit: number) => Promise<SearchHit[]>;
 }
 
-/** Provedores disponíveis. Novos módulos registram o seu aqui. */
+/** Provedores do core. Os produtos registram os seus no `ExtensionRegistry`. */
 const PROVIDERS: Provider[] = [
   {
     type: 'usuarios',
@@ -73,6 +74,7 @@ export class SearchController {
   constructor(
     private readonly tenantDb: TenantDb,
     private readonly access: AccessService,
+    private readonly extensions: ExtensionRegistry,
   ) {}
 
   /**
@@ -95,7 +97,14 @@ export class SearchController {
         const items = await p.run(tx, pattern, q.limit);
         groups.push({ type: p.type, label: SEARCH_TYPES[p.type], items });
       }
-      const available = new Set(PROVIDERS.map((p) => p.type));
+      const ctx = { tx, tenant, permissions: perms };
+      const available = new Set<SearchType>(PROVIDERS.map((p) => p.type));
+      for (const p of this.extensions.search) {
+        available.add(p.type);
+        if (!(await p.allowed(ctx))) continue;
+        const items = await p.run(ctx, pattern, q.limit);
+        groups.push({ type: p.type, label: SEARCH_TYPES[p.type], items });
+      }
       const unavailable = (Object.keys(SEARCH_TYPES) as SearchType[])
         .filter((t) => !available.has(t))
         .map((t) => ({ type: t, label: SEARCH_TYPES[t] }));

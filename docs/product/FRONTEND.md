@@ -47,6 +47,8 @@ O menu mostra só o que o perfil abre, mas **quem protege é a API**: digitar o 
 
 O painel lê `GET /v1/dashboard/summary`, `/alerts` e `/recent-activity`; a Minha área lê `GET /v1/me/dashboard`. A API calcula cada bloco só quando o perfil tem a permissão (por exemplo, usuários ativos exigem `core:user:read`), sempre no contexto do órgão.
 
+Com o módulo de contratos, o painel mostra os indicadores contratuais reais (total, vigentes, encerrados, suspensos, próximos do vencimento e valor global), sempre no alcance do perfil, e os alertas de vigência vencida, vencimento próximo, contrato sem gestor e rascunhos para aprovar. A Minha área lista os contratos em que o servidor está designado. Essas contribuições chegam ao core pelo `ExtensionRegistry`, sem o core importar o produto.
+
 **Sem números inventados.** Os indicadores e alertas contratuais (total de contratos, valores, fiscalizações, garantias etc.) vêm com `status: 'unavailable'` e aparecem como "Em breve", sem valor, até o domínio de contratos existir (fase 02B). As ações da auditoria ganham rótulos legíveis em `AUDIT_ACTION_LABELS` (`@nexmind/contracts`).
 
 ## Formulários do módulo de contratos

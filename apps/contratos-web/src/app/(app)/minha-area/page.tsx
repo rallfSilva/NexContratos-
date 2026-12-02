@@ -119,6 +119,51 @@ export default async function MyAreaPage() {
         </Card>
       </div>
 
+      {d.assignments !== null ? (
+        <Card className="mt-6">
+          <CardHeader
+            title="Contratos sob sua responsabilidade"
+            description="Contratos em que você tem designação vigente como gestor ou fiscal."
+          />
+          <div className="p-5">
+            {d.assignments.length === 0 ? (
+              <p className="text-sm text-fg-muted">Você não tem designação vigente.</p>
+            ) : (
+              <ul className="space-y-2" data-testid="my-assignments">
+                {d.assignments.map((a) => (
+                  <li
+                    key={`${a.contractId}-${a.role}`}
+                    className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-line p-3 text-sm"
+                  >
+                    <div>
+                      <Link
+                        href={`/contratos/${a.contractId}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        {a.number}
+                      </Link>
+                      <p className="text-fg-muted">{a.object}</p>
+                    </div>
+                    <div className="text-right">
+                      <Badge tone="info">{a.roleLabel}</Badge>
+                      <p
+                        className={
+                          a.daysToEnd <= 90
+                            ? 'mt-1 text-xs text-warn-fg'
+                            : 'mt-1 text-xs text-fg-subtle'
+                        }
+                      >
+                        vigência até {a.endsOn.split('-').reverse().join('/')}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
+      ) : null}
+
       <Card className="mt-6">
         <CardHeader
           title="Em breve na sua área"
