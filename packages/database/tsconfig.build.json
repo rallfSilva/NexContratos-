@@ -1,6 +1,10 @@
 {
   "extends": "@nexmind/config/tsconfig/library.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist", "types": ["node"] },
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"]
+  },
   "include": ["src"],
   "exclude": ["src/**/*.test.ts", "src/cli/**"]
 }

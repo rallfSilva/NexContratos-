@@ -1,0 +1,342 @@
+import 'reflect-metadata';
+import { Controller, Get, type INestApplication, Req, VersioningType } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { devSubject } from '@nexmind/database/seed';
+import { startTestDatabase, type TestDatabase } from '@nexmind/database/testing';
+import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
+import pg from 'pg';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  AnyMember,
+  Public,
+  RequireModule,
+  RequirePermission,
+} from '../common/policy/access-policy.decorators';
+import { ProblemException } from '../common/problem/problem.exception';
+import { ConfigModule } from '../config/config.module';
+import { DatabaseModule } from '../infra/database/database.module';
+import { SegregationOfDutiesService } from './access/sod.service';
+import { JWKS_RESOLVER } from './auth/jwt-verifier.service';
+import { CoreModule } from './core.module';
+import { TenantDb } from './tenancy/tenant-db.service';
+
+const ISSUER = 'http://keycloak.test/realms/nexmind';
+const AUDIENCE = 'api';
+
+/** Rotas de teste: cada uma exercita uma camada de proteção. */
+@Controller({ path: 'probe', version: '1' })
+class ProbeController {
+  @Get('public')
+  @Public()
+  open() {
+    return { ok: true };
+  }
+
+  @Get('module')
+  @RequireModule('contracts.inspection')
+  @AnyMember()
+  gated() {
+    return { ok: true };
+  }
+
+  @Get('scope')
+  @RequirePermission('core:org_unit:read')
+  scope(@Req() req: import('express').Request) {
+    return req.scopes?.['core:org_unit:read'];
+  }
+
+  @Get('undeclared')
+  undeclared() {
+    return { leaked: true };
+  }
+}
+
+let db: TestDatabase;
+let app: INestApplication;
+let privateKey: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+let otherKey: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+const unitIds: Record<string, string> = {};
+
+async function token(
+  email: string,
+  opts: {
+    aud?: string;
+    iss?: string;
+    exp?: string;
+    key?: Awaited<ReturnType<typeof generateKeyPair>>['privateKey'];
+    alg?: string;
+  } = {},
+): Promise<string> {
+  return new SignJWT({ email, typ: 'Bearer', azp: 'contratos-web' })
+    .setProtectedHeader({ alg: opts.alg ?? 'RS256', kid: 'k1' })
+    .setSubject(devSubject(email))
+    .setIssuer(opts.iss ?? ISSUER)
+    .setAudience(opts.aud ?? AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(opts.exp ?? '5m')
+    .sign(opts.key ?? privateKey);
+}
+
+const bearer = async (email: string, tenant?: string) => {
+  const h: Record<string, string> = { Authorization: `Bearer ${await token(email)}` };
+  if (tenant) h['X-Tenant'] = tenant;
+  return h;
+};
+
+beforeAll(async () => {
+  db = await startTestDatabase();
+  Object.assign(process.env, {
+    NODE_ENV: 'test',
+    DATABASE_URL: db.appUrl,
+    REDIS_URL: 'redis://localhost:6379',
+    OIDC_ISSUER_URL: ISSUER,
+    OIDC_AUDIENCE: AUDIENCE,
+    OIDC_JWKS_URL: 'http://keycloak.test/certs',
+    API_CORS_ORIGINS: 'http://localhost:3000',
+  });
+
+  const pair = await generateKeyPair('RS256');
+  privateKey = pair.privateKey;
+  otherKey = (await generateKeyPair('RS256')).privateKey;
+  const jwk = { ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
+
+  const moduleRef = await Test.createTestingModule({
+    imports: [ConfigModule, DatabaseModule, CoreModule],
+    controllers: [ProbeController],
+  })
+    .overrideProvider(JWKS_RESOLVER)
+    .useValue(createLocalJWKSet({ keys: [jwk] }))
+    .compile();
+  app = moduleRef.createNestApplication();
+  app.enableVersioning({ type: VersioningType.URI });
+  await app.init();
+
+  const owner = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+  const { rows } = await owner.query<{ acronym: string; id: string; slug: string }>(
+    `select u.acronym, u.id, t.slug from core.organizational_units u join core.tenants t on t.id = u.tenant_id`,
+  );
+  for (const r of rows) unitIds[`${r.slug}:${r.acronym}`] = r.id;
+  await owner.end();
+}, 180_000);
+
+afterAll(async () => {
+  await app?.close();
+  await db?.stop();
+});
+
+describe('autenticação', () => {
+  it('rota pública não exige token', async () => {
+    await request(app.getHttpServer()).get('/v1/probe/public').expect(200);
+  });
+
+  it('sem token: 401 em RFC 7807', async () => {
+    const res = await request(app.getHttpServer()).get('/v1/me').expect(401);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.body.type).toBe('urn:nexmind:problem:unauthenticated');
+  });
+
+  it.each([
+    ['lixo no lugar do token', async () => 'isto-nao-e-um-jwt'],
+    ['audiência errada', () => token('admin@norte.exemplo.invalid', { aud: 'outra-api' })],
+    ['emissor errado', () => token('admin@norte.exemplo.invalid', { iss: 'http://evil/realms/x' })],
+    ['token expirado', () => token('admin@norte.exemplo.invalid', { exp: '-1m' })],
+    ['assinado com outra chave', () => token('admin@norte.exemplo.invalid', { key: otherKey })],
+  ])('rejeita %s', async (_label, make) => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set('Authorization', `Bearer ${await make()}`)
+      .expect(401);
+    expect(res.body.type).toBe('urn:nexmind:problem:invalid-token');
+  });
+
+  it('rejeita token HS256 forjado com o segredo público', async () => {
+    const forged = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256', kid: 'k1' })
+      .setSubject(devSubject('admin@norte.exemplo.invalid'))
+      .setIssuer(ISSUER)
+      .setAudience(AUDIENCE)
+      .setExpirationTime('5m')
+      .sign(new TextEncoder().encode('segredo-qualquer-com-32-bytes-ou-mais!!'));
+    await request(app.getHttpServer())
+      .get('/v1/me')
+      .set('Authorization', `Bearer ${forged}`)
+      .expect(401);
+  });
+
+  it('usuário autenticado sem cadastro na plataforma: 403', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set('Authorization', `Bearer ${await token('desconhecido@exemplo.invalid')}`)
+      .expect(403);
+    expect(res.body.type).toBe('urn:nexmind:problem:identity-unknown');
+  });
+});
+
+describe('escolha do órgão (tenant)', () => {
+  it('um único vínculo é escolhido automaticamente', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.tenant.slug).toBe('exemplo-norte');
+  });
+
+  it('dois vínculos exigem X-Tenant (409) e listam as opções', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set(await bearer('consulta@norte.exemplo.invalid'))
+      .expect(409);
+    expect(res.body.tenants.map((t: { slug: string }) => t.slug).sort()).toEqual([
+      'exemplo-norte',
+      'exemplo-sul',
+    ]);
+    const ok = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set(await bearer('consulta@norte.exemplo.invalid', 'exemplo-sul'))
+      .expect(200);
+    expect(ok.body.tenant.slug).toBe('exemplo-sul');
+  });
+
+  it('X-Tenant de órgão sem vínculo é negado', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set(await bearer('admin@norte.exemplo.invalid', 'exemplo-sul'))
+      .expect(403);
+    expect(res.body.type).toBe('urn:nexmind:problem:tenant-forbidden');
+  });
+
+  it('/me/tenants lista só os órgãos do próprio usuário', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/me/tenants')
+      .set(await bearer('admin@sul.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.items.map((t: { slug: string }) => t.slug)).toEqual(['exemplo-sul']);
+  });
+});
+
+describe('módulos por plano', () => {
+  it('plano Profissional libera contracts.inspection', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/probe/module')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+  });
+
+  it('plano Essencial bloqueia contracts.inspection', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/probe/module')
+      .set(await bearer('admin@sul.exemplo.invalid'))
+      .expect(403);
+    expect(res.body.type).toBe('urn:nexmind:problem:module-not-enabled');
+  });
+
+  it('/me lista só os módulos ativos do órgão', async () => {
+    const sul = await request(app.getHttpServer())
+      .get('/v1/me')
+      .set(await bearer('admin@sul.exemplo.invalid'))
+      .expect(200);
+    expect(sul.body.modules).toContain('contracts.core');
+    expect(sul.body.modules).not.toContain('contracts.inspection');
+  });
+});
+
+describe('permissões e escopo', () => {
+  it('administrador lê os perfis', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/roles')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.items.length).toBeGreaterThanOrEqual(11);
+  });
+
+  it('perfil sem core:role:read é negado', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/roles')
+      .set(await bearer('consulta@norte.exemplo.invalid', 'exemplo-norte'))
+      .expect(403);
+    expect(res.body.type).toBe('urn:nexmind:problem:permission-denied');
+    expect(res.body.permission).toBe('core:role:read');
+  });
+
+  it('rota sem política declarada é negada por padrão', async () => {
+    await request(app.getHttpServer())
+      .get('/v1/probe/undeclared')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(403);
+  });
+
+  it('administrador tem escopo irrestrito', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/probe/scope')
+      .set(await bearer('admin@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.unrestricted).toBe(true);
+  });
+
+  it('fiscal restrito a uma unidade só alcança essa unidade', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/probe/scope')
+      .set(await bearer('fiscal.tecnico@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.unrestricted).toBe(false);
+    expect(res.body.unitIds).toEqual([unitIds['exemplo-norte:SEMED']]);
+  });
+
+  it('escopo por unidade inclui subunidades quando o perfil permite', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/v1/probe/scope')
+      .set(await bearer('contratos@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.unitIds).toContain(unitIds['exemplo-norte:DECON']);
+
+    // Fundo de Saúde: o fiscal setorial da UBS não alcança a Secretaria de Saúde (unidade-mãe).
+    const sara = await request(app.getHttpServer())
+      .get('/v1/probe/scope')
+      .set(await bearer('fiscal.setorial@norte.exemplo.invalid'))
+      .expect(200);
+    expect(sara.body.unitIds).toEqual([unitIds['exemplo-norte:UBS-C']]);
+    expect(sara.body.unitIds).not.toContain(unitIds['exemplo-norte:SEMSA']);
+  });
+
+  it('gestor do Fundo de Saúde alcança as unidades do fundo e subunidades', async () => {
+    const owner = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+    const { rows } = await owner.query<{ id: string }>(
+      `select o.id from core.organizations o join core.tenants t on t.id = o.tenant_id
+       where t.slug = 'exemplo-norte' and o.is_primary = false`,
+    );
+    await owner.end();
+    const res = await request(app.getHttpServer())
+      .get('/v1/probe/scope')
+      .set(await bearer('gestor.saude@norte.exemplo.invalid'))
+      .expect(200);
+    expect(res.body.unrestricted).toBe(false);
+    expect(res.body.organizationIds).toEqual([rows[0]!.id]);
+  });
+});
+
+describe('segregação de funções', () => {
+  it('regra em modo block impede o mesmo usuário de praticar os dois atos', async () => {
+    const sod = app.get(SegregationOfDutiesService);
+    const tenants = app.get(TenantDb);
+    const norte = db.tenants.find((t) => t.slug === 'exemplo-norte')!;
+    const ctx = {
+      userId: '00000000-0000-7000-8000-000000000001',
+      tenantId: norte.id,
+      tenantSlug: 'exemplo-norte',
+      tenantName: 'x',
+      membershipId: '00000000-0000-7000-8000-000000000002',
+      correlationId: undefined,
+    };
+    await tenants.run(ctx, async (tx) => {
+      await expect(sod.evaluate(tx, 'role_assign_self', true)).rejects.toBeInstanceOf(
+        ProblemException,
+      );
+      expect(await sod.evaluate(tx, 'role_assign_self', false)).toEqual({ status: 'ok' });
+      expect(await sod.evaluate(tx, 'admin_vs_business', true)).toEqual({
+        status: 'warn',
+        ruleCode: 'admin_vs_business',
+      });
+    });
+  });
+});

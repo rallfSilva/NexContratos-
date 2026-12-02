@@ -96,12 +96,21 @@ importers:
       '@nexmind/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@nexmind/database':
+        specifier: workspace:*
+        version: link:../../packages/database
       '@nexmind/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
       ioredis:
         specifier: ^6.1.0
         version: 6.1.0
+      jose:
+        specifier: ^6.2.19
+        version: 6.2.19
       nestjs-pino:
         specifier: ^5.3.2
         version: 5.3.2(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(pino-http@11.0.0)(pino@10.4.0)(rxjs@7.8.2)
@@ -133,6 +142,9 @@ importers:
       '@swc/core':
         specifier: ^1.16.22
         version: 1.16.22(@swc/helpers@0.5.23)
+      '@testcontainers/postgresql':
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)
       '@types/express':
         specifier: ^5.0.0
         version: 5.0.6
@@ -289,6 +301,12 @@ importers:
 
   packages/database:
     dependencies:
+      '@nexmind/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@testcontainers/postgresql':
+        specifier: ^12.2.2
+        version: 12.2.2(bare-buffer@3.7.4)
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
@@ -299,12 +317,6 @@ importers:
       '@nexmind/config':
         specifier: workspace:*
         version: link:../config
-      '@nexmind/shared':
-        specifier: workspace:*
-        version: link:../shared
-      '@testcontainers/postgresql':
-        specifier: ^12.2.2
-        version: 12.2.2(bare-buffer@3.7.4)
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.4
@@ -3324,6 +3336,9 @@ packages:
   jiti@2.7.0:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
+
+  jose@6.2.19:
+    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
 
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
@@ -7542,6 +7557,8 @@ snapshots:
       '@pkgjs/parseargs': 0.11.0
 
   jiti@2.7.0: {}
+
+  jose@6.2.19: {}
 
   joycon@3.1.1: {}
 

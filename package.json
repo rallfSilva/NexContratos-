@@ -1,7 +1,7 @@
 {
   "name": "nexmind",
   "private": true,
-  "description": "Monorepo da suíte NexMind (NexContratos, NexPlanGov, NexMind GovBid, NexAlmox)",
+  "description": "Monorepo da su\u00edte NexMind (NexContratos, NexPlanGov, NexMind GovBid, NexAlmox)",
   "packageManager": "pnpm@10.28.0",
   "engines": {
     "node": ">=22.12.0",
@@ -16,13 +16,14 @@
     "test:e2e": "turbo run test:e2e",
     "db:migrate": "turbo run db:migrate",
     "db:seed": "turbo run db:seed",
-    "dev:up": "docker compose -f infrastructure/docker/compose.dev.yml --env-file .env up -d --wait",
+    "dev:up": "pnpm dev:realm && docker compose -f infrastructure/docker/compose.dev.yml --env-file .env up -d --wait",
     "dev:down": "docker compose -f infrastructure/docker/compose.dev.yml --env-file .env down",
     "dev:logs": "docker compose -f infrastructure/docker/compose.dev.yml --env-file .env logs -f",
     "dev:reset": "docker compose -f infrastructure/docker/compose.dev.yml --env-file .env down -v",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "dev:realm": "pnpm --filter @nexmind/shared build && pnpm --filter @nexmind/database keycloak:dev-realm"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

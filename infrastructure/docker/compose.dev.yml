@@ -85,7 +85,7 @@ services:
     ports:
       - '127.0.0.1:${KEYCLOAK_PORT:-8080}:8080'
     volumes:
-      - ../keycloak/realm-nexmind.json:/opt/keycloak/data/import/realm-nexmind.json:ro
+      - ../keycloak/.generated/realm-nexmind-dev.json:/opt/keycloak/data/import/realm-nexmind.json:ro
     depends_on:
       keycloak-db:
         condition: service_healthy
@@ -171,12 +171,16 @@ services:
       API_CORS_ORIGINS: http://localhost:3000,http://localhost:3001
       DATABASE_URL: postgres://nexmind_app:${DB_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}
       REDIS_URL: redis://redis:6379
+      OIDC_ISSUER_URL: http://localhost:${KEYCLOAK_PORT:-8080}/realms/nexmind
+      OIDC_AUDIENCE: api
+      OIDC_JWKS_URL: http://keycloak:8080/realms/nexmind/protocol/openid-connect/certs
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - '127.0.0.1:${API_PORT:-3333}:3333'
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
     networks: [data, apps]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3333/v1/health/ready']
