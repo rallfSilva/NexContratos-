@@ -115,7 +115,12 @@ export class UsersService {
       jobTitle: m.job_title,
       unit: m.unit,
       status: m.status,
-      roles: grants.map((g) => ({ code: g.roleCode, name: g.roleName })),
+      roles: grants.map((g) => ({
+        code: g.roleCode,
+        name: g.roleName,
+        organization: g.organization,
+        unit: g.unit,
+      })),
       phone: m.phone,
       cpf: this.cpfFor(m.cpf_encrypted, fullCpf),
       registrationNumber: m.registration_number,

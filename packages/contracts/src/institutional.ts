@@ -247,7 +247,15 @@ export const userSummarySchema = z.object({
   jobTitle: z.string().nullable(),
   unit: z.string().nullable(),
   status: z.string(),
-  roles: z.array(z.object({ code: z.string(), name: z.string() })),
+  /** Perfis com o alcance (entidade ou unidade; ambos nulos = órgão inteiro). */
+  roles: z.array(
+    z.object({
+      code: z.string(),
+      name: z.string(),
+      organization: z.string().nullable(),
+      unit: z.string().nullable(),
+    }),
+  ),
 });
 export type UserSummary = z.infer<typeof userSummarySchema>;
 
@@ -276,6 +284,14 @@ export type InviteResult = z.infer<typeof inviteResultSchema>;
 // ---------------------------------------------------------------------------
 // Perfis e permissões
 // ---------------------------------------------------------------------------
+/** Permissões que o administrador do órgão nunca perde (evita trancar o órgão). */
+export const ADMIN_LOCKED_PERMISSIONS = [
+  'core:role:manage',
+  'core:role:assign',
+  'core:role:read',
+  'core:user:read',
+] as const;
+
 export const roleInputSchema = z.object({
   name: z.string().trim().min(3, 'informe o nome do perfil').max(100),
   description: optionalText(500),

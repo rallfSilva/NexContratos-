@@ -34,7 +34,7 @@ import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { contractAction, designate, revokeDesignation } from '../actions';
 import { DesignationForm } from './designation-form';
-import { ReasonAction } from './reason-action';
+import { ReasonAction } from '@/components/reason-action';
 
 export const metadata = { title: 'Contrato · NexContratos' };
 
