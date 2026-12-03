@@ -70,6 +70,10 @@ export interface DocumentInfo {
   issuedAt: Date;
   issuedBy: string;
   timezone: string;
+  /** Onde conferir o código no sistema (padrão: Fiscalização > Relatórios). */
+  verifyPath?: string;
+  /** Aviso adicional antes do rodapé (ex.: natureza de acompanhamento dos dados financeiros). */
+  disclaimer?: string;
 }
 
 const formatCnpj = (c: string) =>
@@ -124,10 +128,11 @@ export function documentHtml(head: Letterhead, info: DocumentInfo, body: string)
 <h1>${esc(info.title)}</h1>
 ${info.subtitle ? `<p class="subtitle">${esc(info.subtitle)}</p>` : ''}
 ${body}
+${info.disclaimer ? `<p class="muted">${esc(info.disclaimer)}</p>` : ''}
 <div class="notice">
   Documento gerado pelo NexContratos em ${esc(brDateTime(info.issuedAt, info.timezone))}, a pedido de ${esc(info.issuedBy)}.
   <strong>Este documento não tem assinatura digital.</strong> A autenticidade pode ser conferida no sistema,
-  em Fiscalização &gt; Relatórios &gt; Conferir código, com o código de verificação
+  em ${esc(info.verifyPath ?? 'Fiscalização > Relatórios > Conferir código')}, com o código de verificação
   <strong>${esc(info.verificationCode)}</strong>, que também informa se há versão mais nova.
 </div>
 </body></html>`;

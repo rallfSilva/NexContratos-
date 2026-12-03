@@ -297,3 +297,56 @@ describe.skipIf(!chromium)('PDF no Chromium', () => {
     }
   }, 60_000);
 });
+
+describe('relatórios financeiros (fase 06)', () => {
+  it('monta o PDF com a composição dos saldos, o aviso e o caminho de conferência', async () => {
+    const c = (
+      await su.query<{ organization_id: string; supplier_id: string }>(
+        'select organization_id, supplier_id from contracts.contracts where id = $1',
+        [merenda],
+      )
+    ).rows[0]!;
+    const e = (
+      await su.query<{ id: string }>(
+        `insert into contracts.commitments (tenant_id, contract_id, organization_id, supplier_id,
+           number, year, issued_on, kind, funding_source)
+         values ($1, $2, $3, $4, '2026NE777', 2026, '2026-02-01', 'global', '1550 <PNAE>')
+         returning id`,
+        [norte, merenda, c.organization_id, c.supplier_id],
+      )
+    ).rows[0]!;
+    await su.query(
+      `insert into contracts.commitment_movements (tenant_id, commitment_id, contract_id, kind,
+         moved_on, amount)
+       values ($1, $2, $3, 'inicial', '2026-02-01', 12345.67)`,
+      [norte, e.id, merenda],
+    );
+    let html = '';
+    const capture: ReportDeps['render'] = async (h, c2) => {
+      html = h;
+      return fakePdf(h, c2);
+    };
+    const contrato = await report('financeiro_contrato');
+    const out = await processReport(app.pool, deps(capture), {
+      tenantId: norte,
+      reportId: contrato.id,
+    });
+    expect(out.outcome).toBe('emitido');
+    expect(html).toContain('Composição dos saldos');
+    expect(html).toContain('2026NE777/2026');
+    expect(html).toContain('R$ 12.345,67');
+    expect(html).toContain(esc('1550 <PNAE>'));
+    expect(html).not.toContain('1550 <PNAE>');
+    expect(html).toContain('Financeiro &gt; Relatórios &gt; Conferir código');
+    expect(html).toContain('Não substituem os demonstrativos do sistema contábil oficial');
+
+    const execucao = await report('financeiro_execucao');
+    await su.query(`update contracts.inspection_reports set filters = $2::jsonb where id = $1`, [
+      execucao.id,
+      JSON.stringify({ year: 2026 }),
+    ]);
+    await processReport(app.pool, deps(capture), { tenantId: norte, reportId: execucao.id });
+    expect(html).toContain('Por secretaria ou unidade gestora');
+    expect(html).toContain('Exercício');
+  });
+});
