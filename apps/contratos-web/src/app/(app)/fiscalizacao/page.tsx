@@ -51,6 +51,12 @@ export default async function InspectionCenterPage() {
         description="Acompanhe as inspeções, ocorrências, providências e comunicações dos contratos em que você atua."
         action={
           <div className="flex flex-wrap gap-2">
+            <Link href="/fiscalizacao/planos" className={buttonClass('ghost')}>
+              Planos
+            </Link>
+            <Link href="/fiscalizacao/roteiros" className={buttonClass('ghost')}>
+              Roteiros
+            </Link>
             <Link
               href="/fiscalizacao/inspecoes?visao=calendario"
               className={buttonClass('secondary')}
