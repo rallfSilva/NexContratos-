@@ -116,6 +116,56 @@ export class ContractAccess {
     return rows[0];
   }
 
+  /**
+   * Escrita da fiscalização (fase 05): além da permissão, o servidor precisa ter designação
+   * vigente no contrato (art. 117 da Lei 14.133/2021). Atos de decisão (aprovar plano e
+   * comunicação, encerrar ocorrência, atestar medição) exigem designação de gestor.
+   * Trava o contrato e devolve 404 fora do alcance de leitura.
+   */
+  async lockForInspection(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    contractId: string,
+    permission: string,
+    opts: { managerOnly?: boolean } = {},
+  ): Promise<LockedContract> {
+    await tx.execute(sql`select 1 from contracts.contracts where id = ${contractId} for update`);
+    const contract = await this.findVisible(tx, tenant, contractId);
+    const scope = await this.access.scopeFor(tx, tenant.membershipId, permission);
+    if (!scope) throw new ProblemException('permissionDenied', undefined, { permission });
+    const roles = opts.managerOnly ? ['manager'] : null;
+    const { rows } = await tx.execute<{ role: string }>(sql`
+      select d.role from contracts.contract_designations d
+      where d.contract_id = ${contractId} and d.membership_id = ${tenant.membershipId}
+        and d.revoked_at is null and d.starts_on <= current_date
+        and (d.ends_on is null or d.ends_on >= current_date)`);
+    const ok = rows.some((r) => !roles || roles.includes(r.role));
+    if (!ok) {
+      throw new ProblemException(
+        'forbidden',
+        opts.managerOnly
+          ? 'Só o gestor designado para este contrato pode praticar este ato.'
+          : 'Só gestor ou fiscal com designação vigente neste contrato registra a fiscalização.',
+        { permission },
+      );
+    }
+    return contract;
+  }
+
+  /** Papéis de designação vigentes do usuário no contrato (para a tela esconder ações). */
+  async designationRoles(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    contractId: string,
+  ): Promise<string[]> {
+    const { rows } = await tx.execute<{ role: string }>(sql`
+      select distinct d.role from contracts.contract_designations d
+      where d.contract_id = ${contractId} and d.membership_id = ${tenant.membershipId}
+        and d.revoked_at is null and d.starts_on <= current_date
+        and (d.ends_on is null or d.ends_on >= current_date)`);
+    return rows.map((r) => r.role);
+  }
+
   async permissions(tx: Transaction, tenant: TenantRequestContext): Promise<Set<string>> {
     return new Set(await this.access.permissionCodes(tx, tenant.membershipId));
   }

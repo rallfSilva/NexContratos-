@@ -7,3 +7,4 @@ export * from './dashboard.js';
 export * from './contracts-domain.js';
 export * from './institutional.js';
 export * from './suppliers.js';
+export * from './inspection.js';

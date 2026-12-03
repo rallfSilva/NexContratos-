@@ -126,6 +126,17 @@ export const CONTRACT_EVENT_TYPES = {
   terminated: 'Rescisão',
   cancelled: 'Cancelamento',
   note: 'Anotação',
+  inspection_plan_approved: 'Plano de fiscalização aprovado',
+  inspection_scheduled: 'Inspeção agendada',
+  inspection_completed: 'Inspeção concluída',
+  inspection_cancelled: 'Inspeção cancelada',
+  occurrence_registered: 'Ocorrência registrada',
+  occurrence_closed: 'Ocorrência encerrada',
+  communication_sent: 'Comunicação enviada',
+  corrective_action_registered: 'Providência registrada',
+  measurement_registered: 'Medição registrada',
+  measurement_attested: 'Medição atestada',
+  inspection_report_issued: 'Relatório de fiscalização emitido',
 } as const;
 export type ContractEventType = keyof typeof CONTRACT_EVENT_TYPES;
 
