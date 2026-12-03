@@ -14,7 +14,10 @@ import { DesignationsController } from './designations.controller';
 import { ChecklistTemplatesController } from './inspection/checklist-templates.controller';
 import { IdempotencyService } from './inspection/idempotency.service';
 import { InspectionPlansController } from './inspection/inspection-plans.controller';
+import { CommunicationsController } from './inspection/communications.controller';
+import { CorrectiveActionsController } from './inspection/corrective-actions.controller';
 import { EvidencesController } from './inspection/evidences.controller';
+import { OccurrencesController } from './inspection/occurrences.controller';
 import { InspectionsController } from './inspection/inspections.controller';
 import { SupplierRegistryController } from './supplier-registry.controller';
 import { SupplierRegistryService } from './supplier-registry.service';
@@ -39,6 +42,9 @@ import { SuppliersController } from './suppliers.controller';
     ChecklistTemplatesController,
     InspectionsController,
     EvidencesController,
+    OccurrencesController,
+    CorrectiveActionsController,
+    CommunicationsController,
   ],
   providers: [
     ContractAccess,
