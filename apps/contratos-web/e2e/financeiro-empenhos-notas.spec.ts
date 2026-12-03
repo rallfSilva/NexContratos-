@@ -104,7 +104,7 @@ test('gestor designado atesta a nota', async ({ page }) => {
   await expect(flash(page, 'Nota atestada. Está apta à liquidação.')).toBeVisible();
 });
 
-test('fiscal propõe glosa na nota e o gestor a efetiva', async ({ page }) => {
+test('fiscal propõe glosa na nota', async ({ page }) => {
   await signIn(page, FISCAL);
   await page.goto(invoiceUrl);
   await page.getByRole('link', { name: 'Propor glosa' }).click();
@@ -115,7 +115,9 @@ test('fiscal propõe glosa na nota e o gestor a efetiva', async ({ page }) => {
   await page.getByRole('button', { name: 'Propor glosa' }).click();
   await expect(flash(page, 'Glosa proposta. Aguarda análise.')).toBeVisible();
   glosaUrl = page.url().split('?')[0]!;
+});
 
+test('gestor analisa e efetiva a glosa', async ({ page }) => {
   await signIn(page, GESTOR);
   await page.goto(glosaUrl);
   await page.getByRole('button', { name: 'Iniciar análise' }).click();

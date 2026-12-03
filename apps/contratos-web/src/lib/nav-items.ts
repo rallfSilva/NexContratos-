@@ -109,7 +109,7 @@ const GROUPS: { label: string; items: Entry[] }[] = [
     items: [
       {
         href: '/financeiro',
-        label: 'Painel financeiro',
+        label: 'Visão financeira',
         icon: 'gauge',
         permission: 'contracts:finance:read',
         module: 'contracts.finance',
