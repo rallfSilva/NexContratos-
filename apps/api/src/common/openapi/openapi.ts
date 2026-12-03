@@ -14,7 +14,7 @@ export const ZodBody = (schema: z.ZodType) =>
     >,
   });
 
-/** Publica a documentação OpenAPI em /docs (JSON em /docs-json). */
+/** Publica a documentação OpenAPI em /docs (JSON em /docs-json e /openapi.json). */
 export function setupOpenApi(app: INestApplication): void {
   const config = new DocumentBuilder()
     .setTitle('NexMind API')
@@ -36,4 +36,10 @@ export function setupOpenApi(app: INestApplication): void {
   const document = SwaggerModule.createDocument(app, config);
   document.security = [{ bearer: [] }];
   SwaggerModule.setup('docs', app, document, { jsonDocumentUrl: 'docs-json' });
+  // Caminho usual de ferramentas que importam a especificação (geradores de cliente, Postman).
+  app
+    .getHttpAdapter()
+    .get('/openapi.json', (_req: unknown, res: { json: (body: unknown) => void }) =>
+      res.json(document),
+    );
 }

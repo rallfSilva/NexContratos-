@@ -6,7 +6,7 @@
   "type": "commonjs",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "dev": "tsx watch --env-file-if-exists=../../.env src/main.ts",
+    "dev": "node --watch --env-file-if-exists=../../.env -r @swc-node/register src/main.ts",
     "start": "node dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -35,6 +35,7 @@
   "devDependencies": {
     "@nestjs/testing": "^12.6.3",
     "@nexmind/config": "workspace:*",
+    "@swc-node/register": "^1.12.1",
     "@swc/core": "^1.16.22",
     "@testcontainers/postgresql": "^12.2.2",
     "@types/express": "^5.0.0",
