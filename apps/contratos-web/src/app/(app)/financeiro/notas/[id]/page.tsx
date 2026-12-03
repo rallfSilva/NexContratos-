@@ -102,6 +102,24 @@ export default async function InvoicePage({
         description={`Contrato ${n.contract.number} · ${n.contract.supplierName}`}
         action={
           <div className="flex flex-wrap gap-2">
+            {can(me, 'contracts:settlement:create') &&
+            n.status === 'atestada' &&
+            !/^0*(\.0*)?$/.test(b.toLiquidateAmount) ? (
+              <Link href={`/financeiro/notas/${n.id}/liquidar`} className={buttonClass('primary')}>
+                Liquidar
+              </Link>
+            ) : null}
+            {can(me, 'contracts:glosa:propose') &&
+            n.myDesignationRoles.length > 0 &&
+            n.status !== 'cancelada' &&
+            n.status !== 'rejeitada' ? (
+              <Link
+                href={`/financeiro/glosas/nova?contrato=${n.contract.id}&nota=${n.id}`}
+                className={buttonClass('secondary')}
+              >
+                Propor glosa
+              </Link>
+            ) : null}
             {canAttest ? (
               <AttestDialog
                 action={attestInvoice}
@@ -268,6 +286,23 @@ export default async function InvoicePage({
               </ol>
             )}
           </Card>
+          {b.liquidatedAmount !== '0.00' || b.glosaAmount !== '0.00' ? (
+            <p className="text-sm">
+              <Link
+                href={`/financeiro/liquidacoes?nota=${n.id}`}
+                className="text-primary hover:underline"
+              >
+                Ver as liquidações desta nota
+              </Link>
+              {' · '}
+              <Link
+                href={`/financeiro/glosas?nota=${n.id}`}
+                className="text-primary hover:underline"
+              >
+                Ver as glosas desta nota
+              </Link>
+            </p>
+          ) : null}
           {n.attestOpinion ? (
             <Card>
               <CardHeader title="Atesto" />

@@ -46,3 +46,41 @@ export function withWarnings(url: string, warnings: string[] | undefined): strin
 /** `?aviso=` pode vir uma ou várias vezes. */
 export const warningList = (v: string | string[] | undefined): string[] =>
   v === undefined ? [] : Array.isArray(v) ? v : [v];
+
+export const GLOSA_STATUS_TONE: Record<string, BadgeTone> = {
+  proposta: 'info',
+  em_analise: 'warn',
+  efetivada: 'critical',
+  indeferida: 'neutral',
+  contestada: 'warn',
+  mantida: 'critical',
+  revertida: 'ok',
+  cancelada: 'neutral',
+};
+
+/** Linhas de retenção vêm do editor como JSON; linhas sem valor ficam de fora. */
+export function withholdingRows(raw: string) {
+  try {
+    const parsed: unknown = JSON.parse(raw || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return (
+      parsed as {
+        withholdingTypeId: string;
+        baseAmount: string;
+        rate: string;
+        amount: string;
+        notes: string;
+      }[]
+    )
+      .filter((w) => w.amount?.trim())
+      .map((w) => ({
+        withholdingTypeId: w.withholdingTypeId,
+        baseAmount: toDecimal(w.baseAmount || '0'),
+        rate: w.rate?.trim() ? toDecimal(w.rate) : null,
+        amount: toDecimal(w.amount),
+        notes: w.notes?.trim() || null,
+      }));
+  } catch {
+    return [];
+  }
+}

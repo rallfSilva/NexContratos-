@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 const PASSWORD = process.env.DEV_USER_PASSWORD ?? 'Dev-Nexmind-2026!';
 const FINANCEIRO = 'financeiro@norte.exemplo.invalid';
 const GESTOR = 'gestor.saude@norte.exemplo.invalid';
+const FISCAL = 'fiscal.tecnico@norte.exemplo.invalid';
+const TESOURARIA = 'tesouraria@norte.exemplo.invalid';
 
 async function signIn(page: Page, email: string) {
   await page.goto('/');
@@ -22,6 +24,9 @@ async function pickContract(page: Page, number: string) {
   await page.waitForLoadState('networkidle');
 }
 
+/** Confirmação depois de salvar (o mesmo texto pode aparecer no registro da conferência). */
+const flash = (page: Page, text: string) => page.getByRole('status').filter({ hasText: text });
+
 const suffix = Date.now().toString().slice(-6);
 const commitmentNumber = `2026NE${suffix}`;
 const invoiceNumber = `E2E${suffix}`;
@@ -29,6 +34,7 @@ const invoiceNumber = `E2E${suffix}`;
 test.describe.configure({ mode: 'serial' });
 
 let invoiceUrl = '';
+let glosaUrl = '';
 
 test('financeiro registra o empenho e lança um reforço', async ({ page }) => {
   await signIn(page, FINANCEIRO);
@@ -45,7 +51,7 @@ test('financeiro registra o empenho e lança um reforço', async ({ page }) => {
 
   await page.getByLabel('Natureza da despesa').fill('3.3.90.30');
   await page.getByRole('button', { name: 'Registrar empenho' }).click();
-  await expect(page.getByText('Empenho registrado.')).toBeVisible();
+  await expect(flash(page, 'Empenho registrado.')).toBeVisible();
   await expect(page.getByRole('heading', { name: `Empenho ${commitmentNumber}` })).toBeVisible();
 
   await page.getByRole('button', { name: 'Lançar movimento' }).click();
@@ -55,7 +61,7 @@ test('financeiro registra o empenho e lança um reforço', async ({ page }) => {
     .getByLabel(/^Justificativa/)
     .fill('Reforço para cobrir o aumento de alunos atendidos.');
   await dialog.getByRole('button', { name: 'Lançar' }).click();
-  await expect(page.getByText('Reforço lançado.')).toBeVisible();
+  await expect(flash(page, 'Reforço lançado.')).toBeVisible();
   await expect(page.getByText(/R\$\s51\.000,00/).first()).toBeVisible();
 
   await page.goto(`/financeiro/empenhos?q=${commitmentNumber}`);
@@ -71,16 +77,16 @@ test('financeiro registra a nota e a encaminha para atesto', async ({ page }) =>
   await page.getByLabel(/^Número/).fill(invoiceNumber);
   await page.getByLabel('Valor bruto (R$) *').fill('10.000,00');
   await page.getByRole('button', { name: 'Registrar nota' }).click();
-  await expect(page.getByText('Nota registrada.', { exact: false })).toBeVisible();
+  await expect(flash(page, 'Nota registrada.')).toBeVisible();
   invoiceUrl = page.url().split('?')[0]!;
 
   await page.getByRole('button', { name: 'Iniciar conferência' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
-  await expect(page.getByText('Conferência iniciada.')).toBeVisible();
+  await expect(flash(page, 'Conferência iniciada.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Encaminhar para atesto' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
-  await expect(page.getByText('Nota encaminhada para atesto', { exact: false })).toBeVisible();
+  await expect(flash(page, 'Nota encaminhada para atesto')).toBeVisible();
   // Quem registra a nota não atesta.
   await expect(page.getByRole('button', { name: 'Atestar ou devolver' })).toHaveCount(0);
 });
@@ -95,5 +101,67 @@ test('gestor designado atesta a nota', async ({ page }) => {
     .getByLabel(/^Manifestação/)
     .fill('Gêneros entregues nas escolas conforme as guias conferidas.');
   await dialog.getByRole('button', { name: 'Confirmar' }).click();
-  await expect(page.getByText('Nota atestada. Está apta à liquidação.')).toBeVisible();
+  await expect(flash(page, 'Nota atestada. Está apta à liquidação.')).toBeVisible();
+});
+
+test('fiscal propõe glosa na nota e o gestor a efetiva', async ({ page }) => {
+  await signIn(page, FISCAL);
+  await page.goto(invoiceUrl);
+  await page.getByRole('link', { name: 'Propor glosa' }).click();
+  await page.getByLabel(/^Valor da glosa/).fill('500,00');
+  await page
+    .getByLabel(/^Motivo/)
+    .fill('Gêneros perecíveis entregues fora da especificação em duas escolas.');
+  await page.getByRole('button', { name: 'Propor glosa' }).click();
+  await expect(flash(page, 'Glosa proposta. Aguarda análise.')).toBeVisible();
+  glosaUrl = page.url().split('?')[0]!;
+
+  await signIn(page, GESTOR);
+  await page.goto(glosaUrl);
+  await page.getByRole('button', { name: 'Iniciar análise' }).click();
+  await page
+    .getByRole('dialog')
+    .getByLabel(/^Fundamentação/)
+    .fill('Conferir as guias de entrega e o laudo da nutricionista.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+  await expect(flash(page, 'Análise iniciada.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Efetivar' }).click();
+  await page
+    .getByRole('dialog')
+    .getByLabel(/^Fundamentação/)
+    .fill('Laudo confirma a inadequação dos itens; cláusula de qualidade descumprida.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmar' }).click();
+  await expect(flash(page, 'Glosa efetivada.')).toBeVisible();
+});
+
+test('tesouraria liquida a nota com retenção e registra o pagamento', async ({ page }) => {
+  await signIn(page, TESOURARIA);
+  await page.goto(invoiceUrl);
+  await page.getByRole('link', { name: 'Liquidar' }).click();
+  const commitment = page.getByLabel(/^Empenho/);
+  const value = await commitment
+    .locator('option', { hasText: commitmentNumber })
+    .first()
+    .getAttribute('value');
+  await commitment.selectOption(value!);
+  await page.waitForLoadState('networkidle');
+  // A glosa efetivada reduz o valor a liquidar.
+  await expect(page.getByLabel(/^Valor liquidado/)).toHaveValue('9.500,00');
+  await page.getByLabel(/^Documento de liquidação/).fill(`LQ${suffix}`);
+  await page.getByRole('button', { name: 'Incluir retenção' }).click();
+  await page.getByLabel('Alíquota (%) da retenção 1').fill('5');
+  await page.getByLabel('Valor retido (R$) da retenção 1').fill('475,00');
+  await page.getByRole('button', { name: 'Registrar liquidação' }).click();
+  await expect(flash(page, 'Liquidação registrada.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Registrar pagamento' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel(/^Valor pago ao fornecedor/)).toHaveValue('9.025,00');
+  await dialog.getByLabel(/^Ordem bancária/).fill(`OB${suffix}`);
+  await dialog.getByRole('button', { name: 'Registrar pagamento' }).click();
+  await expect(flash(page, 'Pagamento registrado.')).toBeVisible();
+
+  await page.goto('/financeiro/pagamentos?ver=pagos');
+  await expect(page.getByRole('link', { name: `OB${suffix}` })).toBeVisible();
 });

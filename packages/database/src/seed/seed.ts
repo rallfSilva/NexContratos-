@@ -186,6 +186,12 @@ export const DEV_TENANTS: DevTenant[] = [
         role: 'finance',
       },
       {
+        // Segundo usuário do financeiro: quem registra a nota não a liquida (segregação de funções).
+        email: 'tesouraria@norte.exemplo.invalid',
+        fullName: '[FICTÍCIO] Tiago Tesouraria',
+        role: 'finance',
+      },
+      {
         email: 'juridico@norte.exemplo.invalid',
         fullName: '[FICTÍCIO] Júlia Jurídico',
         role: 'legal',
