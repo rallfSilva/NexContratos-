@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@nexmind/contracts": "workspace:*",
+    "@nexmind/shared": "workspace:*",
     "@nexmind/ui": "workspace:*",
     "@nexmind/web-auth": "workspace:*",
     "ioredis": "^6.1.0",

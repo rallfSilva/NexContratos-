@@ -1,28 +1,43 @@
 import { CONTRACT_STATUS, type ContractSummary } from '@nexmind/contracts';
 import { Badge, Table, Td, Th } from '@nexmind/ui';
 import Link from 'next/link';
+import { SortHeader } from '@/components/sort-header';
 import { CONTRACT_STATUS_TONE, endsLabel, formatDay, formatMoney } from '@/lib/contracts-ui';
 
-/** Tabela de contratos usada na lista, no fornecedor e no painel. */
+export interface TableSort {
+  sort: string;
+  dir: 'asc' | 'desc';
+  hrefFor: (sort: string, dir: 'asc' | 'desc') => string;
+}
+
+/** Tabela de contratos usada na lista (com ordenação), no fornecedor e no painel. */
 export function ContractTable({
   items,
   caption,
   showSupplier = true,
+  sort,
 }: {
   items: ContractSummary[];
   caption: string;
   showSupplier?: boolean;
+  sort?: TableSort;
 }) {
+  const head = (label: string, column: string, className?: string) =>
+    sort ? (
+      <SortHeader label={label} column={column} {...sort} {...(className ? { className } : {})} />
+    ) : (
+      <Th className={className}>{label}</Th>
+    );
   return (
     <Table>
       <caption className="sr-only">{caption}</caption>
       <thead>
         <tr>
-          <Th>Contrato</Th>
-          {showSupplier ? <Th>Fornecedor</Th> : null}
-          <Th>Vigência</Th>
-          <Th className="text-right">Valor global</Th>
-          <Th>Situação</Th>
+          {head('Contrato', 'numero')}
+          {showSupplier ? head('Fornecedor', 'fornecedor') : null}
+          {head('Vigência', 'fim')}
+          {head('Valor vigente', 'valor', 'text-right')}
+          {head('Situação', 'situacao')}
         </tr>
       </thead>
       <tbody>
@@ -37,13 +52,21 @@ export function ContractTable({
               </Link>
               <p className="line-clamp-2 max-w-md text-xs text-fg-muted">{c.object}</p>
               <p className="text-xs text-fg-subtle">
+                {c.secretariat && c.secretariat.id !== c.managingUnit?.id
+                  ? `${c.secretariat.name} · `
+                  : ''}
                 {c.managingUnit?.name ?? c.organization.name}
               </p>
             </Td>
-            {showSupplier ? <Td>{c.supplier.name}</Td> : null}
+            {showSupplier ? (
+              <Td>
+                {c.supplier.name}
+                <p className="text-xs text-fg-subtle tabular-nums">{c.supplier.document}</p>
+              </Td>
+            ) : null}
             <Td className="whitespace-nowrap tabular-nums">
               {formatDay(c.startsOn)} a {formatDay(c.endsOn)}
-              {c.status === 'active' ? (
+              {(c.status === 'active' || c.status === 'suspended') && !c.isExpired ? (
                 <p
                   className={c.daysToEnd <= 90 ? 'text-xs text-warn-fg' : 'text-xs text-fg-subtle'}
                 >
@@ -56,6 +79,11 @@ export function ContractTable({
             </Td>
             <Td>
               <Badge tone={CONTRACT_STATUS_TONE[c.status]}>{CONTRACT_STATUS[c.status]}</Badge>
+              {c.isExpired ? (
+                <span className="mt-1 block">
+                  <Badge tone="critical">Vencido</Badge>
+                </span>
+              ) : null}
             </Td>
           </tr>
         ))}

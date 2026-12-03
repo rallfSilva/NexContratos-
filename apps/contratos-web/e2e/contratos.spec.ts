@@ -28,7 +28,7 @@ function fictitiousCnpj(): string {
 }
 
 /** Escolhe a opção cujo texto contém o trecho (o rótulo completo varia com os dados). */
-async function selectByText(page: Page, label: string, text: string) {
+async function selectByText(page: Page, label: string | RegExp, text: string) {
   const select = page.getByLabel(label);
   const value = await select.locator('option', { hasText: text }).first().getAttribute('value');
   await select.selectOption(value!);
@@ -66,37 +66,117 @@ test('área de contratos cadastra fornecedor e registra o rascunho do contrato',
 
   await nav(page).getByRole('link', { name: 'Contratos' }).click();
   await page.getByRole('link', { name: 'Novo contrato' }).click();
-  await selectByText(page, 'Fornecedor', 'Fornecedor de Teste E2E');
+  const next = () => page.getByRole('button', { name: 'Próxima etapa' }).click();
+
+  // Etapa 1: identificação
+  await expect(page.getByRole('heading', { name: 'Etapa 1 de 6: Identificação' })).toBeVisible();
   await page.getByLabel('Número do contrato').fill(number);
-  await page.getByLabel('Objeto').fill('[FICTÍCIO] Fornecimento de material de expediente');
+  await page.getByLabel(/^Objeto/).fill('[FICTÍCIO] Fornecimento de material de expediente');
   await page.getByLabel('Categoria').selectOption({ label: 'Fornecimento de bens' });
-  await page.getByLabel('Início da vigência').fill('2026-12-10');
-  await page.getByLabel('Fim da vigência').fill('2027-12-09');
+  await page.getByLabel('Fornecimento parcelado').check();
+  await next();
+  // Etapa 2: origem (licitação exige modalidade; pregão vem marcado)
+  await expect(page.getByLabel('Modalidade')).toHaveValue('pregao');
+  await page.getByLabel('Fundamento legal').fill('Lei nº 14.133/2021');
+  await next();
+  // Etapa 3: partes
+  await selectByText(page, /^Fornecedor/, 'Fornecedor de Teste E2E');
+  await next();
+  // Etapa 4: valores e vigência; o fim fica vazio de propósito
   await page.getByLabel('Valor global (R$)').fill('12.500,00');
+  await page.getByLabel('Início da vigência').fill('2026-12-10');
+  await expect(page.getByLabel('Possibilidade de prorrogação')).toHaveValue('a_avaliar');
+  await next();
+  // Etapa 5: itens
   await page.getByRole('button', { name: 'Adicionar item' }).click();
   await page.getByLabel('Item 1: descrição').fill('Resma de papel A4');
   await page.getByLabel('Item 1: unidade').fill('resma');
   await page.getByLabel('Item 1: quantidade').fill('500');
   await page.getByLabel('Item 1: preço unitário').fill('25');
   await expect(page.getByText('R$ 12.500,00')).toBeVisible();
+  await next();
+  await page.getByRole('button', { name: 'Registrar rascunho' }).click();
+
+  // O servidor recusa e a tela volta para a etapa com o erro, sem perder o que foi digitado.
+  await expect(
+    page.getByRole('heading', { name: 'Etapa 4 de 6: Valores e vigência' }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Valor global (R$)')).toHaveValue('12.500,00');
+  await page.getByLabel('Fim da vigência').fill('2027-12-09');
   await page.getByRole('button', { name: 'Registrar rascunho' }).click();
 
   await expect(page.getByRole('heading', { name: `Contrato ${number}` })).toBeVisible();
   await expect(page.getByText('Rascunho registrado')).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Itens do contrato' })).toContainText(
-    'Resma de papel A4',
-  );
   contractUrl = page.url().split('?')[0]!;
-
   // quem registrou não vê o botão de aprovar
   await expect(page.getByRole('button', { name: 'Aprovar' })).toHaveCount(0);
 
+  const tabs = page.getByRole('navigation', { name: 'Seções do contrato' });
+  for (const t of [
+    'Resumo',
+    'Dados gerais',
+    'Fornecedor',
+    'Valores',
+    'Vigência',
+    'Itens',
+    'Responsáveis',
+    'Documentos',
+    'Linha do tempo',
+  ]) {
+    await expect(tabs.getByRole('link', { name: t, exact: true })).toBeVisible();
+  }
+  await tabs.getByRole('link', { name: 'Dados gerais' }).click();
+  await expect(page.getByText('Fornecimento parcelado')).toBeVisible();
+  await expect(page.getByText('Lei nº 14.133/2021')).toHaveCount(2); // regime e fundamento
+  await tabs.getByRole('link', { name: 'Itens' }).click();
+  await expect(page.getByRole('table', { name: 'Itens do contrato' })).toContainText(
+    'Resma de papel A4',
+  );
+
+  await tabs.getByRole('link', { name: 'Documentos' }).click();
+  await page.getByRole('button', { name: 'Anexar documento' }).click();
+  await page.getByLabel('Título').fill('Minuta do contrato');
+  await page.getByLabel('Arquivo').setInputFiles({
+    name: 'minuta.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.7\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n'),
+  });
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Documento anexado.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Documentos do contrato' })).toContainText(
+    'Minuta do contrato',
+  );
+
+  await tabs.getByRole('link', { name: 'Responsáveis' }).click();
   await selectByText(page, 'Servidor', 'Sara Fiscal Setorial');
   await page.getByLabel('Função').selectOption('sector_inspector');
   await page.getByLabel('Motivo').fill('Acompanhar as entregas nas unidades de saúde');
   await page.getByRole('button', { name: 'Designar' }).click();
   await expect(page.getByText('Designação registrada')).toBeVisible();
   await expect(page.getByTestId('designations')).toContainText('Sara Fiscal Setorial');
+
+  await tabs.getByRole('link', { name: 'Linha do tempo' }).click();
+  const timeline = page.getByTestId('timeline');
+  await expect(timeline).toContainText('Inclusão de documento');
+  await expect(timeline).toContainText('Designação');
+  await expect(timeline).toContainText('Cadastro');
+});
+
+test('listagem filtra, ordena e exporta', async ({ page }) => {
+  await signIn(page, 'contratos@norte.exemplo.invalid');
+  await page.goto('/contratos');
+  await page.getByText('Mais filtros').click();
+  await page.getByLabel('Categoria').selectOption({ label: 'Fornecimento de bens' });
+  await page.getByRole('button', { name: 'Filtrar' }).click();
+  const table = page.getByRole('table', { name: 'Contratos do órgão' });
+  await expect(table).toContainText(number);
+  await expect(table).not.toContainText('001/2026');
+  await table.getByRole('link', { name: /Valor vigente/ }).click();
+  await expect(page).toHaveURL(/ordem=valor/);
+  await expect(page).toHaveURL(/categoria=/);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Exportar CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.csv$/);
 });
 
 test('autoridade competente aprova o contrato', async ({ page }) => {

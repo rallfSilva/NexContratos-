@@ -8,7 +8,7 @@ import type {
 import { api } from '@/lib/api';
 import type { OrgOption } from './contract-form';
 
-/** Entidades e unidades ativas, fornecedores ativos e categorias ativas para os seletores. */
+/** Entidades e unidades ativas, fornecedores ativos e catálogos de classificação para os seletores. */
 export async function contractFormOptions() {
   const [orgs, units, suppliers, classifications] = await Promise.all([
     api<{ items: Organization[] }>('/v1/organizations'),
@@ -28,6 +28,9 @@ export async function contractFormOptions() {
       })),
     suppliers: suppliers.items.map((s) => ({ id: s.id, name: s.name, document: s.document })),
     categories: classifications.categories
+      .filter((c) => c.active)
+      .map((c) => ({ id: c.id, name: c.name })),
+    characteristics: classifications.characteristics
       .filter((c) => c.active)
       .map((c) => ({ id: c.id, name: c.name })),
   };
