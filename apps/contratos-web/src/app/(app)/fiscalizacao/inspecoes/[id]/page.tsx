@@ -1,14 +1,12 @@
 import {
   CONFORMITY_VALUES,
-  EVIDENCE_STATUS,
-  FILE_STATUS,
   INSPECTION_KINDS,
   INSPECTION_RESULTS,
   INSPECTION_STATUS,
-  type EvidenceSummary,
   type InspectionDetail,
+  type OccurrenceSummary,
 } from '@nexmind/contracts';
-import { Badge, Card, CardHeader, PageHeader } from '@nexmind/ui';
+import { Badge, buttonClass, Card, CardHeader, PageHeader } from '@nexmind/ui';
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { DetailItem } from '@/components/detail-item';
@@ -29,19 +27,18 @@ import { can, getMe } from '@/lib/me';
 import {
   addEvidence,
   answerItem,
-  cancelEvidence,
   completeInspection,
   inspectionStep,
   rescheduleInspection,
   updateInspectionNotes,
 } from '../../actions';
-import {
-  AnswerForm,
-  CompleteDialog,
-  EvidenceUpload,
-  NotesDialog,
-  RescheduleDialog,
-} from './field-forms';
+import { AnswerForm, CompleteDialog, NotesDialog, RescheduleDialog } from './field-forms';
+import { EvidenceList } from '../../evidence-list';
+import { EvidenceUpload } from '../../evidence-upload';
+import { createAction } from '../../providencias/actions';
+import { NewActionDialog } from '../../record-dialogs';
+import { OccurrenceList } from '../../record-lists';
+import { contractTeam } from '../../team';
 
 export const metadata = { title: 'Inspeção · Fiscalização · NexContratos' };
 
@@ -55,8 +52,6 @@ const OK: Record<string, string> = {
   evidencia: 'Evidência enviada.',
   'evidencia-cancelada': 'Evidência cancelada.',
 };
-
-const PREVIEW = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export default async function InspectionPage({
   params,
@@ -72,16 +67,26 @@ export default async function InspectionPage({
   ]);
   if (result.error) return <Problem error={result.error} />;
   const i = result.data;
+  const occurrences = await load(() =>
+    api<{ items: OccurrenceSummary[] }>(`/v1/occurrences?inspectionId=${encodeURIComponent(i.id)}`),
+  );
 
   const designated = i.myDesignationRoles.length > 0;
   const perform = can(me, 'contracts:inspection:perform') && designated;
   const manageEvidence = can(me, 'contracts:inspection:evidence_manage') && designated;
   const open = i.status === 'agendada' || i.status === 'em_andamento';
+  const registerOccurrence =
+    can(me, 'contracts:occurrence:create') && designated && i.status !== 'cancelada';
+  const newAction =
+    can(me, 'contracts:corrective_action:manage') && designated && i.status !== 'cancelada';
+  const team = newAction ? await load(() => contractTeam(i.contract.id)) : null;
+  const teamOptions = Object.fromEntries(
+    (team?.data?.team ?? []).map((t) => [t.membershipId, t.label]),
+  );
   const running = i.status === 'em_andamento';
   const items = i.checklist?.items ?? [];
   const answered = items.filter((q) => q.response).length;
   const missing = items.filter((q) => q.required && !q.response).length;
-  const activeEvidences = i.evidences.filter((e) => e.status === 'ativa');
   const sections = new Map<string, typeof items>();
   for (const q of items) {
     const key = q.section ?? '';
@@ -246,33 +251,58 @@ export default async function InspectionPage({
               <div className="border-b border-line p-5">
                 <EvidenceUpload
                   action={addEvidence}
-                  inspectionId={i.id}
+                  target="inspections"
+                  targetId={i.id}
+                  back={`/fiscalizacao/inspecoes/${i.id}`}
                   items={items
                     .filter((q) => q.response)
                     .map((q) => ({ id: q.id, label: `${q.position}. ${q.question}` }))}
                 />
               </div>
             ) : null}
-            {i.evidences.length === 0 ? (
-              <p className="p-5 text-sm text-fg-muted">Nenhuma evidência anexada.</p>
+            <EvidenceList
+              evidences={i.evidences}
+              back={`/fiscalizacao/inspecoes/${i.id}`}
+              canCancel={manageEvidence && open}
+              questionOf={(qid) => items.find((q) => q.id === qid)?.position}
+            />
+          </Card>
+
+          <Card id="ocorrencias">
+            <CardHeader
+              title="Ocorrências"
+              description="Fatos registrados a partir desta inspeção."
+              action={
+                registerOccurrence || newAction ? (
+                  <div className="flex flex-wrap gap-2">
+                    {newAction ? (
+                      <NewActionDialog
+                        action={createAction}
+                        origin="inspections"
+                        originId={i.id}
+                        team={teamOptions}
+                      />
+                    ) : null}
+                    {registerOccurrence ? (
+                      <Link
+                        href={`/fiscalizacao/ocorrencias/nova?inspecao=${i.id}`}
+                        className={buttonClass('secondary')}
+                      >
+                        Registrar ocorrência
+                      </Link>
+                    ) : null}
+                  </div>
+                ) : null
+              }
+            />
+            {occurrences.error ? (
+              <p className="p-5 text-sm text-fg-muted">Não foi possível carregar as ocorrências.</p>
             ) : (
-              <ul className="grid gap-4 p-5 sm:grid-cols-2">
-                {i.evidences.map((e) => (
-                  <EvidenceCard
-                    key={e.id}
-                    e={e}
-                    inspectionId={i.id}
-                    question={items.find((q) => q.id === e.checklistItemId)?.position}
-                    canCancel={manageEvidence && open && e.status === 'ativa'}
-                  />
-                ))}
-              </ul>
+              <OccurrenceList
+                items={occurrences.data.items}
+                empty="Nenhuma ocorrência registrada"
+              />
             )}
-            {activeEvidences.length !== i.evidences.length ? (
-              <p className="border-t border-line px-5 py-3 text-xs text-fg-muted">
-                Evidências canceladas continuam listadas para o histórico.
-              </p>
-            ) : null}
           </Card>
         </div>
 
@@ -361,79 +391,5 @@ export default async function InspectionPage({
         </div>
       </div>
     </>
-  );
-}
-
-function EvidenceCard({
-  e,
-  inspectionId,
-  question,
-  canCancel,
-}: {
-  e: EvidenceSummary;
-  inspectionId: string;
-  question: number | undefined;
-  canCancel: boolean;
-}) {
-  const href = `/fiscalizacao/evidencias/${e.id}/arquivo`;
-  const preview =
-    e.file.status === 'stored' && e.status === 'ativa' && PREVIEW.has(e.file.mimeType);
-  return (
-    <li
-      className={`rounded-lg border border-line p-3 ${e.status === 'cancelada' ? 'opacity-60' : ''}`}
-    >
-      {preview ? (
-        // eslint-disable-next-line @next/next/no-img-element -- arquivo privado servido pelo proxy autenticado
-        <img
-          src={href}
-          alt={e.description ?? e.file.name}
-          loading="lazy"
-          className="mb-2 h-40 w-full rounded-md bg-hover/30 object-contain"
-        />
-      ) : null}
-      <p className="text-sm font-medium text-fg">
-        {e.file.status === 'stored' && e.status === 'ativa' ? (
-          <a href={href} className="text-primary hover:underline">
-            {e.file.name}
-          </a>
-        ) : (
-          e.file.name
-        )}
-      </p>
-      {e.description ? <p className="text-sm text-fg-muted">{e.description}</p> : null}
-      <p className="mt-1 text-xs text-fg-muted">
-        {formatDateTime(e.createdAt)} · {e.createdBy}
-        {question ? ` · pergunta ${question}` : ''}
-        {e.location
-          ? ` · local ${e.location.latitude.toFixed(5)}, ${e.location.longitude.toFixed(5)}`
-          : ''}
-      </p>
-      <p
-        className="mt-1 break-all font-mono text-[11px] text-fg-subtle"
-        title="SHA-256 do arquivo recebido"
-      >
-        SHA-256 {e.receivedSha256}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {e.status === 'cancelada' ? (
-          <Badge tone="neutral">{EVIDENCE_STATUS.cancelada}</Badge>
-        ) : e.file.status !== 'stored' ? (
-          <Badge tone={e.file.status === 'rejected' ? 'critical' : 'info'}>
-            {FILE_STATUS[e.file.status]}
-          </Badge>
-        ) : null}
-        {canCancel ? (
-          <ReasonAction
-            action={cancelEvidence}
-            fields={{ id: e.id, inspectionId }}
-            label="Cancelar"
-            variant="ghost"
-            title="Cancelar evidência"
-            description="A evidência continua no histórico, marcada como cancelada."
-            confirmLabel="Cancelar evidência"
-          />
-        ) : null}
-      </div>
-    </li>
   );
 }

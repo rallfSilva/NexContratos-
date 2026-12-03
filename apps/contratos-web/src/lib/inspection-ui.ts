@@ -143,3 +143,39 @@ export function shiftMonth(month: string, delta: number): string {
 export function lastDayOf(month: string): string {
   return addDaysIso(`${shiftMonth(month, 1)}-01`, -1);
 }
+
+export const SEVERITY_TONE: Record<string, Tone> = {
+  baixa: 'neutral',
+  media: 'info',
+  alta: 'warn',
+  critica: 'critical',
+};
+
+export const OCCURRENCE_STATUS_TONE: Record<string, Tone> = {
+  aberta: 'warn',
+  reaberta: 'warn',
+  em_analise: 'info',
+  aguardando_manifestacao: 'info',
+  em_tratamento: 'info',
+  resolvida: 'ok',
+  encerrada: 'neutral',
+  cancelada: 'neutral',
+};
+
+export const ACTION_STATUS_TONE: Record<string, Tone> = {
+  pendente: 'warn',
+  em_andamento: 'info',
+  concluida: 'ok',
+  cancelada: 'neutral',
+};
+
+export const COMMUNICATION_STATUS_TONE: Record<string, Tone> = {
+  rascunho: 'neutral',
+  aguardando_aprovacao: 'warn',
+  aprovada: 'info',
+  enviada: 'info',
+  recebida: 'info',
+  respondida: 'ok',
+  prazo_esgotado: 'critical',
+  cancelada: 'neutral',
+};

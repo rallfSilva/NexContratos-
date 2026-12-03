@@ -99,18 +99,21 @@ export default async function InspectionCenterPage() {
           value={count(occurrences)}
           icon="siren"
           hint={critical ? `${critical} crítica(s)` : 'Aguardando tratamento'}
+          href="/fiscalizacao/ocorrencias?abertas=1"
         />
         <StatCard
           label="Providências vencidas"
           value={count(actions)}
           icon="activity"
           hint="Prazo passou sem conclusão"
+          href="/fiscalizacao/providencias?vencidas=1"
         />
         <StatCard
           label="Respostas com prazo esgotado"
           value={count(communications)}
           icon="mail"
           hint="Comunicações à contratada sem resposta"
+          href="/fiscalizacao/comunicacoes?vencidas=1"
         />
       </section>
 
