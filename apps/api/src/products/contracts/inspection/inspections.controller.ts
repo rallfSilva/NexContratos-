@@ -43,6 +43,7 @@ import { ContractTimeline } from '../contract-timeline.service';
 import { inspectionEvidenceFilter, listEvidences } from './evidences';
 import { IdempotencyService } from './idempotency.service';
 import { iso, recordHistory } from './record-history';
+import { dbConstraint } from './shared';
 
 const READ = 'contracts:inspection:read';
 const PERFORM = 'contracts:inspection:perform';
@@ -763,14 +764,4 @@ function answerValue(
       break;
   }
   return value;
-}
-
-function dbConstraint(error: unknown): string | undefined {
-  let e: unknown = error;
-  while (e && typeof e === 'object') {
-    const pg = e as { constraint?: string; cause?: unknown };
-    if (pg.constraint) return pg.constraint;
-    e = pg.cause;
-  }
-  return undefined;
 }
