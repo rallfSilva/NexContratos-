@@ -154,27 +154,48 @@ A migração `0006` aplica as permissões abaixo aos perfis padrão dos órgãos
 
 A migração `0009` aplica as permissões abaixo aos perfis padrão. Fiscais e gestor gravam só nos contratos em que têm designação vigente (escopo D, conferido pela API). O gestor atesta medições mas não as registra, e os fiscais registram mas não atestam (regra `measurement_register_vs_attest`).
 
-| Código                                  | Descrição                                               | Perfis padrão                                                        |
-| --------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
-| `contracts:inspection:read`             | Consultar a fiscalização                                | todos os que consultam contratos, exceto finance e procurement_agent |
-| `contracts:inspection_report:read`      | Consultar e baixar relatórios de fiscalização           | os mesmos de `inspection:read`                                       |
-| `contracts:inspection:plan_manage`      | Elaborar e alterar planos                               | contract_manager, fiscais                                            |
-| `contracts:inspection:plan_approve`     | Aprovar ou reprovar planos                              | contract_manager                                                     |
-| `contracts:inspection:checklist_manage` | Criar, editar, duplicar e publicar modelos de checklist | tenant_admin, contracts_office                                       |
-| `contracts:inspection:perform`          | Agendar e realizar inspeções                            | contract_manager, fiscais                                            |
-| `contracts:inspection:evidence_manage`  | Anexar e cancelar evidências                            | contract_manager, fiscais                                            |
-| `contracts:occurrence:create`           | Registrar e tratar ocorrências                          | contract_manager, fiscais                                            |
-| `contracts:occurrence:close`            | Encerrar, cancelar e reabrir ocorrências                | contract_manager                                                     |
-| `contracts:communication:draft`         | Elaborar comunicações e registrar envio e manifestação  | contract_manager, fiscais                                            |
-| `contracts:communication:approve`       | Aprovar comunicações para envio                         | contract_manager                                                     |
-| `contracts:corrective_action:manage`    | Criar, atribuir, prorrogar e concluir providências      | contract_manager, fiscais                                            |
-| `contracts:measurement:create`          | Registrar medição (preparatória)                        | fiscais                                                              |
-| `contracts:measurement:attest`          | Atestar ou devolver medição                             | contract_manager                                                     |
-| `contracts:inspection_report:issue`     | Emitir relatórios de fiscalização                       | contract_manager, fiscais, contracts_office                          |
+| Código                                  | Descrição                                               | Perfis padrão                                                                                                                       |
+| --------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts:inspection:read`             | Consultar a fiscalização                                | todos os que consultam contratos, exceto finance e procurement_agent (o financeiro vê as medições atestadas pelas rotas da fase 06) |
+| `contracts:inspection_report:read`      | Consultar e baixar relatórios de fiscalização           | os mesmos de `inspection:read`                                                                                                      |
+| `contracts:inspection:plan_manage`      | Elaborar e alterar planos                               | contract_manager, fiscais                                                                                                           |
+| `contracts:inspection:plan_approve`     | Aprovar ou reprovar planos                              | contract_manager                                                                                                                    |
+| `contracts:inspection:checklist_manage` | Criar, editar, duplicar e publicar modelos de checklist | tenant_admin, contracts_office                                                                                                      |
+| `contracts:inspection:perform`          | Agendar e realizar inspeções                            | contract_manager, fiscais                                                                                                           |
+| `contracts:inspection:evidence_manage`  | Anexar e cancelar evidências                            | contract_manager, fiscais                                                                                                           |
+| `contracts:occurrence:create`           | Registrar e tratar ocorrências                          | contract_manager, fiscais                                                                                                           |
+| `contracts:occurrence:close`            | Encerrar, cancelar e reabrir ocorrências                | contract_manager                                                                                                                    |
+| `contracts:communication:draft`         | Elaborar comunicações e registrar envio e manifestação  | contract_manager, fiscais                                                                                                           |
+| `contracts:communication:approve`       | Aprovar comunicações para envio                         | contract_manager                                                                                                                    |
+| `contracts:corrective_action:manage`    | Criar, atribuir, prorrogar e concluir providências      | contract_manager, fiscais                                                                                                           |
+| `contracts:measurement:create`          | Registrar medição (preparatória)                        | fiscais                                                                                                                             |
+| `contracts:measurement:attest`          | Atestar ou devolver medição                             | contract_manager                                                                                                                    |
+| `contracts:inspection_report:issue`     | Emitir relatórios de fiscalização                       | contract_manager, fiscais, contracts_office                                                                                         |
 
 "Fiscais" são os perfis technical_inspector, sector_inspector e administrative_inspector. O órgão pode mudar essas concessões por perfil, conforme o próprio regulamento.
 
-Os demais módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:payment:authorize`).
+## 3.5 Permissões da fase 06 (módulo `contracts.finance`)
+
+A migração `0010` aplica as permissões abaixo aos perfis padrão. Gestor e fiscais atestam notas e propõem glosas só nos contratos em que têm designação vigente (escopo D, conferido pela API). A medição atestada aparece para o financeiro pelas rotas financeiras (`contracts:finance:read`), sem abrir ocorrências e evidências da fiscalização.
+
+| Código                              | Descrição                                                                               | Perfis padrão                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `contracts:finance:read`            | Consultar empenhos, notas, liquidações, pagamentos, glosas, saldos e medições atestadas | todos os que consultam contratos, exceto procurement_agent                                       |
+| `contracts:finance:report`          | Emitir relatórios financeiros                                                           | finance, contract_manager, competent_authority, tenant_admin, contracts_office, internal_control |
+| `contracts:commitment:create`       | Cadastrar empenhos e alterar dados cadastrais                                           | finance                                                                                          |
+| `contracts:commitment:move` ✎       | Registrar reforços, anulações e estornos                                                | finance                                                                                          |
+| `contracts:invoice:create`          | Cadastrar notas, conferir, registrar inconsistências e vincular medições                | finance                                                                                          |
+| `contracts:invoice:attest`          | Atestar ou devolver nota (designação)                                                   | contract_manager, fiscais                                                                        |
+| `contracts:settlement:create`       | Registrar e estornar liquidações e retenções                                            | finance                                                                                          |
+| `contracts:payment:create`          | Registrar e estornar pagamentos                                                         | finance                                                                                          |
+| `contracts:payment:out_of_order` ✎  | Pagar fora da ordem cronológica, com justificativa (art. 141)                           | finance, competent_authority                                                                     |
+| `contracts:glosa:propose`           | Propor glosa                                                                            | contract_manager, fiscais                                                                        |
+| `contracts:glosa:decide` ✎          | Analisar, decidir e reverter glosas                                                     | contract_manager, competent_authority                                                            |
+| `contracts:withholding_type:manage` | Configurar os tipos de retenção do órgão                                                | finance, tenant_admin                                                                            |
+
+Segregação: `invoice_register_vs_settle` impede quem registrou a nota de liquidá-la, e `request_vs_approve` impede quem propôs a glosa de decidi-la.
+
+Os demais módulos de negócio recebem suas permissões nas fases seguintes.
 
 ## 4. Segregação de funções (validada no servidor)
 
