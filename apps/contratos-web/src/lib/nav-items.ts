@@ -21,8 +21,6 @@ export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; gro
   ocorrencias: { label: 'Ocorrências', icon: 'siren', group: 'Execução' },
   'ordens-servico': { label: 'Ordens de serviço', icon: 'wrench', group: 'Execução' },
   medicoes: { label: 'Medições', icon: 'ruler', group: 'Execução' },
-  empenhos: { label: 'Empenhos', icon: 'wallet', group: 'Financeiro' },
-  'notas-fiscais': { label: 'Notas fiscais', icon: 'receipt', group: 'Financeiro' },
   liquidacoes: { label: 'Liquidações', icon: 'approve', group: 'Financeiro' },
   pagamentos: { label: 'Pagamentos', icon: 'banknote', group: 'Financeiro' },
   saldos: { label: 'Saldos', icon: 'piggy', group: 'Financeiro' },
@@ -111,7 +109,23 @@ const GROUPS: { label: string; items: Entry[] }[] = [
   },
   {
     label: 'Financeiro',
-    items: ['empenhos', 'notas-fiscais', 'liquidacoes', 'pagamentos', 'saldos'].map(soon),
+    items: [
+      {
+        href: '/financeiro/empenhos',
+        label: 'Empenhos',
+        icon: 'wallet',
+        permission: 'contracts:finance:read',
+        module: 'contracts.finance',
+      },
+      {
+        href: '/financeiro/notas',
+        label: 'Notas fiscais',
+        icon: 'receipt',
+        permission: 'contracts:finance:read',
+        module: 'contracts.finance',
+      },
+      ...['liquidacoes', 'pagamentos', 'saldos'].map(soon),
+    ],
   },
   {
     label: 'Governança',

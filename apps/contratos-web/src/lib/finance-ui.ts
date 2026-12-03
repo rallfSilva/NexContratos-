@@ -1,0 +1,48 @@
+import type {
+  CommitmentBalanceStatus,
+  InvoiceFinancialStatus,
+  InvoiceStatus,
+} from '@nexmind/contracts';
+import type { BadgeTone } from '@nexmind/ui';
+
+export const COMMITMENT_STATUS_TONE: Record<CommitmentBalanceStatus, BadgeTone> = {
+  ativo: 'ok',
+  liquidado: 'info',
+  anulado: 'neutral',
+};
+
+export const INVOICE_STATUS_TONE: Record<InvoiceStatus, BadgeTone> = {
+  recebida: 'info',
+  em_conferencia: 'warn',
+  aguardando_atesto: 'warn',
+  aguardando_correcao: 'critical',
+  atestada: 'ok',
+  rejeitada: 'critical',
+  cancelada: 'neutral',
+};
+
+export const INVOICE_FINANCIAL_TONE: Record<InvoiceFinancialStatus, BadgeTone> = {
+  sem_liquidacao: 'neutral',
+  parcialmente_liquidada: 'warn',
+  liquidada: 'info',
+  parcialmente_paga: 'warn',
+  paga: 'ok',
+};
+
+/** Valor digitado em reais ("1.250.000,50" ou "1250000.50") → "1250000.50". */
+export function toDecimal(raw: string): string {
+  const v = raw.replace(/\s|R\$/g, '');
+  return v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v;
+}
+
+/** Avisos da API (não bloqueiam) seguem no redirecionamento para a tela mostrar. */
+export function withWarnings(url: string, warnings: string[] | undefined): string {
+  if (!warnings?.length) return url;
+  const q = new URLSearchParams();
+  for (const w of warnings.slice(0, 5)) q.append('aviso', w.slice(0, 300));
+  return `${url}${url.includes('?') ? '&' : '?'}${q}`;
+}
+
+/** `?aviso=` pode vir uma ou várias vezes. */
+export const warningList = (v: string | string[] | undefined): string[] =>
+  v === undefined ? [] : Array.isArray(v) ? v : [v];
