@@ -213,3 +213,720 @@ export interface FinanceWriteResult {
   id: string;
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Notas fiscais e documentos de cobrança
+// ---------------------------------------------------------------------------
+
+export const INVOICE_KINDS = {
+  nfe: 'NF-e (produtos)',
+  nfse: 'NFS-e (serviços)',
+  fatura: 'Fatura',
+  recibo: 'Recibo',
+  outro: 'Outro documento de cobrança',
+} as const;
+export type InvoiceKind = keyof typeof INVOICE_KINDS;
+
+/** Situação da conferência (a única gravada). */
+export const INVOICE_STATUSES = {
+  recebida: 'Recebida',
+  em_conferencia: 'Em conferência',
+  aguardando_atesto: 'Aguardando atesto',
+  aguardando_correcao: 'Aguardando correção',
+  atestada: 'Atestada (apta à liquidação)',
+  rejeitada: 'Rejeitada',
+  cancelada: 'Cancelada',
+} as const;
+export type InvoiceStatus = keyof typeof INVOICE_STATUSES;
+
+/** Situação financeira, calculada a partir das liquidações e dos pagamentos. */
+export const INVOICE_FINANCIAL_STATUSES = {
+  sem_liquidacao: 'Sem liquidação',
+  parcialmente_liquidada: 'Parcialmente liquidada',
+  liquidada: 'Liquidada',
+  parcialmente_paga: 'Parcialmente paga',
+  paga: 'Paga',
+} as const;
+export type InvoiceFinancialStatus = keyof typeof INVOICE_FINANCIAL_STATUSES;
+
+export const INVOICE_REVIEW_KINDS = {
+  conferencia: 'Conferência',
+  inconsistencia: 'Inconsistência',
+  correcao_solicitada: 'Correção solicitada',
+  encaminhamento: 'Encaminhamento',
+  atesto: 'Atesto',
+  devolucao: 'Devolução',
+  rejeicao: 'Rejeição',
+  cancelamento: 'Cancelamento',
+  observacao: 'Observação',
+} as const;
+export type InvoiceReviewKind = keyof typeof INVOICE_REVIEW_KINDS;
+
+/** Valor monetário que aceita zero (descontos e retenções informadas). */
+export const moneyOrZeroSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,16}(\.\d{1,2})?$/, 'valor inválido (use ponto como separador decimal)');
+
+const quantitySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,14}(\.\d{1,4})?$/, 'quantidade inválida (use ponto como separador decimal)')
+  .refine((v) => Number(v) > 0, 'a quantidade precisa ser maior que zero');
+
+/** Só dígitos: chave de acesso, CNPJ ou CPF. */
+const digits = (max: number) =>
+  z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine((v) => v.length <= max, 'número longo demais')
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional();
+
+export const invoiceItemInputSchema = z.object({
+  contractItemId: z.uuid('item inválido').nullable().optional(),
+  description: z.string().trim().min(1, 'descreva o item').max(500),
+  quantity: quantitySchema,
+  unitPrice: moneyOrZeroSchema.or(
+    z
+      .string()
+      .trim()
+      .regex(/^\d{1,14}(\.\d{1,4})?$/, 'preço inválido'),
+  ),
+});
+
+export const invoiceMeasurementInputSchema = z.object({
+  measurementId: z.uuid('medição inválida'),
+  amount: moneySchema,
+});
+
+const invoiceFields = {
+  kind: z.enum(keys(INVOICE_KINDS), { message: 'tipo de documento inválido' }),
+  number: z.string().trim().min(1, 'informe o número').max(50),
+  series: z.string().trim().max(10).default(''),
+  accessKey: digits(50),
+  issuerTaxId: digits(14),
+  issuerMismatchReason: optionalText(1000),
+  issuedOn: isoDate,
+  receivedOn: isoDate,
+  competence: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}$/, 'competência no formato AAAA-MM')
+    .nullable()
+    .optional(),
+  periodStart: isoDate.nullable().optional(),
+  periodEnd: isoDate.nullable().optional(),
+  grossAmount: moneySchema,
+  discountAmount: moneyOrZeroSchema.default('0'),
+  reportedWithholdingsAmount: moneyOrZeroSchema.default('0'),
+  description: optionalText(4000),
+  fileId: z.uuid('arquivo inválido').nullable().optional(),
+  items: z.array(invoiceItemInputSchema).max(500).default([]),
+  measurements: z.array(invoiceMeasurementInputSchema).max(100).default([]),
+};
+
+const invoiceRefinements = <
+  T extends z.ZodType<{
+    kind?: InvoiceKind;
+    accessKey?: string | null;
+    issuerTaxId?: string | null;
+    issuedOn?: string;
+    receivedOn?: string;
+    periodStart?: string | null;
+    periodEnd?: string | null;
+  }>,
+>(
+  schema: T,
+) =>
+  schema
+    .refine(
+      (v) =>
+        !v.accessKey ||
+        (v.kind === 'nfe' && v.accessKey.length === 44) ||
+        (v.kind === 'nfse' && v.accessKey.length === 50),
+      {
+        message: 'chave de acesso: 44 dígitos para NF-e, 50 para NFS-e (outros documentos não têm)',
+        path: ['accessKey'],
+      },
+    )
+    .refine((v) => !v.issuerTaxId || [11, 14].includes(v.issuerTaxId.length), {
+      message: 'CNPJ (14 dígitos) ou CPF (11 dígitos)',
+      path: ['issuerTaxId'],
+    })
+    .refine((v) => !v.issuedOn || !v.receivedOn || v.receivedOn >= v.issuedOn, {
+      message: 'o recebimento não pode ser antes da emissão',
+      path: ['receivedOn'],
+    })
+    .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, {
+      message: 'o fim do período não pode ser antes do início',
+      path: ['periodEnd'],
+    });
+
+export const invoiceCreateSchema = invoiceRefinements(z.object(invoiceFields));
+export type InvoiceCreateInput = z.infer<typeof invoiceCreateSchema>;
+
+export const invoiceUpdateSchema = invoiceRefinements(
+  z.object({
+    kind: invoiceFields.kind.optional(),
+    number: invoiceFields.number.optional(),
+    series: z.string().trim().max(10).optional(),
+    accessKey: invoiceFields.accessKey,
+    issuerTaxId: invoiceFields.issuerTaxId,
+    issuerMismatchReason: invoiceFields.issuerMismatchReason,
+    issuedOn: isoDate.optional(),
+    receivedOn: isoDate.optional(),
+    competence: invoiceFields.competence,
+    periodStart: invoiceFields.periodStart,
+    periodEnd: invoiceFields.periodEnd,
+    grossAmount: moneySchema.optional(),
+    discountAmount: moneyOrZeroSchema.optional(),
+    reportedWithholdingsAmount: moneyOrZeroSchema.optional(),
+    description: invoiceFields.description,
+    fileId: invoiceFields.fileId,
+    items: z.array(invoiceItemInputSchema).max(500).optional(),
+    measurements: z.array(invoiceMeasurementInputSchema).max(100).optional(),
+  }),
+);
+export type InvoiceUpdateInput = z.infer<typeof invoiceUpdateSchema>;
+
+/** Passos da conferência praticados pelo setor financeiro. */
+export const INVOICE_ACTIONS = {
+  iniciar_conferencia: 'Iniciar conferência',
+  enviar_atesto: 'Encaminhar para atesto',
+  solicitar_correcao: 'Solicitar correção ao fornecedor',
+  retomar_conferencia: 'Retomar conferência (correção recebida)',
+  rejeitar: 'Rejeitar',
+  cancelar: 'Cancelar',
+} as const;
+export type InvoiceAction = keyof typeof INVOICE_ACTIONS;
+
+export const invoiceActionSchema = z
+  .object({
+    action: z.enum(keys(INVOICE_ACTIONS), { message: 'ação inválida' }),
+    notes: optionalText(4000),
+  })
+  .refine(
+    (v) =>
+      !['solicitar_correcao', 'rejeitar', 'cancelar'].includes(v.action) ||
+      (v.notes?.length ?? 0) >= 10,
+    { message: 'informe o motivo (mínimo de 10 caracteres)', path: ['notes'] },
+  );
+
+export const invoiceReviewSchema = z.object({
+  kind: z.enum(['conferencia', 'inconsistencia', 'encaminhamento', 'observacao'], {
+    message: 'tipo de registro inválido',
+  }),
+  notes: z.string().trim().min(3, 'descreva o registro').max(4000),
+});
+
+export const invoiceAttestSchema = z.object({
+  decision: z.enum(['atestar', 'devolver'], { message: 'decisão inválida' }),
+  opinion: z.string().trim().min(10, 'registre a manifestação (mínimo de 10 caracteres)').max(8000),
+  /** Só para nota sem medição; com medição, o atestado é a soma alocada. */
+  attestedAmount: moneyOrZeroSchema.optional(),
+});
+
+export const invoiceListQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  supplierId: z.uuid().optional(),
+  status: z.enum(keys(INVOICE_STATUSES)).optional(),
+  financialStatus: z.enum(keys(INVOICE_FINANCIAL_STATUSES)).optional(),
+  receivedFrom: isoDate.optional(),
+  receivedTo: isoDate.optional(),
+  /** Pendentes: recebidas, em conferência, aguardando atesto ou correção. */
+  pending: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  q: z.string().trim().max(100).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export interface InvoiceBalance {
+  allocatedAmount: string;
+  hasMeasurements: boolean;
+  glosaAmount: string;
+  liquidableAmount: string;
+  liquidatedAmount: string;
+  toLiquidateAmount: string;
+  payableAmount: string;
+  paidAmount: string;
+  financialStatus: InvoiceFinancialStatus;
+}
+
+export interface InvoiceSummary {
+  id: string;
+  kind: InvoiceKind;
+  number: string;
+  series: string;
+  issuedOn: string;
+  receivedOn: string;
+  competence: string | null;
+  contract: { id: string; number: string; supplierName: string };
+  grossAmount: string;
+  netAmount: string;
+  status: InvoiceStatus;
+  balance: InvoiceBalance;
+}
+
+export interface InvoiceDetail extends InvoiceSummary {
+  accessKey: string | null;
+  issuerTaxId: string | null;
+  issuerMismatchReason: string | null;
+  supplierDocument: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  discountAmount: string;
+  reportedWithholdingsAmount: string;
+  description: string | null;
+  fileId: string | null;
+  statusReason: string | null;
+  attestedAmount: string | null;
+  attestOpinion: string | null;
+  attestedAt: string | null;
+  attestedBy: string | null;
+  createdBy: string | null;
+  version: number;
+  items: {
+    id: string;
+    contractItemId: string | null;
+    contractItemDescription: string | null;
+    description: string;
+    quantity: string;
+    unitPrice: string;
+    amount: string;
+  }[];
+  measurements: {
+    id: string;
+    measurementId: string;
+    number: number;
+    year: number;
+    periodStart: string;
+    periodEnd: string;
+    amount: string;
+  }[];
+  reviews: {
+    id: string;
+    kind: InvoiceReviewKind;
+    notes: string;
+    createdBy: string | null;
+    createdAt: string;
+  }[];
+  myDesignationRoles: string[];
+  history: RecordHistoryEntry[];
+  disclaimer: string;
+}
+
+/** Medição atestada vista pelo financeiro: valorada, com o que já foi alocado em notas. */
+export interface FinanceMeasurement {
+  id: string;
+  number: number;
+  year: number;
+  contract: { id: string; number: string; supplierName: string };
+  periodStart: string;
+  periodEnd: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  technicalOpinion: string | null;
+  decisionOpinion: string | null;
+  pendingIssues: string | null;
+  valuedAmount: string;
+  glosaAmount: string;
+  allocatedAmount: string;
+  availableAmount: string;
+  unvaluedItems: number;
+  items: {
+    id: string;
+    description: string;
+    unit: string | null;
+    reportedQuantity: string;
+    acceptedQuantity: string;
+    rejectedQuantity: string;
+    unitPrice: string | null;
+    amount: string | null;
+  }[];
+}
+
+export const financeMeasurementQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  /** Só medições com valor ainda não alocado em notas. */
+  available: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+// ---------------------------------------------------------------------------
+// Liquidações e retenções
+// ---------------------------------------------------------------------------
+
+export const LIQUIDATION_STATUSES = {
+  registrada: 'Registrada',
+  estornada: 'Estornada',
+} as const;
+export type LiquidationStatus = keyof typeof LIQUIDATION_STATUSES;
+
+export const WITHHOLDING_TAXES = {
+  irrf: 'IRRF',
+  csll_pis_cofins: 'CSLL, PIS/Pasep e Cofins',
+  inss: 'INSS',
+  iss: 'ISS',
+  ibs: 'IBS',
+  cbs: 'CBS',
+  outro: 'Outra',
+} as const;
+export type WithholdingTax = keyof typeof WITHHOLDING_TAXES;
+
+const rateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d{1,4})?$/, 'alíquota inválida (percentual, ponto como separador)')
+  .refine((v) => Number(v) <= 100, 'a alíquota não pode passar de 100%')
+  .nullable()
+  .optional();
+
+export const withholdingInputSchema = z.object({
+  withholdingTypeId: z.uuid('tipo de retenção inválido'),
+  baseAmount: moneyOrZeroSchema,
+  rate: rateSchema,
+  amount: moneySchema,
+  notes: optionalText(1000),
+});
+
+export const liquidationCreateSchema = z.object({
+  commitmentId: z.uuid('empenho inválido'),
+  documentNumber: z.string().trim().min(1, 'informe o número do documento de liquidação').max(50),
+  liquidatedOn: isoDate,
+  grossAmount: moneySchema,
+  deductionsAmount: moneyOrZeroSchema.default('0'),
+  notes: optionalText(4000),
+  fileId: z.uuid('arquivo inválido').nullable().optional(),
+  withholdings: z.array(withholdingInputSchema).max(20).default([]),
+});
+export type LiquidationCreateInput = z.infer<typeof liquidationCreateSchema>;
+
+export const withholdingsAddSchema = z.object({
+  withheldOn: isoDate,
+  withholdings: z.array(withholdingInputSchema).min(1, 'informe ao menos uma retenção').max(20),
+});
+
+export const liquidationListQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  invoiceId: z.uuid().optional(),
+  commitmentId: z.uuid().optional(),
+  status: z.enum(keys(LIQUIDATION_STATUSES)).optional(),
+  /** Só liquidações registradas com saldo a pagar. */
+  toPay: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export interface LiquidationSummary {
+  id: string;
+  documentNumber: string;
+  liquidatedOn: string;
+  status: LiquidationStatus;
+  contract: { id: string; number: string; supplierName: string };
+  invoice: { id: string; number: string; series: string; receivedOn: string };
+  commitment: { id: string; number: string; year: number };
+  grossAmount: string;
+  deductionsAmount: string;
+  withheldAmount: string;
+  netAmount: string;
+  payableAmount: string;
+  paidAmount: string;
+  toPayAmount: string;
+}
+
+export interface WithholdingEntry {
+  id: string;
+  type: { id: string; code: string; name: string; tax: WithholdingTax };
+  baseAmount: string;
+  rate: string | null;
+  amount: string;
+  withheldOn: string;
+  notes: string | null;
+  createdBy: string | null;
+  createdAt: string;
+}
+
+export interface LiquidationDetail extends LiquidationSummary {
+  notes: string | null;
+  fileId: string | null;
+  statusReason: string | null;
+  reversedAt: string | null;
+  reversedBy: string | null;
+  createdBy: string | null;
+  paidWithheldAmount: string;
+  withholdings: WithholdingEntry[];
+  payments: {
+    id: string;
+    documentNumber: string;
+    paidOn: string;
+    netAmount: string;
+    withheldAmount: string;
+    grossAmount: string;
+    status: string;
+  }[];
+  history: RecordHistoryEntry[];
+  disclaimer: string;
+}
+
+export interface WithholdingType {
+  id: string;
+  code: string;
+  name: string;
+  tax: WithholdingTax;
+  description: string | null;
+  active: boolean;
+  isSystem: boolean;
+}
+
+export const withholdingTypeCreateSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9_]{2,40}$/, 'código: letras minúsculas, números e sublinhado (2 a 40)'),
+  name: z.string().trim().min(2, 'informe o nome').max(200),
+  tax: z.enum(keys(WITHHOLDING_TAXES), { message: 'tributo inválido' }),
+  description: optionalText(2000),
+});
+
+export const withholdingTypeUpdateSchema = z.object({
+  name: z.string().trim().min(2).max(200).optional(),
+  description: optionalText(2000),
+  active: z.boolean().optional(),
+});
+
+// ---------------------------------------------------------------------------
+// Glosas
+// ---------------------------------------------------------------------------
+
+export const GLOSA_STATUSES = {
+  proposta: 'Proposta',
+  em_analise: 'Em análise',
+  efetivada: 'Efetivada',
+  indeferida: 'Indeferida',
+  contestada: 'Contestada pela contratada',
+  mantida: 'Mantida após contestação',
+  revertida: 'Revertida',
+  cancelada: 'Cancelada',
+} as const;
+export type GlosaStatus = keyof typeof GLOSA_STATUSES;
+
+export const glosaCreateSchema = z
+  .object({
+    measurementId: z.uuid('medição inválida').nullable().optional(),
+    invoiceId: z.uuid('nota inválida').nullable().optional(),
+    contractItemId: z.uuid('item inválido').nullable().optional(),
+    occurrenceId: z.uuid('ocorrência inválida').nullable().optional(),
+    reason: z.string().trim().min(10, 'descreva o motivo (mínimo de 10 caracteres)').max(4000),
+    legalBasis: optionalText(1000),
+    amount: moneySchema,
+    fileId: z.uuid('arquivo inválido').nullable().optional(),
+  })
+  .refine((v) => v.measurementId || v.invoiceId, {
+    message: 'indique a medição ou a nota fiscal glosada',
+    path: ['invoiceId'],
+  });
+export type GlosaCreateInput = z.infer<typeof glosaCreateSchema>;
+
+export const GLOSA_ACTIONS = {
+  analisar: 'Iniciar análise',
+  efetivar: 'Efetivar',
+  indeferir: 'Indeferir',
+  contestar: 'Registrar contestação da contratada',
+  manter: 'Manter após contestação',
+  reverter: 'Reverter',
+  cancelar: 'Cancelar proposta',
+} as const;
+export type GlosaAction = keyof typeof GLOSA_ACTIONS;
+
+export const glosaActionSchema = z.object({
+  action: z.enum(keys(GLOSA_ACTIONS), { message: 'ação inválida' }),
+  notes: z.string().trim().min(10, 'registre a fundamentação (mínimo de 10 caracteres)').max(8000),
+  /** Reversão: valor revertido (total, se omitido). */
+  reversalAmount: moneySchema.optional(),
+  /** Efetivação: comunicação à contratada já registrada na fiscalização. */
+  communicationId: z.uuid('comunicação inválida').nullable().optional(),
+});
+
+export const glosaListQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  invoiceId: z.uuid().optional(),
+  measurementId: z.uuid().optional(),
+  status: z.enum(keys(GLOSA_STATUSES)).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export interface GlosaSummary {
+  id: string;
+  number: number;
+  year: number;
+  status: GlosaStatus;
+  contract: { id: string; number: string; supplierName: string };
+  measurement: { id: string; number: number; year: number } | null;
+  invoice: { id: string; number: string; series: string } | null;
+  amount: string;
+  reversalAmount: string | null;
+  effectiveAmount: string;
+  reason: string;
+  createdAt: string;
+}
+
+export interface GlosaDetail extends GlosaSummary {
+  contractItem: { id: string; description: string } | null;
+  occurrenceId: string | null;
+  communicationId: string | null;
+  legalBasis: string | null;
+  fileId: string | null;
+  analysisNotes: string | null;
+  analyzedAt: string | null;
+  analyzedBy: string | null;
+  decisionNotes: string | null;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  contestNotes: string | null;
+  contestedAt: string | null;
+  reversalReason: string | null;
+  reversedAt: string | null;
+  reversedBy: string | null;
+  statusReason: string | null;
+  createdBy: string | null;
+  myDesignationRoles: string[];
+  history: RecordHistoryEntry[];
+  disclaimer: string;
+}
+
+// ---------------------------------------------------------------------------
+// Pagamentos e ordem cronológica
+// ---------------------------------------------------------------------------
+
+export const PAYMENT_STATUSES = {
+  registrado: 'Registrado',
+  estornado: 'Estornado',
+} as const;
+export type PaymentStatus = keyof typeof PAYMENT_STATUSES;
+
+export const paymentCreateSchema = z.object({
+  documentNumber: z.string().trim().min(1, 'informe o número da ordem bancária').max(50),
+  paidOn: isoDate,
+  netAmount: moneyOrZeroSchema,
+  withheldAmount: moneyOrZeroSchema.default('0'),
+  bankAccountId: z.uuid('conta inválida').nullable().optional(),
+  fundingSource: optionalText(200),
+  /** Justificativa para pagar fora da ordem cronológica (art. 141 da Lei 14.133/2021). */
+  outOfOrderReason: optionalText(2000),
+  fileId: z.uuid('arquivo inválido').nullable().optional(),
+});
+export type PaymentCreateInput = z.infer<typeof paymentCreateSchema>;
+
+export const paymentListQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  liquidationId: z.uuid().optional(),
+  status: z.enum(keys(PAYMENT_STATUSES)).optional(),
+  paidFrom: isoDate.optional(),
+  paidTo: isoDate.optional(),
+  outOfOrder: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export interface PaymentSummary {
+  id: string;
+  documentNumber: string;
+  paidOn: string;
+  status: PaymentStatus;
+  contract: { id: string; number: string; supplierName: string };
+  liquidation: { id: string; documentNumber: string };
+  invoice: { id: string; number: string };
+  netAmount: string;
+  withheldAmount: string;
+  grossAmount: string;
+  outOfOrder: boolean;
+}
+
+export interface PaymentDetail extends PaymentSummary {
+  bankAccount: { id: string; bankCode: string; bankName: string | null; last4: string } | null;
+  fundingSource: string | null;
+  outOfOrderReason: string | null;
+  fileId: string | null;
+  statusReason: string | null;
+  reversedAt: string | null;
+  reversedBy: string | null;
+  createdBy: string | null;
+  history: RecordHistoryEntry[];
+  disclaimer: string;
+}
+
+export const paymentQueueQuerySchema = z.object({
+  organizationId: z.uuid().optional(),
+  contractId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+/** Liquidação com saldo a pagar, na posição da fila da entidade e da fonte de recurso. */
+export interface PaymentQueueEntry {
+  position: number;
+  organization: { id: string; name: string };
+  fundingSource: string | null;
+  liquidation: { id: string; documentNumber: string; liquidatedOn: string };
+  contract: { id: string; number: string; supplierName: string };
+  invoice: { id: string; number: string };
+  commitment: { id: string; number: string; year: number };
+  toPayAmount: string;
+}
+
+// ---------------------------------------------------------------------------
+// Saldos do contrato e exercícios
+// ---------------------------------------------------------------------------
+
+export interface ContractFinancialBalance {
+  originalValue: string;
+  currentValue: string;
+  committedAmount: string;
+  reinforcements: string;
+  annulments: string;
+  attestedAmount: string;
+  glosaAmount: string;
+  invoicedAmount: string;
+  liquidatedAmount: string;
+  deductionsAmount: string;
+  withheldAmount: string;
+  paidAmount: string;
+  toCommitAmount: string;
+  commitmentBalance: string;
+  toLiquidateAmount: string;
+  toPayAmount: string;
+  contractBalance: string;
+}
+
+export interface FiscalYearBalance {
+  year: number;
+  commitments: number;
+  committedAmount: string;
+  liquidatedAmount: string;
+  paidAmount: string;
+  availableAmount: string;
+  /** Exercícios anteriores: liquidado e não pago. */
+  rpProcessedAmount: string;
+  /** Exercícios anteriores: empenhado e não liquidado. */
+  rpUnprocessedAmount: string;
+}
+
+export interface ContractFinance {
+  contract: { id: string; number: string; supplierName: string; status: string };
+  balance: ContractFinancialBalance;
+  years: FiscalYearBalance[];
+  lastValueEntryOn: string | null;
+  warnings: string[];
+  disclaimer: string;
+}

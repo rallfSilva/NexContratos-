@@ -12,6 +12,12 @@ import { ContractsController } from './contracts.controller';
 import { ContractsExtensions } from './contracts-extensions';
 import { DesignationsController } from './designations.controller';
 import { CommitmentsController } from './finance/commitments.controller';
+import { FinanceMeasurementsController } from './finance/finance-measurements.controller';
+import { FinanceBalancesController } from './finance/balances.controller';
+import { GlosasController } from './finance/glosas.controller';
+import { InvoicesController } from './finance/invoices.controller';
+import { LiquidationsController } from './finance/liquidations.controller';
+import { PaymentsController } from './finance/payments.controller';
 import { ChecklistTemplatesController } from './inspection/checklist-templates.controller';
 import { IdempotencyService } from './inspection/idempotency.service';
 import { InspectionPlansController } from './inspection/inspection-plans.controller';
@@ -52,6 +58,12 @@ import { SuppliersController } from './suppliers.controller';
     MeasurementsController,
     InspectionReportsController,
     CommitmentsController,
+    InvoicesController,
+    FinanceMeasurementsController,
+    LiquidationsController,
+    GlosasController,
+    PaymentsController,
+    FinanceBalancesController,
   ],
   providers: [
     ContractAccess,
