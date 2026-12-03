@@ -10,6 +10,8 @@ export const QUEUES = {
   integrations: 'integrations',
   outbox: 'outbox',
   alerts: 'alerts',
+  /** Verificação antivírus dos arquivos recebidos. */
+  files: 'files',
 } as const;
 
 /** Agendador da rotina diária de alertas do NexContratos (um só, mesmo com várias réplicas). */

@@ -35,6 +35,7 @@ describe('roteamento', () => {
   it('e-mails vão para notificações; o resto, para integrações', () => {
     expect(queueFor('core.notification.email_requested')).toBe('notifications');
     expect(queueFor('core.settings.updated')).toBe('integrations');
+    expect(queueFor('core.file.scan_requested')).toBe('files');
   });
 });
 

@@ -1,10 +1,13 @@
 import { createServer } from 'node:http';
+import type { Readable } from 'node:stream';
+import { DeleteObjectCommand, GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { createDatabase } from '@nexmind/database';
 import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { pino } from 'pino';
 import { ZodError } from 'zod';
 import { runDailyAlerts } from './alerts.js';
+import { clamdScan, processFileScan } from './antivirus.js';
 import { createMailer, sendEmail } from './email.js';
 import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
@@ -31,6 +34,10 @@ const queues = {
     defaultJobOptions: DEFAULT_JOB_OPTIONS,
   }),
   [QUEUES.integrations]: new Queue(QUEUES.integrations, {
+    connection: redis,
+    defaultJobOptions: DEFAULT_JOB_OPTIONS,
+  }),
+  [QUEUES.files]: new Queue(QUEUES.files, {
     connection: redis,
     defaultJobOptions: DEFAULT_JOB_OPTIONS,
   }),
@@ -116,6 +123,50 @@ const integrationsWorker = new Worker(
   { connection: redis, concurrency: env.WORKER_CONCURRENCY },
 );
 
+// Verificação antivírus dos arquivos recebidos (API com ANTIVIRUS_MODE=worker). Sem ClamAV ou
+// armazenamento configurado, o job falha e é retentado; o arquivo segue pendente e sem download.
+const s3 =
+  env.S3_ENDPOINT && env.S3_ACCESS_KEY && env.S3_SECRET_KEY
+    ? new S3Client({
+        endpoint: env.S3_ENDPOINT,
+        region: env.S3_REGION,
+        forcePathStyle: true,
+        credentials: { accessKeyId: env.S3_ACCESS_KEY, secretAccessKey: env.S3_SECRET_KEY },
+      })
+    : null;
+const filesWorker = new Worker(
+  QUEUES.files,
+  async (job) => {
+    const data = job.data as { tenantId: string; payload: { fileId?: unknown } };
+    const fileId = data.payload?.fileId;
+    if (typeof fileId !== 'string') throw new UnrecoverableError('evento sem fileId');
+    if (!s3 || !env.CLAMAV_HOST) {
+      throw new Error('antivírus ou armazenamento não configurado no worker');
+    }
+    const clamav = {
+      host: env.CLAMAV_HOST,
+      port: env.CLAMAV_PORT,
+      timeoutMs: env.CLAMAV_TIMEOUT_MS,
+    };
+    const result = await processFileScan(
+      pool,
+      {
+        getObject: async (bucket, key) =>
+          (await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))).Body as Readable,
+        deleteObject: async (bucket, key) => {
+          await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+        },
+        scan: (content) => clamdScan(clamav, content),
+      },
+      { tenantId: data.tenantId, fileId },
+    );
+    const log = result.outcome === 'rejected' ? logger.warn.bind(logger) : logger.info.bind(logger);
+    log({ jobId: job.id, tenantId: data.tenantId, fileId, ...result }, 'arquivo verificado');
+    return result;
+  },
+  { connection: redis, concurrency: 2 },
+);
+
 // Rotina diária de alertas (vigência de contratos e certidões de fornecedores). O agendador do
 // BullMQ é único por nome: várias réplicas do worker não geram execuções duplicadas, e a tabela
 // contracts.alert_deliveries garante um aviso por marco e pessoa mesmo se a rotina repetir.
@@ -164,7 +215,7 @@ notificationsWorker.on('failed', (job, err) => {
   }
 });
 
-for (const w of [notificationsWorker, integrationsWorker, alertsWorker]) {
+for (const w of [notificationsWorker, integrationsWorker, alertsWorker, filesWorker]) {
   w.on('failed', (job, err) =>
     logger.error({ jobId: job?.id, type: job?.name, err }, 'job falhou'),
   );
@@ -226,6 +277,7 @@ async function shutdown(signal: string): Promise<void> {
     notificationsWorker.close(),
     integrationsWorker.close(),
     alertsWorker.close(),
+    filesWorker.close(),
   ]);
   await alertsQueue.close();
   await Promise.all(Object.values(queues).map((q) => q?.close()));

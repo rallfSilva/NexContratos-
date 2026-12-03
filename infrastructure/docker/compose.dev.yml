@@ -131,6 +131,24 @@ services:
       retries: 30
       start_period: 10s
 
+  # Antivírus (perfil "antivirus"): o worker verifica os arquivos recebidos quando a API roda com
+  # ANTIVIRUS_MODE=worker. A base de assinaturas é baixada na primeira subida (alguns minutos).
+  clamav:
+    profiles: [antivirus]
+    <<: *restart
+    image: clamav/clamav:stable
+    ports:
+      - '127.0.0.1:${CLAMAV_PORT:-3310}:3310'
+    volumes:
+      - clamav-data:/var/lib/clamav
+    networks: [data]
+    healthcheck:
+      test: ['CMD', 'clamdcheck.sh']
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
+
   mailpit:
     <<: *restart
     image: axllent/mailpit:latest
@@ -184,6 +202,8 @@ services:
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?defina no .env}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?defina no .env}
       S3_BUCKET: ${S3_BUCKET:-nexmind-files}
+      # "worker" exige o perfil antivirus (ClamAV); "off" libera os arquivos sem verificação.
+      ANTIVIRUS_MODE: ${ANTIVIRUS_MODE:-off}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - '127.0.0.1:${API_PORT:-3333}:3333'
@@ -219,10 +239,17 @@ services:
       ALERTS_CRON: ${ALERTS_CRON:-0 7 * * *}
       ALERTS_TIMEZONE: ${ALERTS_TIMEZONE:-America/Sao_Paulo}
       ALERTS_ENABLED: ${ALERTS_ENABLED:-true}
+      S3_ENDPOINT: http://s3:9000
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?defina no .env}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?defina no .env}
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: 3310
     depends_on:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }
       mailpit: { condition: service_healthy }
+      s3: { condition: service_healthy }
     networks: [data]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3334/health']
@@ -295,3 +322,4 @@ volumes:
   redis-data:
   keycloak-db-data:
   s3-data:
+  clamav-data:
