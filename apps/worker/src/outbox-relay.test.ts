@@ -36,6 +36,7 @@ describe('roteamento', () => {
     expect(queueFor('core.notification.email_requested')).toBe('notifications');
     expect(queueFor('core.settings.updated')).toBe('integrations');
     expect(queueFor('core.file.scan_requested')).toBe('files');
+    expect(queueFor('contracts.occurrence.critical_registered')).toBe('alerts');
   });
 });
 

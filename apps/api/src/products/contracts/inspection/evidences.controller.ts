@@ -60,17 +60,65 @@ export const EVIDENCE_MIME_TYPES = [
 
 const multipart = z.object({ dados: z.string().max(5000).optional() });
 
-interface InspectionRef extends Record<string, unknown> {
+/** Registros que recebem evidência e em que situações aceitam anexar ou cancelar. */
+const TARGETS = {
+  inspection: {
+    table: 'inspections',
+    column: 'inspection_id',
+    open: ['em_andamento'],
+    notFound: 'Inspeção não encontrada.',
+    closed: 'Evidências são anexadas ou canceladas com a inspeção em andamento.',
+  },
+  occurrence: {
+    table: 'contract_occurrences',
+    column: 'occurrence_id',
+    open: ['aberta', 'em_analise', 'aguardando_manifestacao', 'em_tratamento', 'reaberta'],
+    notFound: 'Ocorrência não encontrada.',
+    closed: 'Ocorrência resolvida, encerrada ou cancelada não recebe nem perde evidências.',
+  },
+  corrective_action: {
+    table: 'corrective_actions',
+    column: 'corrective_action_id',
+    open: ['pendente', 'em_andamento'],
+    notFound: 'Providência não encontrada.',
+    closed: 'Providência concluída ou cancelada não recebe nem perde evidências.',
+  },
+  communication: {
+    table: 'occurrence_communications',
+    column: 'communication_id',
+    // Comprovantes de envio, aviso de recebimento e a resposta do fornecedor entram depois.
+    open: [
+      'rascunho',
+      'aguardando_aprovacao',
+      'aprovada',
+      'enviada',
+      'recebida',
+      'respondida',
+      'prazo_esgotado',
+    ],
+    notFound: 'Comunicação não encontrada.',
+    closed: 'Comunicação cancelada não recebe nem perde evidências.',
+  },
+  measurement: {
+    table: 'contract_measurements',
+    column: 'measurement_id',
+    open: ['rascunho', 'devolvida'],
+    notFound: 'Medição não encontrada.',
+    closed: 'Evidências da medição mudam só com ela em elaboração ou devolvida.',
+  },
+} as const;
+type TargetKind = keyof typeof TARGETS;
+
+interface TargetRef extends Record<string, unknown> {
   id: string;
   contract_id: string;
   status: string;
-  number: number;
-  year: number;
 }
 
 /**
- * Evidências da fiscalização (fase 05): fotos e documentos anexados à inspeção ou a uma resposta
- * do checklist, com a inspeção em andamento. O formato é reconhecido pelo conteúdo; documentos com
+ * Evidências da fiscalização (fase 05): fotos e documentos anexados à inspeção (ou a uma
+ * resposta do checklist), à ocorrência, à providência, à comunicação ou à medição, enquanto o
+ * registro está aberto. O formato é reconhecido pelo conteúdo; documentos com
  * macros são recusados. A localização só fica guardada com o consentimento de quem envia: sem ele,
  * os metadados embutidos na foto (EXIF/XMP) são retirados antes de guardar, e ficam registrados
  * os dois hashes, do arquivo recebido e do guardado. Com o antivírus ligado, o download só é
@@ -93,10 +141,43 @@ export class EvidencesController {
     @CurrentTenant() tenant: TenantRequestContext,
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{ items: EvidenceSummary[] }> {
-    return this.tenantDb.run(tenant, async (tx) => {
-      await this.loadInspection(tx, tenant, id);
-      return { items: await listEvidences(tx, inspectionEvidenceFilter(id)) };
-    });
+    return this.listOf(tenant, 'inspection', id);
+  }
+
+  @Get('occurrences/:id/evidences')
+  @RequirePermission(READ)
+  listOccurrence(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.listOf(tenant, 'occurrence', id);
+  }
+
+  @Get('corrective-actions/:id/evidences')
+  @RequirePermission(READ)
+  listAction(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.listOf(tenant, 'corrective_action', id);
+  }
+
+  @Get('communications/:id/evidences')
+  @RequirePermission(READ)
+  listCommunication(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.listOf(tenant, 'communication', id);
+  }
+
+  @Get('measurements/:id/evidences')
+  @RequirePermission(READ)
+  listMeasurement(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.listOf(tenant, 'measurement', id);
   }
 
   /**
@@ -115,6 +196,87 @@ export class EvidencesController {
     @Body() raw: unknown,
     @UploadedFile() file: Express.Multer.File | undefined,
   ): Promise<EvidenceSummary> {
+    return this.attach(tenant, 'inspection', id, raw, file);
+  }
+
+  @Post('occurrences/:id/evidences')
+  @RequirePermission(MANAGE)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('arquivo', { limits: { fileSize: EVIDENCE_MAX_BYTES + 1, files: 1 } }),
+  )
+  createOccurrence(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() raw: unknown,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.attach(tenant, 'occurrence', id, raw, file);
+  }
+
+  @Post('corrective-actions/:id/evidences')
+  @RequirePermission(MANAGE)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('arquivo', { limits: { fileSize: EVIDENCE_MAX_BYTES + 1, files: 1 } }),
+  )
+  createAction(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() raw: unknown,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.attach(tenant, 'corrective_action', id, raw, file);
+  }
+
+  @Post('communications/:id/evidences')
+  @RequirePermission(MANAGE)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('arquivo', { limits: { fileSize: EVIDENCE_MAX_BYTES + 1, files: 1 } }),
+  )
+  createCommunication(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() raw: unknown,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.attach(tenant, 'communication', id, raw, file);
+  }
+
+  @Post('measurements/:id/evidences')
+  @RequirePermission(MANAGE)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('arquivo', { limits: { fileSize: EVIDENCE_MAX_BYTES + 1, files: 1 } }),
+  )
+  createMeasurement(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() raw: unknown,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ) {
+    return this.attach(tenant, 'measurement', id, raw, file);
+  }
+
+  private listOf(tenant: TenantRequestContext, kind: TargetKind, id: string) {
+    return this.tenantDb.run(tenant, async (tx) => {
+      await this.loadTarget(tx, tenant, kind, id);
+      const filter =
+        kind === 'inspection'
+          ? inspectionEvidenceFilter(id)
+          : sql`e.${sql.raw(TARGETS[kind].column)} = ${id}`;
+      return { items: await listEvidences(tx, filter) };
+    });
+  }
+
+  private attach(
+    tenant: TenantRequestContext,
+    kind: TargetKind,
+    id: string,
+    raw: unknown,
+    file: Express.Multer.File | undefined,
+  ): Promise<EvidenceSummary> {
     const { dados } = parseBody(multipart, raw);
     let parsed: unknown = {};
     if (dados) {
@@ -126,8 +288,11 @@ export class EvidencesController {
     }
     const body = parseBody(evidenceCreateSchema, parsed);
     if (!file) fieldError('arquivo', 'anexe o arquivo da evidência');
+    if (body.checklistItemId && kind !== 'inspection') {
+      fieldError('checklistItemId', 'pergunta do checklist só vale para evidência de inspeção');
+    }
     return this.tenantDb.run(tenant, async (tx) => {
-      const insp = await this.loadForWrite(tx, tenant, id);
+      const target = await this.loadForWrite(tx, tenant, kind, id);
       let responseId: string | null = null;
       if (body.checklistItemId) {
         const { rows } = await tx.execute<{ id: string }>(sql`
@@ -179,11 +344,11 @@ export class EvidencesController {
 
       const { rows } = await tx.execute<{ id: string }>(sql`
         insert into contracts.inspection_evidences (tenant_id, contract_id, file_id,
-          received_sha256, description, inspection_id, checklist_response_id, captured_at,
-          location_consent, latitude, longitude, location_accuracy_m, metadata, created_by,
-          updated_by)
-        values (${tenant.tenantId}, ${insp.contract_id}, ${stored.id}, ${stored.receivedSha256},
-          ${body.description ?? null}, ${responseId ? null : id}, ${responseId},
+          received_sha256, description, ${sql.raw(responseId ? 'checklist_response_id' : TARGETS[kind].column)},
+          captured_at, location_consent, latitude, longitude, location_accuracy_m, metadata,
+          created_by, updated_by)
+        values (${tenant.tenantId}, ${target.contract_id}, ${stored.id}, ${stored.receivedSha256},
+          ${body.description ?? null}, ${responseId ?? id},
           ${evidence.capturedAt}, ${body.locationConsent}, ${evidence.latitude},
           ${evidence.longitude}, ${evidence.accuracyM}, ${JSON.stringify(evidence.metadata)}::jsonb,
           ${tenant.userId}, ${tenant.userId})
@@ -194,7 +359,8 @@ export class EvidencesController {
         entityType: 'inspection_evidence',
         entityId: evidenceId,
         after: {
-          inspectionId: id,
+          target: kind,
+          targetId: id,
           checklistItemId: body.checklistItemId ?? null,
           file: { id: stored.id, name: stored.name, sha256: stored.sha256 },
           receivedSha256: stored.receivedSha256,
@@ -235,7 +401,7 @@ export class EvidencesController {
     return new StreamableFile(file.stream);
   }
 
-  /** Cancela a evidência (com motivo), enquanto a inspeção está em andamento. */
+  /** Cancela a evidência (com motivo), enquanto o registro de origem está aberto. */
   @Post('inspection-evidences/:id/cancel')
   @RequirePermission(MANAGE)
   cancel(
@@ -246,7 +412,7 @@ export class EvidencesController {
     const body = parseBody(reasonBodySchema, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       const ev = await this.loadEvidence(tx, tenant, id);
-      await this.loadForWrite(tx, tenant, ev.inspection_id);
+      await this.loadForWrite(tx, tenant, ev.kind, ev.target_id);
       if (ev.status !== 'ativa') {
         throw new ProblemException('invalidState', 'A evidência já está cancelada.');
       }
@@ -267,34 +433,37 @@ export class EvidencesController {
 
   // -----------------------------------------------------------------------------------------
 
-  private async loadInspection(
+  private async loadTarget(
     tx: Transaction,
     tenant: TenantRequestContext,
+    kind: TargetKind,
     id: string,
-  ): Promise<InspectionRef> {
+  ): Promise<TargetRef> {
     const v = await this.access.visibility(tx, tenant);
-    const { rows } = await tx.execute<InspectionRef>(sql`
-      select i.id, i.contract_id, i.status, i.number, i.year
-      from contracts.inspections i
-      join contracts.contracts c on c.tenant_id = i.tenant_id and c.id = i.contract_id
-      where i.id = ${id} and c.deleted_at is null and ${v.where}`);
-    if (!rows[0]) throw new ProblemException('notFound', 'Inspeção não encontrada.');
+    const { rows } = await tx.execute<TargetRef>(sql`
+      select x.id, x.contract_id, x.status
+      from contracts.${sql.raw(TARGETS[kind].table)} x
+      join contracts.contracts c on c.tenant_id = x.tenant_id and c.id = x.contract_id
+      where x.id = ${id} and c.deleted_at is null and ${v.where}`);
+    if (!rows[0]) throw new ProblemException('notFound', TARGETS[kind].notFound);
     return rows[0];
   }
 
-  /** Inspeção em andamento, com designação vigente de quem anexa; trava a linha. */
-  private async loadForWrite(tx: Transaction, tenant: TenantRequestContext, id: string) {
-    const insp = await this.loadInspection(tx, tenant, id);
-    await this.access.lockForInspection(tx, tenant, insp.contract_id, MANAGE);
+  /** Registro aberto e designação vigente de quem anexa ou cancela; trava a linha. */
+  private async loadForWrite(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    kind: TargetKind,
+    id: string,
+  ) {
+    const target = await this.loadTarget(tx, tenant, kind, id);
+    await this.access.lockForInspection(tx, tenant, target.contract_id, MANAGE);
     const { rows } = await tx.execute<{ status: string }>(sql`
-      select status from contracts.inspections where id = ${id} for update`);
-    if (rows[0]!.status !== 'em_andamento') {
-      throw new ProblemException(
-        'invalidState',
-        'Evidências são anexadas ou canceladas com a inspeção em andamento.',
-      );
+      select status from contracts.${sql.raw(TARGETS[kind].table)} where id = ${id} for update`);
+    if (!(TARGETS[kind].open as readonly string[]).includes(rows[0]!.status)) {
+      throw new ProblemException('invalidState', TARGETS[kind].closed);
     }
-    return insp;
+    return target;
   }
 
   private async loadEvidence(tx: Transaction, tenant: TenantRequestContext, id: string) {
@@ -303,18 +472,32 @@ export class EvidencesController {
       id: string;
       file_id: string;
       status: string;
-      inspection_id: string;
+      inspection_id: string | null;
+      occurrence_id: string | null;
+      corrective_action_id: string | null;
+      communication_id: string | null;
+      measurement_id: string | null;
     }>(sql`
       select e.id, e.file_id, e.status,
-        coalesce(e.inspection_id, r.inspection_id) as inspection_id
+        coalesce(e.inspection_id, r.inspection_id) as inspection_id, e.occurrence_id,
+        e.corrective_action_id, e.communication_id, e.measurement_id
       from contracts.inspection_evidences e
       join contracts.contracts c on c.tenant_id = e.tenant_id and c.id = e.contract_id
       left join contracts.inspection_checklist_responses r
         on r.tenant_id = e.tenant_id and r.id = e.checklist_response_id
-      where e.id = ${id} and c.deleted_at is null and ${v.where}
-        and coalesce(e.inspection_id, r.inspection_id) is not null`);
-    if (!rows[0]) throw new ProblemException('notFound', 'Evidência não encontrada.');
-    return rows[0];
+      where e.id = ${id} and c.deleted_at is null and ${v.where}`);
+    const ev = rows[0];
+    if (!ev) throw new ProblemException('notFound', 'Evidência não encontrada.');
+    const [kind, targetId] = (
+      [
+        ['inspection', ev.inspection_id],
+        ['occurrence', ev.occurrence_id],
+        ['corrective_action', ev.corrective_action_id],
+        ['communication', ev.communication_id],
+        ['measurement', ev.measurement_id],
+      ] as [TargetKind, string | null][]
+    ).find(([, v]) => v !== null)!;
+    return { ...ev, kind, target_id: targetId! };
   }
 }
 
