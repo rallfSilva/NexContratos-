@@ -684,7 +684,7 @@ export const contractEvents = contracts.table(
     }),
     check(
       'contract_events_type_check',
-      sql`${t.type} in ('created', 'updated', 'approved', 'signed', 'published', 'validity_started', 'designation_added', 'designation_replaced', 'designation_revoked', 'document_added', 'document_replaced', 'document_cancelled', 'item_changed', 'value_entry', 'classification_changed', 'status_changed', 'suspended', 'resumed', 'closed', 'terminated', 'cancelled', 'note')`,
+      sql`${t.type} in ('created', 'updated', 'approved', 'signed', 'published', 'validity_started', 'designation_added', 'designation_replaced', 'designation_revoked', 'document_added', 'document_replaced', 'document_cancelled', 'item_changed', 'value_entry', 'classification_changed', 'status_changed', 'suspended', 'resumed', 'closed', 'terminated', 'cancelled', 'note', 'inspection_plan_approved', 'inspection_scheduled', 'inspection_completed', 'inspection_cancelled', 'occurrence_registered', 'occurrence_closed', 'communication_sent', 'corrective_action_registered', 'measurement_registered', 'measurement_attested', 'inspection_report_issued')`,
     ),
     index('contract_events_contract_idx').on(t.tenantId, t.contractId, t.occurredAt),
   ],
@@ -716,7 +716,7 @@ export const alertDeliveries = contracts.table(
     ),
     check(
       'alert_deliveries_kind_check',
-      sql`${t.alertKind} in ('contract_expiry', 'supplier_certificate')`,
+      sql`${t.alertKind} in ('contract_expiry', 'supplier_certificate', 'inspection_upcoming', 'inspection_overdue', 'corrective_action_due', 'communication_response_due', 'critical_occurrence')`,
     ),
   ],
 );

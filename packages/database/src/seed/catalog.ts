@@ -257,6 +257,98 @@ export const CONTRACTS_PERMISSIONS = [
     description: 'Configurar categorias e características contratuais',
     requiresReason: false,
   },
+  // Fase 05: fiscalização (módulo contracts.inspection)
+  {
+    code: 'contracts:inspection:read',
+    moduleCode: 'contracts.inspection',
+    description:
+      'Consultar a fiscalização (planos, inspeções, ocorrências, providências e medições)',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection:plan_manage',
+    moduleCode: 'contracts.inspection',
+    description: 'Elaborar e alterar planos de fiscalização',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection:plan_approve',
+    moduleCode: 'contracts.inspection',
+    description: 'Aprovar ou reprovar planos de fiscalização',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection:checklist_manage',
+    moduleCode: 'contracts.inspection',
+    description: 'Criar, editar, duplicar e publicar modelos de checklist',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection:perform',
+    moduleCode: 'contracts.inspection',
+    description: 'Agendar e realizar inspeções e responder checklists',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection:evidence_manage',
+    moduleCode: 'contracts.inspection',
+    description: 'Anexar e cancelar evidências',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:occurrence:create',
+    moduleCode: 'contracts.inspection',
+    description: 'Registrar e tratar ocorrências',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:occurrence:close',
+    moduleCode: 'contracts.inspection',
+    description: 'Encerrar, cancelar e reabrir ocorrências',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:communication:draft',
+    moduleCode: 'contracts.inspection',
+    description: 'Elaborar comunicações e registrar envio e manifestação',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:communication:approve',
+    moduleCode: 'contracts.inspection',
+    description: 'Aprovar comunicações para envio',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:corrective_action:manage',
+    moduleCode: 'contracts.inspection',
+    description: 'Criar, atribuir, prorrogar e concluir providências',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:measurement:create',
+    moduleCode: 'contracts.inspection',
+    description: 'Registrar medição (preparatória)',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:measurement:attest',
+    moduleCode: 'contracts.inspection',
+    description: 'Atestar ou devolver medição',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection_report:issue',
+    moduleCode: 'contracts.inspection',
+    description: 'Emitir relatórios de fiscalização',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:inspection_report:read',
+    moduleCode: 'contracts.inspection',
+    description: 'Consultar e baixar relatórios de fiscalização',
+    requiresReason: false,
+  },
 ] as const;
 
 type PermissionCode =
@@ -298,23 +390,68 @@ const CONTRACTS_OFFICE: PermissionCode[] = [
   'contracts:classification:manage',
 ];
 
+/** Fiscalização (fase 05): quem consulta, quem registra (fiscais) e quem decide (gestor). */
+const INSPECTION_READ: PermissionCode[] = [
+  'contracts:inspection:read',
+  'contracts:inspection_report:read',
+];
+/** Fiscais registram nos contratos em que estão designados (escopo D). */
+const INSPECTION_INSPECTOR: PermissionCode[] = [
+  ...INSPECTION_READ,
+  'contracts:inspection:plan_manage',
+  'contracts:inspection:perform',
+  'contracts:inspection:evidence_manage',
+  'contracts:occurrence:create',
+  'contracts:communication:draft',
+  'contracts:corrective_action:manage',
+  'contracts:measurement:create',
+  'contracts:inspection_report:issue',
+];
+/** O gestor aprova planos e comunicações, encerra ocorrências e atesta medições (não as registra). */
+const INSPECTION_MANAGER: PermissionCode[] = [
+  ...INSPECTION_READ,
+  'contracts:inspection:plan_manage',
+  'contracts:inspection:plan_approve',
+  'contracts:inspection:perform',
+  'contracts:inspection:evidence_manage',
+  'contracts:occurrence:create',
+  'contracts:occurrence:close',
+  'contracts:communication:draft',
+  'contracts:communication:approve',
+  'contracts:corrective_action:manage',
+  'contracts:measurement:attest',
+  'contracts:inspection_report:issue',
+];
+
 /**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
- * dos órgãos já existentes, a 0004 acrescenta as da fase 03 e a 0006 as da fase 04; mantenha-as
- * iguais.
+ * dos órgãos já existentes, a 0004 acrescenta as da fase 03, a 0006 as da fase 04 e a 0009 as da
+ * fase 05; mantenha-as iguais.
  */
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
-  tenant_admin: [...CONTRACTS_READ, 'contracts:contract:export', 'contracts:classification:manage'],
+  tenant_admin: [
+    ...CONTRACTS_READ,
+    'contracts:contract:export',
+    'contracts:classification:manage',
+    ...INSPECTION_READ,
+    'contracts:inspection:checklist_manage',
+  ],
   competent_authority: [
     ...CONTRACTS_READ,
     'contracts:contract:approve',
     'contracts:contract:export',
+    ...INSPECTION_READ,
   ],
-  contract_manager: CONTRACTS_ASSIGNED,
-  technical_inspector: CONTRACTS_ASSIGNED,
-  sector_inspector: CONTRACTS_ASSIGNED,
-  administrative_inspector: CONTRACTS_ASSIGNED,
-  contracts_office: CONTRACTS_OFFICE,
+  contract_manager: [...CONTRACTS_ASSIGNED, ...INSPECTION_MANAGER],
+  technical_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR],
+  sector_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR],
+  administrative_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR],
+  contracts_office: [
+    ...CONTRACTS_OFFICE,
+    ...INSPECTION_READ,
+    'contracts:inspection:checklist_manage',
+    'contracts:inspection_report:issue',
+  ],
   procurement_agent: [...CONTRACTS_READ, ...SUPPLIER_REGISTRY],
   finance: [
     'contracts:supplier:read',
@@ -324,9 +461,9 @@ export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
     'contracts:supplier_bank:read',
     'contracts:supplier_bank:manage',
   ],
-  legal: CONTRACTS_READ,
-  internal_control: [...CONTRACTS_READ, 'contracts:contract:export'],
-  viewer: CONTRACTS_READ,
+  legal: [...CONTRACTS_READ, ...INSPECTION_READ],
+  internal_control: [...CONTRACTS_READ, 'contracts:contract:export', ...INSPECTION_READ],
+  viewer: [...CONTRACTS_READ, ...INSPECTION_READ],
 };
 
 const EVERYONE: PermissionCode[] = ['core:org_unit:read', 'core:notification:read'];

@@ -64,6 +64,13 @@
       "when": 1796270778763,
       "tag": "0008_contract_alerts",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796307414171,
+      "tag": "0009_inspection",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,8 @@
 # Mapa de módulos e fases do NexContratos
 
 > **Status:** proposta da Entrega 1. Cada fase só começa quando a anterior tiver os critérios de conclusão atendidos e testados.
+>
+> **Ordem real das entregas (03/12/2026):** os prompts seguem numeração própria. PROMPT 02B e 03 cobriram cadastros e contratos, o PROMPT 04 o núcleo contratual (documentos, linha do tempo e alertas incluídos) e o **PROMPT 05 é a fiscalização** (linha 06 desta tabela: planos, checklists, inspeções, ocorrências, comunicações, providências, medição preparatória e relatórios). Aditivos, apostilamentos, garantias e atas (linha 04), ordens de serviço, sanções e mapa de obras continuam pendentes.
 
 ## 1. Fases
 

@@ -392,6 +392,8 @@ async function seedInstitutional(
 
   // Categorias e características contratuais padrão (mesma função usada pela migração 0006).
   await tx.execute(sql`select contracts.seed_default_classifications(${tenantId}::uuid)`);
+  // Modelos de checklist padrão da fiscalização (mesma função usada pela migração 0009).
+  await tx.execute(sql`select contracts.seed_default_checklists(${tenantId}::uuid)`);
 
   // Usuários (identidade global), vínculos e perfis
   const membershipByEmail = new Map<string, string>();

@@ -150,7 +150,31 @@ A migração `0006` aplica as permissões abaixo aos perfis padrão dos órgãos
 | `contracts:document:manage`       | Incluir, substituir e cancelar documentos do contrato | contracts_office                                                                |
 | `contracts:classification:manage` | Configurar categorias e características contratuais   | tenant_admin, contracts_office                                                  |
 
-Os demais módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:measurement:attest`, `contracts:payment:authorize`).
+## 3.4 Permissões da fase 05 (módulo `contracts.inspection`)
+
+A migração `0009` aplica as permissões abaixo aos perfis padrão. Fiscais e gestor gravam só nos contratos em que têm designação vigente (escopo D, conferido pela API). O gestor atesta medições mas não as registra, e os fiscais registram mas não atestam (regra `measurement_register_vs_attest`).
+
+| Código                                  | Descrição                                               | Perfis padrão                                                        |
+| --------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
+| `contracts:inspection:read`             | Consultar a fiscalização                                | todos os que consultam contratos, exceto finance e procurement_agent |
+| `contracts:inspection_report:read`      | Consultar e baixar relatórios de fiscalização           | os mesmos de `inspection:read`                                       |
+| `contracts:inspection:plan_manage`      | Elaborar e alterar planos                               | contract_manager, fiscais                                            |
+| `contracts:inspection:plan_approve`     | Aprovar ou reprovar planos                              | contract_manager                                                     |
+| `contracts:inspection:checklist_manage` | Criar, editar, duplicar e publicar modelos de checklist | tenant_admin, contracts_office                                       |
+| `contracts:inspection:perform`          | Agendar e realizar inspeções                            | contract_manager, fiscais                                            |
+| `contracts:inspection:evidence_manage`  | Anexar e cancelar evidências                            | contract_manager, fiscais                                            |
+| `contracts:occurrence:create`           | Registrar e tratar ocorrências                          | contract_manager, fiscais                                            |
+| `contracts:occurrence:close`            | Encerrar, cancelar e reabrir ocorrências                | contract_manager                                                     |
+| `contracts:communication:draft`         | Elaborar comunicações e registrar envio e manifestação  | contract_manager, fiscais                                            |
+| `contracts:communication:approve`       | Aprovar comunicações para envio                         | contract_manager                                                     |
+| `contracts:corrective_action:manage`    | Criar, atribuir, prorrogar e concluir providências      | contract_manager, fiscais                                            |
+| `contracts:measurement:create`          | Registrar medição (preparatória)                        | fiscais                                                              |
+| `contracts:measurement:attest`          | Atestar ou devolver medição                             | contract_manager                                                     |
+| `contracts:inspection_report:issue`     | Emitir relatórios de fiscalização                       | contract_manager, fiscais, contracts_office                          |
+
+"Fiscais" são os perfis technical_inspector, sector_inspector e administrative_inspector. O órgão pode mudar essas concessões por perfil, conforme o próprio regulamento.
+
+Os demais módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:payment:authorize`).
 
 ## 4. Segregação de funções (validada no servidor)
 
