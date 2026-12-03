@@ -283,6 +283,8 @@ describe('contratos: ciclo de vida', () => {
   let contractId = '';
   let supplierId = '';
   let organizationId = '';
+  let categoryId = '';
+  let version = 0;
 
   beforeAll(async () => {
     const s = await one<{ id: string }>(
@@ -294,6 +296,11 @@ describe('contratos: ciclo de vida', () => {
        where t.slug = 'exemplo-norte' and o.is_primary`,
     );
     organizationId = o.id;
+    const c = await one<{ id: string }>(
+      `select c.id from contracts.contract_categories c join core.tenants t on t.id = c.tenant_id
+       where t.slug = 'exemplo-norte' and c.code = 'servico_continuo'`,
+    );
+    categoryId = c.id;
   });
 
   it('registra rascunho com itens e audita', async () => {
@@ -305,8 +312,9 @@ describe('contratos: ciclo de vida', () => {
         supplierId,
         number: '050/2026',
         object: '[FICTÍCIO] Limpeza das escolas da rede municipal',
-        kind: 'servico_continuo',
-        modality: 'pregao',
+        categoryId,
+        procurementOrigin: 'licitacao',
+        biddingModality: 'pregao',
         startsOn: '2026-12-10',
         endsOn: '2027-12-09',
         globalValue: '120000.00',
@@ -324,6 +332,11 @@ describe('contratos: ciclo de vida', () => {
     expect(detail.body.status).toBe('draft');
     expect(detail.body.itemsTotal).toBe('120000.00');
     expect(detail.body.can).toMatchObject({ edit: true, approve: false, designate: true });
+    expect(detail.body.year).toBe(2026);
+    expect(detail.body.items[0]).toMatchObject({
+      total: '120000.00',
+      remainingQuantity: '24.0000',
+    });
 
     const audit = await one<{ n: number }>(
       `select count(*)::int as n from core.audit_logs where action = 'contract.created' and entity_id = $1`,
@@ -338,8 +351,8 @@ describe('contratos: ciclo de vida', () => {
       organizationId,
       supplierId,
       object: '[FICTÍCIO] Objeto qualquer de teste',
-      kind: 'compra',
-      modality: 'dispensa',
+      categoryId,
+      procurementOrigin: 'dispensa',
       globalValue: '10.00',
     };
     await http()
@@ -367,22 +380,30 @@ describe('contratos: ciclo de vida', () => {
     expect(ok.body.status).toBe('active');
 
     const auth = await as(CONTRATOS);
+    version = (await http().get(`/v1/contracts/${contractId}`).set(auth).expect(200)).body.version;
     const locked = await http()
       .patch(`/v1/contracts/${contractId}`)
       .set(auth)
-      .send({ globalValue: '1.00', reason: 'ajuste de valor sem aditivo' })
+      .send({ globalValue: '1.00', reason: 'ajuste de valor sem aditivo', version })
       .expect(409);
     expect(locked.body.fields).toEqual(['globalValue']);
     await http()
       .patch(`/v1/contracts/${contractId}`)
       .set(auth)
-      .send({ notes: 'Observação nova' })
+      .send({ notes: 'Observação nova', version })
       .expect(422);
-    await http()
+    const saved = await http()
       .patch(`/v1/contracts/${contractId}`)
       .set(auth)
-      .send({ notes: 'Observação nova', processNumber: 'PROC-50', reason: 'registro do processo' })
+      .send({
+        notes: 'Observação nova',
+        processNumber: 'PROC-50',
+        reason: 'registro do processo',
+        version,
+      })
       .expect(200);
+    expect(saved.body.version).toBe(version + 1);
+    version = saved.body.version;
   });
 
   it('suspende e retoma com motivo; ação inválida na situação é 409', async () => {
@@ -482,11 +503,17 @@ describe('contratos: ciclo de vida', () => {
       .send({ reason: 'rescisão por inexecução parcial' })
       .expect(201);
     expect(res.body.status).toBe('terminated');
-    await http()
+    const current = (await http().get(`/v1/contracts/${contractId}`).set(auth).expect(200)).body;
+    const late = await http()
       .patch(`/v1/contracts/${contractId}`)
       .set(auth)
-      .send({ notes: 'tarde demais', reason: 'tentativa depois da rescisão' })
+      .send({
+        notes: 'tarde demais',
+        reason: 'tentativa depois da rescisão',
+        version: current.version,
+      })
       .expect(409);
+    expect(late.body.type).toBe('urn:nexmind:problem:invalid-state');
     const actions = await owner.query<{ action: string }>(
       `select action from core.audit_logs where entity_id = $1 order by sequence`,
       [contractId],
@@ -519,8 +546,8 @@ describe('contratos: ciclo de vida', () => {
           supplierId,
           number: '060/2026',
           object: '[FICTÍCIO] Contrato para testar a segregação',
-          kind: 'compra',
-          modality: 'dispensa',
+          categoryId,
+          procurementOrigin: 'dispensa',
           startsOn: '2026-12-10',
           endsOn: '2027-01-10',
           globalValue: '500.00',

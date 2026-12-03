@@ -69,7 +69,7 @@ test('área de contratos cadastra fornecedor e registra o rascunho do contrato',
   await selectByText(page, 'Fornecedor', 'Fornecedor de Teste E2E');
   await page.getByLabel('Número do contrato').fill(number);
   await page.getByLabel('Objeto').fill('[FICTÍCIO] Fornecimento de material de expediente');
-  await page.getByLabel('Tipo').selectOption('compra');
+  await page.getByLabel('Categoria').selectOption({ label: 'Fornecimento de bens' });
   await page.getByLabel('Início da vigência').fill('2026-12-10');
   await page.getByLabel('Fim da vigência').fill('2027-12-09');
   await page.getByLabel('Valor global (R$)').fill('12.500,00');

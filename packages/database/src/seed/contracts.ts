@@ -53,6 +53,11 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     'Mucajaí',
   );
 
+  const categories = await tx
+    .select({ id: s.contractCategories.id, code: s.contractCategories.code })
+    .from(s.contractCategories);
+  const categoryIds = new Map(categories.map((c) => [c.code, c.id]));
+
   const prefeitura = refs.orgIds.get('pm')!;
   const fundoSaude = refs.orgIds.get('fms')!;
 
@@ -62,8 +67,9 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     unitKey: string;
     supplierId: string;
     object: string;
-    kind: string;
-    modality: string;
+    category: string;
+    origin: string;
+    modality: string | null;
     status: string;
     startsOn: string;
     endsOn: string;
@@ -80,8 +86,13 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
       number: v.number,
       processNumber: `PROC-${v.number}`,
       object: v.object,
-      kind: v.kind,
-      modality: v.modality,
+      year: Number(v.number.slice(-4)),
+      categoryId: categoryIds.get(v.category)!,
+      procurementOrigin: v.origin,
+      biddingModality: v.modality,
+      legalRegime: 'lei_14133',
+      legalBasis:
+        v.origin === 'licitacao' ? 'Lei nº 14.133/2021, art. 28' : 'Lei nº 14.133/2021, art. 75',
       status: v.status,
       signedOn: v.status === 'draft' ? null : v.startsOn,
       startsOn: v.startsOn,
@@ -110,7 +121,8 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     unitKey: 'semad',
     supplierId: limpeza,
     object: '[FICTÍCIO] Limpeza e conservação dos prédios da administração',
-    kind: 'servico_continuo',
+    category: 'servico_continuo',
+    origin: 'licitacao',
     modality: 'pregao',
     status: 'active',
     startsOn: day(-300),
@@ -124,7 +136,8 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     unitKey: 'semed',
     supplierId: merenda,
     object: '[FICTÍCIO] Fornecimento de gêneros para a alimentação escolar',
-    kind: 'compra',
+    category: 'fornecimento_bens',
+    origin: 'licitacao',
     modality: 'pregao',
     status: 'active',
     startsOn: day(-120),
@@ -142,7 +155,8 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     unitKey: 'semsa',
     supplierId: obras,
     object: '[FICTÍCIO] Reforma da UBS Centro',
-    kind: 'obra',
+    category: 'obra',
+    origin: 'licitacao',
     modality: 'concorrencia',
     status: 'draft',
     startsOn: day(30),
@@ -156,8 +170,9 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
     unitKey: 'semad',
     supplierId: obras,
     object: '[FICTÍCIO] Manutenção predial do paço municipal',
-    kind: 'servico_engenharia',
-    modality: 'dispensa',
+    category: 'servico_engenharia',
+    origin: 'dispensa',
+    modality: null,
     status: 'closed',
     startsOn: day(-400),
     endsOn: day(-35),

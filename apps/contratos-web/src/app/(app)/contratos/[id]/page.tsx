@@ -1,6 +1,6 @@
 import {
-  CONTRACT_KINDS,
-  CONTRACT_MODALITIES,
+  BIDDING_MODALITIES,
+  PROCUREMENT_ORIGINS,
   CONTRACT_STATUS,
   type ContractDetail,
   DESIGNATION_ROLES,
@@ -162,8 +162,11 @@ export default async function ContractPage({
             </Item>
             <Item label="Entidade contratante">{c.organization.name}</Item>
             <Item label="Unidade gestora">{c.managingUnit?.name ?? 'Não informada'}</Item>
-            <Item label="Tipo">{CONTRACT_KINDS[c.kind]}</Item>
-            <Item label="Modalidade">{CONTRACT_MODALITIES[c.modality]}</Item>
+            <Item label="Categoria">{c.category.name}</Item>
+            <Item label="Origem da contratação">
+              {PROCUREMENT_ORIGINS[c.procurementOrigin]}
+              {c.biddingModality ? ` · ${BIDDING_MODALITIES[c.biddingModality]}` : ''}
+            </Item>
             <Item label="Processo">{c.processNumber ?? '—'}</Item>
             <Item label="Assinatura">{formatDay(c.signedOn)}</Item>
             <Item label="Vigência">

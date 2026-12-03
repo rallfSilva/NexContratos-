@@ -63,6 +63,9 @@ describe('módulo de contratos no banco', () => {
     const [org] = await withTenantContext(app.db, { tenantId: NORTE }, (tx) =>
       tx.select().from(s.organizations).limit(1),
     );
+    const [category] = await withTenantContext(app.db, { tenantId: NORTE }, (tx) =>
+      tx.select().from(s.contractCategories).limit(1),
+    );
     const message = await dbError(
       withTenantContext(app.db, { tenantId: NORTE }, (tx) =>
         tx.insert(s.contractRecords).values({
@@ -71,8 +74,10 @@ describe('módulo de contratos no banco', () => {
           supplierId: sulSupplier,
           number: '999/2026',
           object: 'teste',
-          kind: 'compra',
-          modality: 'pregao',
+          year: 2026,
+          categoryId: category!.id,
+          procurementOrigin: 'licitacao',
+          biddingModality: 'pregao',
           startsOn: '2026-01-01',
           endsOn: '2026-12-31',
           globalValue: '1.00',

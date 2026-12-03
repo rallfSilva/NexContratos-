@@ -46,8 +46,9 @@ function contractBody(fd: FormData) {
     number: text(fd, 'number'),
     processNumber: text(fd, 'processNumber'),
     object: text(fd, 'object'),
-    kind: text(fd, 'kind'),
-    modality: text(fd, 'modality'),
+    categoryId: text(fd, 'categoryId'),
+    procurementOrigin: text(fd, 'procurementOrigin'),
+    biddingModality: orNull(text(fd, 'biddingModality')),
     signedOn: orNull(text(fd, 'signedOn')),
     startsOn: text(fd, 'startsOn'),
     endsOn: text(fd, 'endsOn'),
@@ -75,14 +76,19 @@ export async function updateContract(_prev: FormState, fd: FormData): Promise<Fo
   const id = text(fd, 'id');
   const draft = text(fd, 'status') === 'draft';
   const reason = text(fd, 'reason');
+  const version = Number(text(fd, 'version'));
   const body = draft
-    ? { ...contractBody(fd), ...(reason ? { reason } : {}) }
+    ? { ...contractBody(fd), version, ...(reason ? { reason } : {}) }
     : {
         managingUnitId: orNull(text(fd, 'managingUnitId')),
         processNumber: text(fd, 'processNumber'),
+        categoryId: text(fd, 'categoryId'),
+        procurementOrigin: text(fd, 'procurementOrigin'),
+        biddingModality: orNull(text(fd, 'biddingModality')),
         signedOn: orNull(text(fd, 'signedOn')),
         notes: text(fd, 'notes'),
         reason,
+        version,
       };
   try {
     await api(`/v1/contracts/${encodeURIComponent(id)}`, {

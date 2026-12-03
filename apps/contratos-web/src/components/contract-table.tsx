@@ -52,7 +52,7 @@ export function ContractTable({
               ) : null}
             </Td>
             <Td className="text-right whitespace-nowrap tabular-nums">
-              {formatMoney(c.globalValue)}
+              {formatMoney(c.currentValue)}
             </Td>
             <Td>
               <Badge tone={CONTRACT_STATUS_TONE[c.status]}>{CONTRACT_STATUS[c.status]}</Badge>
