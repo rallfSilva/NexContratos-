@@ -268,4 +268,16 @@ describe('brasão do órgão', () => {
     expect(removed.status).toBe(200);
     expect((await t.get(ADMIN, '/v1/organization/coat-of-arms')).status).toBe(404);
   });
+
+  it('a configuração genérica não aponta o brasão para outro arquivo', async () => {
+    const res = await request(t.app.getHttpServer())
+      .put('/v1/settings/identidade.brasao')
+      .set(await t.auth(ADMIN))
+      .send({
+        value: { fileId: '00000000-0000-4000-8000-000000000000' },
+        reason: 'Apontar para outro arquivo',
+      });
+    expect(res.status).toBe(409);
+    expect((await t.get(ADMIN, '/v1/organization/coat-of-arms')).status).toBe(404);
+  });
 });

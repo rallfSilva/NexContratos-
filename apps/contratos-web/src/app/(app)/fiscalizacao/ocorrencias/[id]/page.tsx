@@ -28,6 +28,7 @@ import {
   OccurrenceEditDialog,
   OccurrenceStatusDialog,
 } from '../../record-dialogs';
+import { ReportsCard } from '../../relatorios/reports-card';
 import { contractTeam } from '../../team';
 import { occurrenceStep, updateOccurrence } from '../actions';
 
@@ -292,6 +293,11 @@ export default async function OccurrencePage({
               </div>
             ) : null}
           </Card>
+          <ReportsCard
+            filter={{ occurrenceId: o.id }}
+            newHref={`/fiscalizacao/relatorios/novo?ocorrencia=${o.id}`}
+            canIssue={can(me, 'contracts:inspection_report:issue')}
+          />
           <HistoryList entries={o.history} labels={OCCURRENCE_STATUS} createdLabel="Registrada" />
         </div>
       </div>

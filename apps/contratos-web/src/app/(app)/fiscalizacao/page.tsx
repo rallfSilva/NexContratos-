@@ -54,6 +54,12 @@ export default async function InspectionCenterPage() {
             <Link href="/fiscalizacao/planos" className={buttonClass('ghost')}>
               Planos
             </Link>
+            <Link href="/fiscalizacao/medicoes" className={buttonClass('ghost')}>
+              Medições
+            </Link>
+            <Link href="/fiscalizacao/relatorios" className={buttonClass('ghost')}>
+              Relatórios
+            </Link>
             <Link href="/fiscalizacao/roteiros" className={buttonClass('ghost')}>
               Roteiros
             </Link>

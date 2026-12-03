@@ -3,16 +3,22 @@ import { Problem } from '@/components/problem';
 import { api } from '@/lib/api';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
+import { ReasonAction } from '@/components/reason-action';
 import { updateSetting } from './actions';
+import { removeCoatOfArms, uploadCoatOfArms } from './coat-actions';
+import { CoatOfArmsForm } from './coat-of-arms-form';
+
+/** Configurações com tela própria (não aparecem na lista genérica). */
+const COAT_OF_ARMS = 'identidade.brasao';
 
 export const metadata = { title: 'Configurações · NexContratos' };
 
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ok?: string; erro?: string; chave?: string }>;
+  searchParams: Promise<{ ok?: string; erro?: string; chave?: string; brasao?: string }>;
 }) {
-  const { ok, erro, chave } = await searchParams;
+  const { ok, erro, chave, brasao } = await searchParams;
   const me = await getMe();
   const canEdit = can(me, 'core:settings:update');
   const result = await load(() =>
@@ -21,6 +27,9 @@ export default async function SettingsPage({
     ),
   );
   if (result.error) return <Problem error={result.error} />;
+  const coat = result.data.items.find((s) => s.key === COAT_OF_ARMS)?.value as
+    { name?: string; sha256?: string } | undefined;
+  const settings = result.data.items.filter((s) => s.key !== COAT_OF_ARMS);
 
   return (
     <>
@@ -45,8 +54,60 @@ export default async function SettingsPage({
         </p>
       ) : null}
 
+      {brasao ? (
+        <p
+          role="status"
+          className="mb-4 rounded-lg border border-ok-line bg-ok-soft px-4 py-3 text-sm text-ok-fg"
+        >
+          ✓ {brasao === 'removido' ? 'Brasão removido.' : 'Brasão atualizado.'} A alteração ficou
+          registrada na auditoria.
+        </p>
+      ) : null}
+
+      <Card className="mb-6 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="text-base font-semibold text-heading">Brasão do órgão</h2>
+            <p className="text-sm text-fg-muted">
+              Aparece no cabeçalho dos relatórios em PDF da fiscalização.
+            </p>
+          </div>
+          {coat ? (
+            // eslint-disable-next-line @next/next/no-img-element -- imagem privada servida pela própria aplicação
+            <img
+              src="/configuracoes/brasao"
+              alt="Brasão atual do órgão"
+              className="h-20 w-auto rounded border border-line bg-white p-1"
+            />
+          ) : (
+            <p className="text-sm text-fg-muted">Nenhum brasão cadastrado.</p>
+          )}
+        </div>
+        {coat?.sha256 ? (
+          <p className="mt-2 break-all font-mono text-xs text-fg-muted">
+            {coat.name} · SHA-256 {coat.sha256}
+          </p>
+        ) : null}
+        {canEdit ? (
+          <div className="mt-4 space-y-3">
+            <CoatOfArmsForm action={uploadCoatOfArms} />
+            {coat ? (
+              <ReasonAction
+                action={removeCoatOfArms}
+                fields={{}}
+                label="Remover brasão"
+                variant="ghost"
+                title="Remover o brasão"
+                description="Os próximos relatórios saem sem brasão. Os já emitidos não mudam."
+                confirmLabel="Remover"
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </Card>
+
       <div className="space-y-4">
-        {result.data.items.map((s) => (
+        {settings.map((s) => (
           <Card key={s.key} className={chave === s.key ? 'border-critical-line p-5' : 'p-5'}>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="font-mono text-sm font-semibold text-heading">{s.key}</h2>
