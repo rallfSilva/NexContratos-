@@ -195,7 +195,7 @@ export class LiquidationsController {
         const commitment = await this.commitmentOf(tx, inv.contract_id, body.commitmentId);
         await this.assertTypes(tx, body.withholdings, 'withholdings');
         if (body.fileId) await this.assertFile(tx, body.fileId);
-        const warnings: string[] = [];
+        const warnings: string[] = await this.checkRates(tx, body.withholdings);
         if (
           commitment.year < Number(body.liquidatedOn.slice(0, 4)) &&
           commitment.rp_status === 'nao_inscrito'
@@ -265,13 +265,14 @@ export class LiquidationsController {
       await financeGuard(
         this.insertWithholdings(tx, tenant, id, l.contract_id, body.withheldOn, body.withholdings),
       );
+      const warnings = await this.checkRates(tx, body.withholdings);
       await this.audit.record(tx, tenant, {
         action: 'liquidation.withholdings_added',
         entityType: 'liquidation',
         entityId: id,
         after: body,
       });
-      return { id, warnings: [] };
+      return { id, warnings };
     });
   }
 
@@ -421,6 +422,23 @@ export class LiquidationsController {
           ${w.baseAmount}, ${w.rate ?? null}, ${w.amount}, ${withheldOn}, ${w.notes ?? null},
           ${tenant.userId})`);
     }
+  }
+
+  /** Confere base × alíquota ≈ valor (tolerância de 5 centavos); só avisa. */
+  private async checkRates(tx: Transaction, items: WithholdingInput[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const [i, w] of items.entries()) {
+      if (!w.rate) continue;
+      const { rows } = await tx.execute<{ expected: string; off: boolean }>(sql`
+        select round(${w.baseAmount}::numeric * ${w.rate}::numeric / 100, 2)::text as expected,
+          abs(round(${w.baseAmount}::numeric * ${w.rate}::numeric / 100, 2) - ${w.amount}::numeric) > 0.05 as off`);
+      if (rows[0]?.off) {
+        out.push(
+          `Retenção ${i + 1}: base × alíquota dá ${brl(rows[0].expected)}, mas o valor informado é ${brl(w.amount)}. Confira antes de seguir.`,
+        );
+      }
+    }
+    return out;
   }
 
   private async assertTypes(tx: Transaction, items: WithholdingInput[], field: string) {

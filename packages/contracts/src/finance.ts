@@ -930,3 +930,141 @@ export interface ContractFinance {
   warnings: string[];
   disclaimer: string;
 }
+
+// ---------------------------------------------------------------------------
+// Relatórios, painel e configurações (entrega 6)
+// ---------------------------------------------------------------------------
+
+export const FINANCE_REPORT_KINDS = {
+  financeiro_contrato: 'Resumo financeiro do contrato',
+  financeiro_empenhos: 'Empenhos e movimentações',
+  financeiro_notas: 'Notas fiscais',
+  financeiro_liquidacoes: 'Liquidações, retenções e glosas',
+  financeiro_pagamentos: 'Pagamentos e fila em ordem cronológica',
+  financeiro_execucao: 'Execução financeira consolidada',
+} as const;
+export type FinanceReportKind = keyof typeof FINANCE_REPORT_KINDS;
+
+export const financeReportRequestSchema = z
+  .object({
+    kind: z.enum(keys(FINANCE_REPORT_KINDS), { message: 'relatório inválido' }),
+    contractId: z.uuid('contrato inválido').nullable().optional(),
+    organizationId: z.uuid('entidade inválida').nullable().optional(),
+    year: z.coerce.number().int().min(2000).max(2200).nullable().optional(),
+    periodStart: isoDate.nullable().optional(),
+    periodEnd: isoDate.nullable().optional(),
+  })
+  .refine((v) => v.kind !== 'financeiro_contrato' || v.contractId, {
+    message: 'escolha o contrato',
+    path: ['contractId'],
+  })
+  .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, {
+    message: 'o fim do período não pode ser antes do início',
+    path: ['periodEnd'],
+  });
+export type FinanceReportRequestInput = z.infer<typeof financeReportRequestSchema>;
+
+export const financeReportListQuerySchema = z.object({
+  kind: z.enum(keys(FINANCE_REPORT_KINDS)).optional(),
+  contractId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export interface FinanceReportSummary {
+  id: string;
+  kind: FinanceReportKind;
+  title: string;
+  status: 'pendente' | 'emitido' | 'falhou';
+  statusReason: string | null;
+  contract: { id: string; number: string } | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  filters: { organizationId: string | null; year: number | null };
+  verificationCode: string;
+  requestedBy: string | null;
+  createdAt: string;
+  issuedAt: string | null;
+  sizeBytes: number | null;
+}
+
+export const FINANCE_SITUATIONS = {
+  regular: 'Regular',
+  empenho_insuficiente: 'Empenho insuficiente',
+  nota_parada: 'Nota parada além do prazo',
+  pagamento_vencido: 'Pagamento vencido',
+} as const;
+export type FinanceSituation = keyof typeof FINANCE_SITUATIONS;
+
+export const financeDashboardQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2200).optional(),
+  organizationId: z.uuid().optional(),
+  unitId: z.uuid().optional(),
+  supplierId: z.uuid().optional(),
+  contractId: z.uuid().optional(),
+  situation: z.enum(keys(FINANCE_SITUATIONS)).optional(),
+});
+
+export interface FinanceDashboardContract {
+  id: string;
+  number: string;
+  supplierName: string;
+  organizationName: string;
+  unitName: string | null;
+  situations: FinanceSituation[];
+  lastValueEntryOn: string | null;
+  balance: ContractFinancialBalance;
+  /** Exercício filtrado (ou o atual): empenhado, liquidado, pago e saldo de empenho. */
+  yearCommitted: string;
+  yearLiquidated: string;
+  yearPaid: string;
+  yearAvailable: string;
+}
+
+export interface FinanceDashboard {
+  year: number;
+  totals: ContractFinancialBalance & {
+    yearCommitted: string;
+    yearLiquidated: string;
+    yearPaid: string;
+    yearAvailable: string;
+  };
+  situations: Record<FinanceSituation, number>;
+  contracts: FinanceDashboardContract[];
+  pendingInvoices: number;
+  pendingGlosas: number;
+  disclaimer: string;
+}
+
+/** Prazos e percentuais do órgão para o painel, a fila e os alertas. */
+export interface FinanceSettings {
+  /** Dias para a conferência da nota recebida. */
+  invoiceReviewDays: number;
+  /** Dias para o atesto depois do encaminhamento. */
+  invoiceAttestDays: number;
+  /** Dias para o pagamento depois da exigibilidade. */
+  paymentDays: number;
+  /** Aviso quando o saldo do empenho fica abaixo deste percentual. */
+  commitmentLowBalancePct: number;
+  /** Dias para analisar a glosa proposta. */
+  glosaAnalysisDays: number;
+  /** Data de exigibilidade da fila cronológica. */
+  queueBasis: 'liquidacao' | 'atesto';
+}
+
+export const FINANCE_SETTINGS_DEFAULTS: FinanceSettings = {
+  invoiceReviewDays: 5,
+  invoiceAttestDays: 5,
+  paymentDays: 30,
+  commitmentLowBalancePct: 10,
+  glosaAnalysisDays: 10,
+  queueBasis: 'liquidacao',
+};
+
+export const financeSettingsSchema = z.object({
+  invoiceReviewDays: z.number().int().min(1).max(180),
+  invoiceAttestDays: z.number().int().min(1).max(180),
+  paymentDays: z.number().int().min(1).max(365),
+  commitmentLowBalancePct: z.number().int().min(1).max(90),
+  glosaAnalysisDays: z.number().int().min(1).max(180),
+  queueBasis: z.enum(['liquidacao', 'atesto']),
+});

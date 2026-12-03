@@ -1,3 +1,9 @@
+import {
+  FINANCE_SETTINGS_DEFAULTS,
+  financeSettingsSchema,
+  type FinanceSettings,
+} from '@nexmind/contracts';
+import { type Transaction, sql } from '@nexmind/database';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { dbConstraint } from '../inspection/shared';
 
@@ -105,3 +111,21 @@ export function brl(value: string): string {
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   return `${negative ? '-' : ''}R$ ${grouped},${cents}`;
 }
+
+/** Prazos e percentuais do órgão (`core.tenant_settings`, chave `contratos.financeiro`). */
+export async function readFinanceSettings(tx: Transaction): Promise<FinanceSettings> {
+  const { rows } = await tx.execute<{ value: unknown }>(sql`
+    select value from core.tenant_settings where key = ${FINANCE_SETTINGS_KEY}`);
+  const parsed = financeSettingsSchema.partial().safeParse(rows[0]?.value ?? {});
+  return { ...FINANCE_SETTINGS_DEFAULTS, ...(parsed.success ? parsed.data : {}) };
+}
+
+export const FINANCE_SETTINGS_KEY = 'contratos.financeiro';
+
+/** Data de exigibilidade da liquidação `l` (com a nota `i`) conforme a configuração do órgão. */
+export const exigibility = (basis: FinanceSettings['queueBasis']) =>
+  basis === 'atesto'
+    ? sql`coalesce((i.attested_at at time zone coalesce(
+        (select t.timezone from core.tenants t where t.id = i.tenant_id), 'America/Sao_Paulo'))::date,
+        l.liquidated_on)`
+    : sql`l.liquidated_on`;

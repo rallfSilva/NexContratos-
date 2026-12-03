@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { runFinanceAlerts } from './finance-alerts.js';
 import { runInspectionAlerts } from './inspection-alerts.js';
 
 /**
@@ -44,6 +45,8 @@ export interface TenantAlertResult {
   skipped?: 'module_disabled';
   notifications: number;
   emails: number;
+  /** Chaves de idempotência vencidas apagadas na limpeza diária. */
+  purgedIdempotencyKeys?: number;
 }
 
 export interface AlertRunResult {
@@ -216,7 +219,12 @@ export async function deliver(
       | 'inspection_overdue'
       | 'corrective_action_due'
       | 'communication_response_due'
-      | 'critical_occurrence';
+      | 'critical_occurrence'
+      | 'invoice_pending'
+      | 'commitment_low_balance'
+      | 'commitment_insufficient'
+      | 'payment_due'
+      | 'glosa_pending';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -284,12 +292,19 @@ export async function runTenantAlerts(
   try {
     await client.query('begin');
     await client.query("select set_config('app.tenant_id', $1, true)", [tenantId]);
-    const mod = await client.query<{ alerts: boolean; inspection: boolean }>(
+    // Limpeza diária das chaves de idempotência vencidas (guardadas por 24 horas).
+    const purged = await client.query(
+      'delete from contracts.idempotency_keys where expires_at <= $1::timestamptz',
+      [now.toISOString()],
+    );
+    result.purgedIdempotencyKeys = purged.rowCount ?? 0;
+    const mod = await client.query<{ alerts: boolean; inspection: boolean; finance: boolean }>(
       `select core.module_enabled('contracts.alerts') as alerts,
-         core.module_enabled('contracts.inspection') as inspection`,
+         core.module_enabled('contracts.inspection') as inspection,
+         core.module_enabled('contracts.finance') as finance`,
     );
     const modules = mod.rows[0];
-    if (modules?.alerts !== true && modules?.inspection !== true) {
+    if (modules?.alerts !== true && modules?.inspection !== true && modules?.finance !== true) {
       await client.query('commit');
       return { ...result, skipped: 'module_disabled' };
     }
@@ -310,6 +325,14 @@ export async function runTenantAlerts(
 
     if (modules.inspection) {
       const r = await runInspectionAlerts(client, tenantId, today, {
+        email: settings.email,
+        appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
+    }
+    if (modules.finance) {
+      const r = await runFinanceAlerts(client, tenantId, today, {
         email: settings.email,
         appUrl,
       });

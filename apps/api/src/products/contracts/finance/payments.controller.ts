@@ -11,6 +11,7 @@ import {
   type PaymentQueueEntry,
   type PaymentStatus,
   type PaymentSummary,
+  type FinanceSettings,
 } from '@nexmind/contracts';
 import { type SQL, type Transaction, sql } from '@nexmind/database';
 import { RequireModule, RequirePermission } from '../../../common/policy/access-policy.decorators';
@@ -25,7 +26,7 @@ import { ContractAccess } from '../contract-access.service';
 import { ContractTimeline } from '../contract-timeline.service';
 import { IdempotencyService } from '../inspection/idempotency.service';
 import { iso, recordHistory } from '../inspection/record-history';
-import { FINANCE_READ, br, brl, financeGuard } from './shared';
+import { FINANCE_READ, br, brl, exigibility, financeGuard, readFinanceSettings } from './shared';
 
 const PAY = 'contracts:payment:create';
 const OUT_OF_ORDER = 'contracts:payment:out_of_order';
@@ -35,16 +36,18 @@ const OUT_OF_ORDER = 'contracts:payment:out_of_order';
  * por entidade e fonte de recurso, na ordem da data da liquidação (exigibilidade). Calculada sem
  * o filtro de visibilidade do usuário, para que a posição seja a mesma para todos.
  */
-const QUEUE = sql`
+const queueSql = (basis: FinanceSettings['queueBasis']) => sql`
   select l.id as liquidation_id, l.document_number, l.liquidated_on::text as liquidated_on,
+    (${exigibility(basis)})::text as due_basis_on,
     c.organization_id, e.funding_source, l.contract_id, l.invoice_id, l.commitment_id,
     b.to_pay_amount,
     row_number() over (
       partition by c.organization_id, coalesce(e.funding_source, '')
-      order by l.liquidated_on, l.created_at, l.id
+      order by ${exigibility(basis)}, l.created_at, l.id
     )::int as position
   from contracts.liquidations l
   join contracts.liquidation_balances b on b.liquidation_id = l.id
+  join contracts.invoices i on i.tenant_id = l.tenant_id and i.id = l.invoice_id
   join contracts.commitments e on e.tenant_id = l.tenant_id and e.id = l.commitment_id
   join contracts.contracts c on c.tenant_id = l.tenant_id and c.id = l.contract_id
   where l.status = 'registrada' and b.to_pay_amount > 0 and c.deleted_at is null`;
@@ -175,7 +178,7 @@ export class PaymentsController {
         commitment_year: number;
         to_pay_amount: string;
       }>(sql`
-        with q as (${QUEUE})
+        with q as (${queueSql((await readFinanceSettings(tx)).queueBasis)})
         select q.position, q.organization_id, o.name as organization_name, q.funding_source,
           q.liquidation_id, q.document_number, q.liquidated_on, q.contract_id,
           c.number as contract_number, s.name as supplier_name, q.invoice_id,
@@ -343,7 +346,7 @@ export class PaymentsController {
   /** Liquidações à frente na fila da mesma entidade e fonte de recurso. */
   private async ahead(tx: Transaction, liquidationId: string) {
     const { rows } = await tx.execute<{ count: number; first: string | null }>(sql`
-      with q as (${QUEUE}),
+      with q as (${queueSql((await readFinanceSettings(tx)).queueBasis)}),
       me as (select * from q where liquidation_id = ${liquidationId})
       select count(q.*)::int as count,
         (array_agg(q.document_number order by q.position))[1] as first

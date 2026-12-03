@@ -1,5 +1,11 @@
 import type { PoolClient } from 'pg';
 import {
+  FINANCE_REPORT_NOTICE,
+  type FinanceReportKind,
+  type ReportSection,
+  buildFinanceReport,
+} from '@nexmind/database/reports';
+import {
   type DocumentInfo,
   type Letterhead,
   br,
@@ -15,14 +21,22 @@ import {
 /** Pedido de relatório como está no banco. */
 export interface ReportRequest {
   id: string;
-  kind: 'inspecao' | 'ocorrencia' | 'providencias' | 'fotografico' | 'consolidado';
+  kind:
+    'inspecao' | 'ocorrencia' | 'providencias' | 'fotografico' | 'consolidado' | FinanceReportKind;
   title: string;
+  /** Obrigatório nos relatórios da fiscalização; opcional nos financeiros. */
   contract_id: string;
   inspection_id: string | null;
   occurrence_id: string | null;
   period_start: string | null;
   period_end: string | null;
-  filters: { inspectorMembershipId?: string | null; onlyNonConformities?: boolean };
+  filters: {
+    inspectorMembershipId?: string | null;
+    onlyNonConformities?: boolean;
+    organizationId?: string | null;
+    year?: number | null;
+    contractIds?: string[] | null;
+  };
   verification_code: string;
   created_by: string | null;
 }
@@ -828,12 +842,113 @@ async function consolidatedBody(client: PoolClient, r: ReportRequest, tz: string
   ].join('');
 }
 
+// ------------------------------------------------------------------------------------------
+// Relatórios financeiros (fase 06): dados montados em @nexmind/database/reports
+
+const brl = (v: string) => {
+  const negative = v.startsWith('-');
+  const [int = '0', frac = ''] = v.replace('-', '').split('.');
+  return `${negative ? '-' : ''}R$ ${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${(frac + '00').slice(0, 2)}`;
+};
+
+function sectionTable(s: ReportSection): string {
+  const rows = s.rows.map((row) =>
+    row.map((cell, i) => {
+      if (cell === null) return null;
+      const kind = s.columns[i]?.kind;
+      if (kind === 'money') return `<span class="num">${esc(brl(String(cell)))}</span>`;
+      if (kind === 'date') return esc(br(String(cell)));
+      return esc(cell);
+    }),
+  );
+  return (
+    table(
+      s.columns.map((c) => c.label),
+      rows,
+      s.empty,
+    ) + (s.note ? `<p class="muted">${esc(s.note)}</p>` : '')
+  );
+}
+
+async function financeReportHtml(
+  client: PoolClient,
+  r: ReportRequest,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const data = await buildFinanceReport(
+    async <T>(text: string, params: unknown[]) => (await client.query(text, params)).rows as T[],
+    {
+      kind: r.kind as FinanceReportKind,
+      contractId: r.contract_id ?? null,
+      organizationId: r.filters.organizationId ?? null,
+      year: r.filters.year ?? null,
+      periodStart: r.period_start,
+      periodEnd: r.period_end,
+      contractIds: r.filters.contractIds ?? null,
+    },
+  );
+  const org = await one<{
+    legal_name: string;
+    cnpj: string | null;
+    city: string | null;
+    uf: string | null;
+    timezone: string | null;
+  }>(
+    client,
+    `select o.legal_name, o.cnpj, o.city, o.uf, t.timezone
+     from core.organizations o join core.tenants t on t.id = o.tenant_id where o.id = $1`,
+    [data.organizationId],
+  );
+  const tz = org?.timezone || 'America/Sao_Paulo';
+  const issuer = await one<{ name: string } | undefined>(
+    client,
+    'select full_name as name from core.users where id = $1',
+    [r.created_by],
+  );
+  const setting = await many<{ file_id: string | null }>(
+    client,
+    `select value->>'fileId' as file_id from core.tenant_settings where key = 'identidade.brasao'`,
+    [],
+  );
+  const fileId = setting[0]?.file_id;
+  const head: Letterhead = {
+    legalName: org?.legal_name ?? '',
+    cnpj: org?.cnpj ?? null,
+    city: org?.city ?? null,
+    uf: org?.uf ?? null,
+    coatOfArms: fileId ? await ctx.image(fileId) : null,
+  };
+  const info: DocumentInfo = {
+    title: r.title,
+    verificationCode: r.verification_code,
+    issuedAt: ctx.now,
+    issuedBy: issuer?.name ?? 'usuário do sistema',
+    timezone: tz,
+    verifyPath: 'Financeiro > Relatórios > Conferir código',
+    disclaimer: FINANCE_REPORT_NOTICE,
+  };
+  const body =
+    (data.facts.length ? facts(data.facts.map(([k, v]) => [k, esc(v)] as [string, string])) : '') +
+    data.sections.map((s) => section(s.title, sectionTable(s))).join('');
+  const html = documentHtml(head, info, body);
+  return { html, fileName: `${slugOf(r.title)}-${r.verification_code}.pdf` };
+}
+
+const slugOf = (title: string) =>
+  title
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 80);
+
 /** Monta o HTML completo do relatório pedido. */
 export async function buildReportHtml(
   client: PoolClient,
   r: ReportRequest,
   ctx: BuildContext,
 ): Promise<{ html: string; fileName: string }> {
+  if (r.kind.startsWith('financeiro_')) return financeReportHtml(client, r, ctx);
   const head = await contractHead(client, r.contract_id);
   const tz = head.timezone || 'America/Sao_Paulo';
   const issuer = await one<{ name: string } | undefined>(

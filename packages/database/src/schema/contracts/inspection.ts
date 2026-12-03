@@ -137,6 +137,13 @@ export const REPORT_KINDS = [
   'providencias',
   'fotografico',
   'consolidado',
+  // Fase 06: relatórios financeiros (mesma emissão, código de verificação e arquivo).
+  'financeiro_contrato',
+  'financeiro_empenhos',
+  'financeiro_notas',
+  'financeiro_liquidacoes',
+  'financeiro_pagamentos',
+  'financeiro_execucao',
 ] as const;
 
 const contractFk = (name: string, t: { tenantId: AnyPgColumn; contractId: AnyPgColumn }) =>
