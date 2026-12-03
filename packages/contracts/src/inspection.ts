@@ -326,3 +326,174 @@ export interface ChecklistTemplateDetail extends ChecklistTemplateSummary {
     publishedAt: string | null;
   }[];
 }
+
+// ---------------------------------------------------------------------------
+// Inspeções
+// ---------------------------------------------------------------------------
+
+export const INSPECTION_STATUS = {
+  agendada: 'Agendada',
+  em_andamento: 'Em andamento',
+  concluida: 'Concluída',
+  cancelada: 'Cancelada',
+} as const;
+export type InspectionStatus = keyof typeof INSPECTION_STATUS;
+
+export const INSPECTION_RESULTS = {
+  conforme: 'Conforme',
+  conforme_com_ressalvas: 'Conforme com ressalvas',
+  nao_conforme: 'Não conforme',
+} as const;
+export type InspectionResult = keyof typeof INSPECTION_RESULTS;
+
+const dateTime = z.iso.datetime({ offset: true, message: 'data e hora inválidas (ISO 8601)' });
+
+export const inspectionParticipantSchema = z
+  .object({
+    membershipId: z.uuid('servidor inválido').nullable().optional(),
+    name: optionalText(200),
+    role: optionalText(200),
+  })
+  .refine((v) => !!v.membershipId || !!v.name, {
+    message: 'informe o servidor ou o nome do participante',
+    path: ['name'],
+  });
+
+export const inspectionCreateSchema = z
+  .object({
+    kind: z.enum(keys(INSPECTION_KINDS), { message: 'tipo de inspeção inválido' }),
+    scheduledStart: dateTime,
+    scheduledEnd: dateTime.nullable().optional(),
+    location: optionalText(500),
+    responsibleMembershipId: z.uuid('responsável inválido'),
+    objective: requiredText(2000, 'informe o objetivo'),
+    description: optionalText(4000),
+    checklistVersionId: z.uuid('checklist inválido').nullable().optional(),
+    participants: z.array(inspectionParticipantSchema).max(30).default([]),
+  })
+  .refine((v) => !v.scheduledEnd || v.scheduledEnd >= v.scheduledStart, {
+    message: 'o fim não pode ser antes do início',
+    path: ['scheduledEnd'],
+  });
+export type InspectionCreateInput = z.infer<typeof inspectionCreateSchema>;
+
+export const inspectionUpdateSchema = z.object({
+  scheduledEnd: dateTime.nullable().optional(),
+  location: optionalText(500),
+  responsibleMembershipId: z.uuid('responsável inválido').optional(),
+  objective: requiredText(2000, 'informe o objetivo').optional(),
+  description: optionalText(4000),
+  checklistVersionId: z.uuid('checklist inválido').nullable().optional(),
+  observations: optionalText(8000),
+  pendingIssues: optionalText(8000),
+  participants: z.array(inspectionParticipantSchema).max(30).optional(),
+});
+
+export const inspectionRescheduleSchema = z
+  .object({
+    scheduledStart: dateTime,
+    scheduledEnd: dateTime.nullable().optional(),
+    reason: reasonSchema,
+  })
+  .refine((v) => !v.scheduledEnd || v.scheduledEnd >= v.scheduledStart, {
+    message: 'o fim não pode ser antes do início',
+    path: ['scheduledEnd'],
+  });
+
+export const inspectionCompleteSchema = z.object({
+  result: z.enum(keys(INSPECTION_RESULTS), { message: 'resultado inválido' }),
+  observations: optionalText(8000),
+  pendingIssues: optionalText(8000),
+});
+
+/** Resposta a uma pergunta: um único valor, conforme o tipo da pergunta, e observação. */
+export const checklistAnswerSchema = z
+  .object({
+    conformity: z
+      .enum(keys(CONFORMITY_VALUES), { message: 'resposta inválida' })
+      .nullable()
+      .optional(),
+    booleanValue: z.boolean().nullable().optional(),
+    textValue: optionalText(4000),
+    numberValue: z
+      .string()
+      .trim()
+      .regex(/^-?\d{1,14}(\.\d{1,4})?$/, 'número inválido')
+      .nullable()
+      .optional(),
+    dateValue: isoDate.nullable().optional(),
+    observation: optionalText(4000),
+  })
+  .refine(
+    (v) =>
+      [v.conformity, v.booleanValue, v.textValue, v.numberValue, v.dateValue].filter(
+        (x) => x !== null && x !== undefined,
+      ).length <= 1,
+    { message: 'informe um único valor de resposta' },
+  );
+export type ChecklistAnswerInput = z.infer<typeof checklistAnswerSchema>;
+
+export const inspectionListQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  status: z.enum(keys(INSPECTION_STATUS)).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  responsibleMembershipId: z.uuid().optional(),
+  mine: z.enum(['true', 'false']).optional(),
+  overdue: z.enum(['true', 'false']).optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export interface InspectionSummary {
+  id: string;
+  number: number;
+  year: number;
+  contract: { id: string; number: string; supplierName: string };
+  planId: string | null;
+  kind: InspectionKind;
+  status: InspectionStatus;
+  scheduledStart: string;
+  scheduledEnd: string | null;
+  location: string | null;
+  objective: string;
+  responsible: { membershipId: string; name: string };
+  result: InspectionResult | null;
+  /** Agendada com a data já passada (sem conclusão nem cancelamento). */
+  overdue: boolean;
+}
+
+export interface InspectionChecklistItem extends ChecklistItem {
+  response: {
+    id: string;
+    conformity: ConformityValue | null;
+    booleanValue: boolean | null;
+    textValue: string | null;
+    numberValue: string | null;
+    dateValue: string | null;
+    observation: string | null;
+    answeredBy: string | null;
+    answeredAt: string;
+  } | null;
+}
+
+export interface InspectionDetail extends InspectionSummary {
+  planVersionId: string | null;
+  description: string | null;
+  observations: string | null;
+  pendingIssues: string | null;
+  statusReason: string | null;
+  startedAt: string | null;
+  completedAt: string | null;
+  version: number;
+  participants: { id: string; membershipId: string | null; name: string; role: string | null }[];
+  checklist: {
+    versionId: string;
+    templateId: string;
+    templateName: string;
+    versionNumber: number;
+    items: InspectionChecklistItem[];
+  } | null;
+  /** Papéis de designação de quem consulta, para a tela mostrar só as ações possíveis. */
+  myDesignationRoles: string[];
+  history: RecordHistoryEntry[];
+}
