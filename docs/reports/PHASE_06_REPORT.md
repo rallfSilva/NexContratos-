@@ -61,7 +61,7 @@ Saldos nunca são gravados. As visões `commitment_balances`, `invoice_balances`
 
 O menu Financeiro abre:
 
-- **Painel financeiro** (`/financeiro`): totais do exercício, situações com atalho para a lista filtrada, pendências e contratos.
+- **Visão financeira** (`/financeiro`, tela "Painel financeiro"): totais do exercício, situações com atalho para a lista filtrada, pendências e contratos.
 - **Empenhos** (`/financeiro/empenhos`): lista, cadastro com distribuição por item, detalhe com saldo e movimentos, edição com restos a pagar e diálogo de movimento.
 - **Notas fiscais** (`/financeiro/notas`): lista com filtros, registro com medições cobradas e itens, passos da conferência, atesto ou devolução, edição, e os atalhos "Liquidar" e "Propor glosa".
 - **Liquidações** (`/financeiro/liquidacoes`): liquidação a partir da nota, com o valor já descontada a glosa; retenções; pagamentos; estorno.
