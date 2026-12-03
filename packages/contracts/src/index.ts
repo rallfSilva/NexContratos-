@@ -11,3 +11,4 @@ export * from './inspection.js';
 export * from './occurrences.js';
 export * from './measurements.js';
 export * from './reports.js';
+export * from './finance.js';
