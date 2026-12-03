@@ -23,6 +23,7 @@ export function queueFor(eventType: string): QueueName {
   if (eventType.startsWith('core.notification.')) return QUEUES.notifications;
   if (eventType.startsWith('core.file.')) return QUEUES.files;
   if (eventType.startsWith('contracts.occurrence.')) return QUEUES.alerts;
+  if (eventType.startsWith('contracts.report.')) return QUEUES.reports;
   return QUEUES.integrations;
 }
 

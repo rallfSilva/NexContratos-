@@ -31,6 +31,11 @@ export const envSchema = z.object({
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_ACCESS_KEY: z.string().min(1).optional(),
   S3_SECRET_KEY: z.string().min(1).optional(),
+  /** Bucket onde os relatórios em PDF são guardados (o mesmo da API). */
+  S3_BUCKET: z.string().min(3).default('nexmind-files'),
+  /** Chromium usado para gerar os PDFs; sem valor, procura nos caminhos de costume. */
+  CHROMIUM_PATH: z.string().min(1).optional(),
+  REPORT_TIMEOUT_MS: z.coerce.number().int().min(5_000).default(60_000),
   /** Servidor clamd (ClamAV). Sem ele, arquivos pendentes ficam aguardando e o job falha. */
   CLAMAV_HOST: z.string().min(1).optional(),
   CLAMAV_PORT: z.coerce.number().int().positive().default(3310),

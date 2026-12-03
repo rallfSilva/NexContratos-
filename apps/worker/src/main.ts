@@ -1,6 +1,11 @@
 import { createServer } from 'node:http';
 import type { Readable } from 'node:stream';
-import { DeleteObjectCommand, GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { createDatabase } from '@nexmind/database';
 import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
@@ -12,6 +17,8 @@ import { notifyCriticalOccurrence } from './inspection-alerts.js';
 import { createMailer, sendEmail } from './email.js';
 import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
+import { markReportFailed, processReport } from './reports/process.js';
+import { PdfRenderer, findChromium } from './reports/render.js';
 import { type OutboxEvent, relayOutbox } from './outbox-relay.js';
 import { DAILY_ALERTS_SCHEDULER, DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js';
 
@@ -168,6 +175,65 @@ const filesWorker = new Worker(
   { connection: redis, concurrency: 2 },
 );
 
+// Relatórios em PDF da fiscalização: HTML montado com os dados do órgão e impresso no Chromium.
+// Sem Chromium ou armazenamento, o job falha e é retentado; esgotadas as tentativas, o relatório
+// fica como "falhou" e quem pediu é avisado.
+const chromiumPath = findChromium(env.CHROMIUM_PATH);
+const renderer = chromiumPath ? new PdfRenderer(chromiumPath, env.REPORT_TIMEOUT_MS) : null;
+queues[QUEUES.reports] = new Queue(QUEUES.reports, {
+  connection: redis,
+  defaultJobOptions: { ...DEFAULT_JOB_OPTIONS, attempts: 3 },
+});
+const reportsWorker = new Worker(
+  QUEUES.reports,
+  async (job) => {
+    const data = job.data as { tenantId: string; payload: { reportId?: unknown } };
+    const reportId = data.payload?.reportId;
+    if (typeof reportId !== 'string') throw new UnrecoverableError('evento sem reportId');
+    if (!s3) throw new Error('armazenamento não configurado no worker');
+    if (!renderer) throw new Error('Chromium não encontrado no worker (CHROMIUM_PATH)');
+    const result = await processReport(
+      pool,
+      {
+        bucket: env.S3_BUCKET,
+        getObject: async (bucket, key) => {
+          const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          return Buffer.from(await out.Body!.transformToByteArray());
+        },
+        putObject: async (bucket, key, body, contentType) => {
+          await s3.send(
+            new PutObjectCommand({
+              Bucket: bucket,
+              Key: key,
+              Body: body,
+              ContentType: contentType,
+            }),
+          );
+        },
+        render: (html, code) => renderer.render(html, code),
+      },
+      { tenantId: data.tenantId, reportId },
+    );
+    logger.info(
+      { jobId: job.id, tenantId: data.tenantId, reportId, ...result },
+      'relatório gerado',
+    );
+    return result;
+  },
+  { connection: redis, concurrency: 1 },
+);
+reportsWorker.on('failed', (job, err) => {
+  if (!job) return;
+  const final = err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
+  const data = job.data as { tenantId: string; payload: { reportId?: unknown } };
+  if (!final || typeof data.payload?.reportId !== 'string') return;
+  void markReportFailed(
+    pool,
+    { tenantId: data.tenantId, reportId: data.payload.reportId },
+    err.message,
+  ).catch((e: unknown) => logger.error({ err: e }, 'falha ao marcar relatório como falho'));
+});
+
 // Rotina diária de alertas (vigência de contratos e certidões de fornecedores). O agendador do
 // BullMQ é único por nome: várias réplicas do worker não geram execuções duplicadas, e a tabela
 // contracts.alert_deliveries garante um aviso por marco e pessoa mesmo se a rotina repetir.
@@ -237,7 +303,13 @@ notificationsWorker.on('failed', (job, err) => {
   }
 });
 
-for (const w of [notificationsWorker, integrationsWorker, alertsWorker, filesWorker]) {
+for (const w of [
+  notificationsWorker,
+  integrationsWorker,
+  alertsWorker,
+  filesWorker,
+  reportsWorker,
+]) {
   w.on('failed', (job, err) =>
     logger.error({ jobId: job?.id, type: job?.name, err }, 'job falhou'),
   );
@@ -300,7 +372,9 @@ async function shutdown(signal: string): Promise<void> {
     integrationsWorker.close(),
     alertsWorker.close(),
     filesWorker.close(),
+    reportsWorker.close(),
   ]);
+  await renderer?.close();
   await Promise.all(Object.values(queues).map((q) => q?.close()));
   await pool.end();
   await redis.quit();

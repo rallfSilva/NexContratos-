@@ -10,6 +10,7 @@ import { FilesService } from './files/files.service';
 import { OBJECT_STORAGE, S3ObjectStorage } from './files/object-storage';
 import { IDENTITY_PROVISIONER } from './identity-provider/identity-provisioner';
 import { KeycloakAdminService } from './identity-provider/keycloak-admin.service';
+import { CoatOfArmsController } from './organization/coat-of-arms.controller';
 import { OrganizationController } from './organization/organization.controller';
 import { OrgUnitsController } from './organization/org-units.controller';
 import { UsersController } from './users/users.controller';
@@ -53,6 +54,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
     NotificationsController,
     UsersController,
     OrganizationController,
+    CoatOfArmsController,
     OrgUnitsController,
     PlatformController,
     SearchController,
