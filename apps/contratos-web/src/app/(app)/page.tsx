@@ -1,4 +1,5 @@
 import type {
+  ContractsOverview,
   DashboardAlert,
   Indicator,
   DashboardAlerts,
@@ -8,12 +9,14 @@ import type {
 import { Badge, Card, CardHeader, EmptyState, Icon, type IconName, PageHeader } from '@nexmind/ui';
 import { StatCard } from '@nexmind/ui/next';
 import Link from 'next/link';
+import { ContractsOverviewPanel } from '@/components/contracts-overview';
 import { Problem } from '@/components/problem';
+import { formatMoney } from '@/lib/contracts-ui';
 import { activityLabel } from '@/lib/activity';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
-import { getMe } from '@/lib/me';
+import { can, getMe } from '@/lib/me';
 
 export const metadata = { title: 'Painel · NexContratos' };
 
@@ -38,10 +41,13 @@ const SEVERITY: Record<
 export default async function DashboardPage() {
   const me = await getMe();
   const firstName = (me.user.name ?? me.user.email ?? '').split(' ')[0];
-  const [summary, alerts, activity] = await Promise.all([
+  const readsContracts =
+    can(me, 'contracts:contract:read') || can(me, 'contracts:contract:read_assigned');
+  const [summary, alerts, activity, overview] = await Promise.all([
     load(() => api<DashboardSummary>('/v1/dashboard/summary')),
     load(() => api<DashboardAlerts>('/v1/dashboard/alerts')),
     load(() => api<RecentActivity>('/v1/dashboard/recent-activity')),
+    readsContracts ? load(() => api<ContractsOverview>('/v1/contract-overview')) : null,
   ]);
 
   return (
@@ -163,11 +169,11 @@ export default async function DashboardPage() {
       </div>
 
       {summary.data ? <ContractIndicators items={summary.data.contracts} /> : null}
+      {overview?.data ? <ContractsOverviewPanel data={overview.data} /> : null}
     </>
   );
 }
 
-const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const CONTRACT_ICONS: Record<string, IconName> = {
   'contracts.total': 'contract',
   'contracts.active': 'check',
@@ -175,6 +181,7 @@ const CONTRACT_ICONS: Record<string, IconName> = {
   'contracts.suspended': 'alert',
   'contracts.expiring': 'tasks',
   'finance.global': 'banknote',
+  'finance.updated': 'banknote',
 };
 
 /** Indicadores do módulo de contratos: os disponíveis com número, os demais com o motivo. */
@@ -197,7 +204,9 @@ function ContractIndicators({ items }: { items: Indicator[] }) {
                 key={i.key}
                 label={i.label}
                 value={
-                  i.format === 'currency' ? brl.format(i.value) : i.value.toLocaleString('pt-BR')
+                  i.format === 'currency'
+                    ? formatMoney(i.amount ?? String(i.value))
+                    : i.value.toLocaleString('pt-BR')
                 }
                 hint={i.hint ?? undefined}
                 icon={CONTRACT_ICONS[i.key]}

@@ -14,6 +14,11 @@ export const indicatorSchema = z.discriminatedUnion('status', [
     value: z.number(),
     /** `currency`: valor em reais; padrão, contagem. */
     format: z.enum(['count', 'currency']).optional(),
+    /**
+     * Valor monetário exato em texto decimal ("1250000.50"), presente quando `format` é
+     * `currency`. É ele que a tela exibe; `value` é só uma aproximação numérica.
+     */
+    amount: z.string().optional(),
     hint: z.string().nullable(),
     href: z.string().nullable(),
   }),
@@ -128,3 +133,44 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ...INSTITUTIONAL_AUDIT_LABELS,
   ...SUPPLIER_AUDIT_LABELS,
 };
+
+// ---------------------------------------------------------------------------
+// Visão geral dos contratos (painel com dados reais)
+// ---------------------------------------------------------------------------
+export interface ContractsOverviewGroup {
+  /** Secretaria (ou unidade raiz); `null` para contratos sem unidade gestora. */
+  id: string | null;
+  name: string;
+  count: number;
+  /** Soma do valor vigente; `null` sem permissão de consultar valores. */
+  currentValue: string | null;
+}
+
+export interface ContractsOverviewStatus {
+  status: 'draft' | 'active' | 'suspended' | 'closed' | 'terminated' | 'cancelled' | 'expired';
+  count: number;
+  currentValue: string | null;
+}
+
+export interface ContractsOverviewMonth {
+  /** AAAA-MM */
+  month: string;
+  /** Contratos com início de vigência no mês (exceto rascunhos e cancelados). */
+  started: number;
+  /** Contratos com fim de vigência no mês. */
+  ending: number;
+  /** Soma do valor original dos que começaram no mês. */
+  startedValue: string | null;
+}
+
+export interface ContractsOverview {
+  generatedAt: string;
+  scope: 'all' | 'scoped' | 'assigned';
+  showValues: boolean;
+  /** Contratos vigentes e suspensos por secretaria. */
+  bySecretariat: ContractsOverviewGroup[];
+  /** Todos os contratos por situação; vigentes e suspensos com o fim no passado contam como vencidos. */
+  byStatus: ContractsOverviewStatus[];
+  /** Últimos 12 meses e os próximos 6 (fins de vigência previstos). */
+  monthly: ContractsOverviewMonth[];
+}

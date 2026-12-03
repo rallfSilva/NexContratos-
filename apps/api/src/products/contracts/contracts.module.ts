@@ -6,6 +6,7 @@ import { ContractAccess } from './contract-access.service';
 import { ContractClassificationsController } from './contract-classifications.controller';
 import { ContractDocumentsController } from './contract-documents.controller';
 import { ContractItemsController } from './contract-items.controller';
+import { ContractOverviewController } from './contract-overview.controller';
 import { ContractTimeline } from './contract-timeline.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsExtensions } from './contracts-extensions';
@@ -24,6 +25,7 @@ import { SuppliersController } from './suppliers.controller';
     ContractItemsController,
     ContractClassificationsController,
     ContractDocumentsController,
+    ContractOverviewController,
     DesignationsController,
   ],
   providers: [ContractAccess, ContractTimeline, ContractsExtensions, SupplierRegistryService],
