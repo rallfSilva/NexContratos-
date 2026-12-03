@@ -33,6 +33,9 @@ const LIMITS: Record<string, string> = {
   payments_bank_account: 'bankAccountId',
   glosas_invoice_liquidated: 'invoiceId',
   glosas_measurement_allocated: 'measurementId',
+  glosas_reversal_check: 'reversalAmount',
+  liquidations_amounts_check: 'deductionsAmount',
+  withholdings_values_check: 'withholdings',
 };
 
 /** Recusas de estado que viram 409 (o registro não aceita o ato na situação atual). */
