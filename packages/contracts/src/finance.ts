@@ -803,3 +803,130 @@ export interface GlosaDetail extends GlosaSummary {
   history: RecordHistoryEntry[];
   disclaimer: string;
 }
+
+// ---------------------------------------------------------------------------
+// Pagamentos e ordem cronológica
+// ---------------------------------------------------------------------------
+
+export const PAYMENT_STATUSES = {
+  registrado: 'Registrado',
+  estornado: 'Estornado',
+} as const;
+export type PaymentStatus = keyof typeof PAYMENT_STATUSES;
+
+export const paymentCreateSchema = z.object({
+  documentNumber: z.string().trim().min(1, 'informe o número da ordem bancária').max(50),
+  paidOn: isoDate,
+  netAmount: moneyOrZeroSchema,
+  withheldAmount: moneyOrZeroSchema.default('0'),
+  bankAccountId: z.uuid('conta inválida').nullable().optional(),
+  fundingSource: optionalText(200),
+  /** Justificativa para pagar fora da ordem cronológica (art. 141 da Lei 14.133/2021). */
+  outOfOrderReason: optionalText(2000),
+  fileId: z.uuid('arquivo inválido').nullable().optional(),
+});
+export type PaymentCreateInput = z.infer<typeof paymentCreateSchema>;
+
+export const paymentListQuerySchema = z.object({
+  contractId: z.uuid().optional(),
+  liquidationId: z.uuid().optional(),
+  status: z.enum(keys(PAYMENT_STATUSES)).optional(),
+  paidFrom: isoDate.optional(),
+  paidTo: isoDate.optional(),
+  outOfOrder: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+export interface PaymentSummary {
+  id: string;
+  documentNumber: string;
+  paidOn: string;
+  status: PaymentStatus;
+  contract: { id: string; number: string; supplierName: string };
+  liquidation: { id: string; documentNumber: string };
+  invoice: { id: string; number: string };
+  netAmount: string;
+  withheldAmount: string;
+  grossAmount: string;
+  outOfOrder: boolean;
+}
+
+export interface PaymentDetail extends PaymentSummary {
+  bankAccount: { id: string; bankCode: string; bankName: string | null; last4: string } | null;
+  fundingSource: string | null;
+  outOfOrderReason: string | null;
+  fileId: string | null;
+  statusReason: string | null;
+  reversedAt: string | null;
+  reversedBy: string | null;
+  createdBy: string | null;
+  history: RecordHistoryEntry[];
+  disclaimer: string;
+}
+
+export const paymentQueueQuerySchema = z.object({
+  organizationId: z.uuid().optional(),
+  contractId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(500).default(200),
+});
+
+/** Liquidação com saldo a pagar, na posição da fila da entidade e da fonte de recurso. */
+export interface PaymentQueueEntry {
+  position: number;
+  organization: { id: string; name: string };
+  fundingSource: string | null;
+  liquidation: { id: string; documentNumber: string; liquidatedOn: string };
+  contract: { id: string; number: string; supplierName: string };
+  invoice: { id: string; number: string };
+  commitment: { id: string; number: string; year: number };
+  toPayAmount: string;
+}
+
+// ---------------------------------------------------------------------------
+// Saldos do contrato e exercícios
+// ---------------------------------------------------------------------------
+
+export interface ContractFinancialBalance {
+  originalValue: string;
+  currentValue: string;
+  committedAmount: string;
+  reinforcements: string;
+  annulments: string;
+  attestedAmount: string;
+  glosaAmount: string;
+  invoicedAmount: string;
+  liquidatedAmount: string;
+  deductionsAmount: string;
+  withheldAmount: string;
+  paidAmount: string;
+  toCommitAmount: string;
+  commitmentBalance: string;
+  toLiquidateAmount: string;
+  toPayAmount: string;
+  contractBalance: string;
+}
+
+export interface FiscalYearBalance {
+  year: number;
+  commitments: number;
+  committedAmount: string;
+  liquidatedAmount: string;
+  paidAmount: string;
+  availableAmount: string;
+  /** Exercícios anteriores: liquidado e não pago. */
+  rpProcessedAmount: string;
+  /** Exercícios anteriores: empenhado e não liquidado. */
+  rpUnprocessedAmount: string;
+}
+
+export interface ContractFinance {
+  contract: { id: string; number: string; supplierName: string; status: string };
+  balance: ContractFinancialBalance;
+  years: FiscalYearBalance[];
+  lastValueEntryOn: string | null;
+  warnings: string[];
+  disclaimer: string;
+}
