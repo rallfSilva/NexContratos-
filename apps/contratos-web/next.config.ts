@@ -16,7 +16,7 @@ const config: NextConfig = {
   // O selo do Next em desenvolvimento cobre o botão de recolher o menu (canto inferior esquerdo).
   devIndicators: false,
   // Upload de documentos de fornecedor passa por ação de servidor (limite da API: 10 MB).
-  experimental: { serverActions: { bodySizeLimit: '11mb' } },
+  experimental: { serverActions: { bodySizeLimit: '26mb' } },
 };
 
 export default config;

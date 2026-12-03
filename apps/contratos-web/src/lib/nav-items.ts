@@ -18,7 +18,6 @@ interface Entry {
 export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; group: string }> = {
   atas: { label: 'Atas de registro de preços', icon: 'clipboard', group: 'Gestão contratual' },
   aditivos: { label: 'Aditivos e apostilamentos', icon: 'file-plus', group: 'Gestão contratual' },
-  fiscalizacoes: { label: 'Fiscalizações', icon: 'inspect', group: 'Execução' },
   ocorrencias: { label: 'Ocorrências', icon: 'siren', group: 'Execução' },
   'ordens-servico': { label: 'Ordens de serviço', icon: 'wrench', group: 'Execução' },
   medicoes: { label: 'Medições', icon: 'ruler', group: 'Execução' },
@@ -78,7 +77,16 @@ const GROUPS: { label: string; items: Entry[] }[] = [
   },
   {
     label: 'Execução',
-    items: ['fiscalizacoes', 'ocorrencias', 'ordens-servico', 'medicoes'].map(soon),
+    items: [
+      {
+        href: '/fiscalizacao',
+        label: 'Fiscalização',
+        icon: 'inspect',
+        permission: 'contracts:inspection:read',
+        module: 'contracts.inspection',
+      },
+      ...['ocorrencias', 'ordens-servico', 'medicoes'].map(soon),
+    ],
   },
   {
     label: 'Financeiro',
