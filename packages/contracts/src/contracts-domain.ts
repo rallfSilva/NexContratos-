@@ -583,7 +583,24 @@ export interface Designation {
   endsOn: string | null;
   revokedAt: string | null;
   revokeReason: string | null;
+  /** Unidade de lotação do servidor no exercício da função. */
+  orgUnit: Ref | null;
+  designatedOn: string | null;
+  /** Portaria ou ato anexado aos documentos do contrato. */
+  actDocumentId: string | null;
+  /** Designação que esta substituiu (histórico de substituição). */
+  replacesDesignationId: string | null;
+  replacedByDesignationId: string | null;
+  state: DesignationState;
 }
+
+export const DESIGNATION_STATES = {
+  vigente: 'Vigente',
+  futura: 'A iniciar',
+  encerrada: 'Encerrada',
+  revogada: 'Revogada',
+} as const;
+export type DesignationState = keyof typeof DESIGNATION_STATES;
 
 export interface ContractDetail extends ContractSummary {
   version: number;
@@ -708,11 +725,23 @@ export const designationInputSchema = z
     actNumber: optionalText(100),
     startsOn: isoDate,
     endsOn: isoDate.nullable().optional(),
+    orgUnitId: z.uuid().nullable().optional(),
+    designatedOn: isoDate.nullable().optional(),
+    actDocumentId: z.uuid().nullable().optional(),
+    /**
+     * Designação vigente que esta substitui: a anterior é encerrada na véspera do início desta
+     * (sem apagar nada) e as duas ficam ligadas no histórico.
+     */
+    replacesDesignationId: z.uuid().nullable().optional(),
     reason: reasonSchema,
   })
   .refine((v) => !v.endsOn || v.endsOn >= v.startsOn, {
     message: 'o fim deve ser igual ou posterior ao início',
     path: ['endsOn'],
+  })
+  .refine((v) => !v.designatedOn || v.designatedOn <= v.startsOn, {
+    message: 'a data do ato não pode ser posterior ao início',
+    path: ['designatedOn'],
   });
 
 export const designationRevokeSchema = z.object({ reason: reasonSchema });
@@ -734,4 +763,72 @@ export interface DesignableMember {
   membershipId: string;
   name: string;
   jobTitle: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Documentos do contrato (versionados; nada é apagado)
+// ---------------------------------------------------------------------------
+export const CONTRACT_DOCUMENT_KINDS = {
+  contrato_assinado: 'Contrato assinado',
+  edital: 'Edital',
+  termo_referencia: 'Termo de referência',
+  estudo_tecnico_preliminar: 'Estudo técnico preliminar',
+  documento_formalizacao_demanda: 'Documento de formalização da demanda',
+  proposta_comercial: 'Proposta comercial',
+  planilha_custos: 'Planilha de custos',
+  parecer_juridico: 'Parecer jurídico',
+  nota_empenho: 'Nota de empenho',
+  publicacao: 'Publicação',
+  portaria_designacao: 'Portaria de designação',
+  ordem_servico: 'Ordem de serviço',
+  outro: 'Outro',
+} as const;
+export type ContractDocumentKind = keyof typeof CONTRACT_DOCUMENT_KINDS;
+
+export const CONTRACT_DOCUMENT_STATUSES = {
+  current: 'Vigente',
+  superseded: 'Substituído',
+  cancelled: 'Cancelado',
+} as const;
+export type ContractDocumentStatus = keyof typeof CONTRACT_DOCUMENT_STATUSES;
+
+/** Metadados do documento (campo `dados` do multipart; o arquivo vem em `arquivo`). */
+export const contractDocumentInputSchema = z.object({
+  kind: z.enum(keys(CONTRACT_DOCUMENT_KINDS)),
+  title: z.string().trim().min(2, 'informe o título').max(200),
+  description: optionalText(1000),
+  documentDate: isoDate.nullable().optional(),
+  /** Documento vigente que esta nova versão substitui (do mesmo contrato e do mesmo tipo). */
+  supersedesId: z.uuid().nullable().optional(),
+  reason: optionalText(500),
+});
+export type ContractDocumentInput = z.input<typeof contractDocumentInputSchema>;
+
+export const contractDocumentCancelSchema = z.object({ reason: reasonSchema });
+
+export const contractDocumentListQuerySchema = z.object({
+  todas: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+});
+
+export interface ContractDocument {
+  id: string;
+  contractId: string;
+  kind: ContractDocumentKind;
+  title: string;
+  description: string | null;
+  documentDate: string | null;
+  version: number;
+  supersedesId: string | null;
+  status: ContractDocumentStatus;
+  statusReason: string | null;
+  file: { id: string; name: string; mimeType: string; sizeBytes: number; sha256: string | null };
+  createdAt: string;
+  createdBy: string | null;
+}
+
+export interface ContractDocumentList {
+  items: ContractDocument[];
 }

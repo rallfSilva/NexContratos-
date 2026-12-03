@@ -448,3 +448,8 @@ Gatilhos novos em `contracts.contracts`:
 - `fill_contract_classification` (transição): enquanto a API grava `kind` e `modality`, deriva exercício, origem, modalidade e categoria. A migração seguinte torna `year`, `category_id` e `procurement_origin` obrigatórios e remove `kind` e `modality`.
 
 A carga da migração preenche os campos novos dos contratos existentes, grava o lançamento original dos já aprovados, a situação atual no histórico e reconstrói a linha do tempo a partir da auditoria e das designações. A função `contracts.seed_default_classifications(tenant)` é a única fonte do catálogo padrão e também é usada pelo seed.
+
+### 9.1 Limpeza e alertas (migrações 0007 e 0008)
+
+- **0007**: remove o gatilho de transição `fill_contract_classification`, torna `year`, `category_id` e `procurement_origin` obrigatórios, remove `kind` e `modality` e cria `core.unit_secretariat(uuid)` (secretaria de uma unidade) e `core.unit_subtree(uuid)` (unidade e descendentes).
+- **0008**: `contracts.alert_deliveries` guarda cada aviso da rotina diária (tipo, registro, marco em dias, `-1` para vencido, e destinatário), com chave única que impede aviso repetido; somente inserção para a aplicação. Linha do tempo, livro de valores e histórico de situação ganham o gatilho `core.forbid_change`, que barra UPDATE e DELETE até para o superusuário. `contracts.alert_tenants()` (SECURITY DEFINER) devolve só os ids dos órgãos ativos ou em teste, para o worker abrir o contexto de cada um sem enxergar dados de outro.

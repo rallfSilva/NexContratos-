@@ -9,7 +9,11 @@ export const QUEUES = {
   imports: 'imports',
   integrations: 'integrations',
   outbox: 'outbox',
+  alerts: 'alerts',
 } as const;
+
+/** Agendador da rotina diária de alertas do NexContratos (um só, mesmo com várias réplicas). */
+export const DAILY_ALERTS_SCHEDULER = 'contracts-daily-alerts';
 
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
