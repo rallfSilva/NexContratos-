@@ -11,11 +11,17 @@ import { ContractTimeline } from './contract-timeline.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsExtensions } from './contracts-extensions';
 import { DesignationsController } from './designations.controller';
+import { ChecklistTemplatesController } from './inspection/checklist-templates.controller';
+import { IdempotencyService } from './inspection/idempotency.service';
+import { InspectionPlansController } from './inspection/inspection-plans.controller';
 import { SupplierRegistryController } from './supplier-registry.controller';
 import { SupplierRegistryService } from './supplier-registry.service';
 import { SuppliersController } from './suppliers.controller';
 
-/** Produto NexContratos: fornecedores, contratos (itens, valores, classificação, linha do tempo) e designações. */
+/**
+ * Produto NexContratos: fornecedores, contratos (itens, valores, classificação, linha do tempo),
+ * designações e fiscalização (planos e modelos de checklist).
+ */
 @Module({
   imports: [CoreModule, AccessModule, TenancyModule],
   controllers: [
@@ -27,8 +33,16 @@ import { SuppliersController } from './suppliers.controller';
     ContractDocumentsController,
     ContractOverviewController,
     DesignationsController,
+    InspectionPlansController,
+    ChecklistTemplatesController,
   ],
-  providers: [ContractAccess, ContractTimeline, ContractsExtensions, SupplierRegistryService],
-  exports: [ContractAccess, ContractTimeline],
+  providers: [
+    ContractAccess,
+    ContractTimeline,
+    ContractsExtensions,
+    SupplierRegistryService,
+    IdempotencyService,
+  ],
+  exports: [ContractAccess, ContractTimeline, IdempotencyService],
 })
 export class ContractsModule {}
