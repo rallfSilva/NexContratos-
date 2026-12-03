@@ -179,3 +179,11 @@ export const COMMUNICATION_STATUS_TONE: Record<string, Tone> = {
   prazo_esgotado: 'critical',
   cancelada: 'neutral',
 };
+
+export const MEASUREMENT_STATUS_TONE: Record<string, Tone> = {
+  rascunho: 'neutral',
+  registrada: 'warn',
+  atestada: 'ok',
+  devolvida: 'critical',
+  cancelada: 'neutral',
+};

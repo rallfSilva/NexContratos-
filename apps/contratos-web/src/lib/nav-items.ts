@@ -99,7 +99,14 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:inspection:read',
         module: 'contracts.inspection',
       },
-      ...['ordens-servico', 'medicoes'].map(soon),
+      {
+        href: '/fiscalizacao/medicoes',
+        label: 'Medições',
+        icon: 'ruler',
+        permission: 'contracts:inspection:read',
+        module: 'contracts.inspection',
+      },
+      soon('ordens-servico'),
     ],
   },
   {
