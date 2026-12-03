@@ -33,6 +33,7 @@ pnpm dev                    # API, worker, NexContratos e Painel NexMind em modo
 | NexContratos               | http://localhost:3000                          |
 | Painel NexMind             | http://localhost:3001                          |
 | API (saúde)                | http://localhost:3333/v1/health/ready          |
+| API (documentação OpenAPI) | http://localhost:3333/docs                     |
 | Worker (saúde)             | http://localhost:3334/health                   |
 | Keycloak (realm `nexmind`) | http://localhost:8080                          |
 | Mailpit (e-mails de teste) | http://localhost:8025                          |
