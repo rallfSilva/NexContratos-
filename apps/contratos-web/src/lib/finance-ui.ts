@@ -84,3 +84,10 @@ export function withholdingRows(raw: string) {
     return [];
   }
 }
+
+export const SITUATION_TONE: Record<string, BadgeTone> = {
+  regular: 'ok',
+  empenho_insuficiente: 'critical',
+  nota_parada: 'warn',
+  pagamento_vencido: 'critical',
+};

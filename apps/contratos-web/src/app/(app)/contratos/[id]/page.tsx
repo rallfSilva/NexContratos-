@@ -13,6 +13,7 @@ import { ReasonAction } from '@/components/reason-action';
 import { api } from '@/lib/api';
 import { CONTRACT_STATUS_TONE } from '@/lib/contracts-ui';
 import { load } from '@/lib/load';
+import { can, getMe } from '@/lib/me';
 import { contractAction } from '../actions';
 import {
   DataTab,
@@ -132,6 +133,9 @@ export default async function ContractPage({
       content = <SummaryTab c={c} />;
   }
 
+  const me = await getMe();
+  const finance = can(me, 'contracts:finance:read') && me.modules.includes('contracts.finance');
+
   return (
     <>
       <PageHeader
@@ -139,6 +143,11 @@ export default async function ContractPage({
         description={c.object}
         action={
           <div className="flex flex-wrap gap-2">
+            {finance && c.status !== 'draft' ? (
+              <Link href={`/financeiro/saldos/${c.id}`} className={buttonClass('secondary')}>
+                Financeiro
+              </Link>
+            ) : null}
             {c.can.edit ? (
               <Link href={`/contratos/${c.id}/editar`} className={buttonClass('secondary')}>
                 Editar

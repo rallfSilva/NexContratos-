@@ -21,7 +21,6 @@ export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; gro
   ocorrencias: { label: 'Ocorrências', icon: 'siren', group: 'Execução' },
   'ordens-servico': { label: 'Ordens de serviço', icon: 'wrench', group: 'Execução' },
   medicoes: { label: 'Medições', icon: 'ruler', group: 'Execução' },
-  saldos: { label: 'Saldos', icon: 'piggy', group: 'Financeiro' },
   riscos: { label: 'Riscos', icon: 'risk', group: 'Governança' },
   garantias: { label: 'Garantias', icon: 'lock', group: 'Governança' },
   documentos: { label: 'Documentos', icon: 'folder', group: 'Governança' },
@@ -109,6 +108,13 @@ const GROUPS: { label: string; items: Entry[] }[] = [
     label: 'Financeiro',
     items: [
       {
+        href: '/financeiro',
+        label: 'Painel financeiro',
+        icon: 'gauge',
+        permission: 'contracts:finance:read',
+        module: 'contracts.finance',
+      },
+      {
         href: '/financeiro/empenhos',
         label: 'Empenhos',
         icon: 'wallet',
@@ -150,7 +156,27 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:finance:read',
         module: 'contracts.finance',
       },
-      soon('saldos'),
+      {
+        href: '/financeiro/saldos',
+        label: 'Saldos',
+        icon: 'piggy',
+        permission: 'contracts:finance:read',
+        module: 'contracts.finance',
+      },
+      {
+        href: '/financeiro/relatorios',
+        label: 'Relatórios financeiros',
+        icon: 'chart',
+        permission: 'contracts:finance:read',
+        module: 'contracts.finance',
+      },
+      {
+        href: '/financeiro/configuracoes',
+        label: 'Configurações do financeiro',
+        icon: 'settings',
+        permission: 'contracts:finance:read',
+        module: 'contracts.finance',
+      },
     ],
   },
   {

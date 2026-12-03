@@ -165,3 +165,39 @@ test('tesouraria liquida a nota com retenção e registra o pagamento', async ({
   await page.goto('/financeiro/pagamentos?ver=pagos');
   await expect(page.getByRole('link', { name: `OB${suffix}` })).toBeVisible();
 });
+
+test('painel, saldos, relatórios e configurações do financeiro', async ({ page }) => {
+  await signIn(page, TESOURARIA);
+  await page.goto('/financeiro');
+  await expect(page.getByRole('heading', { name: 'Painel financeiro' })).toBeVisible();
+  await page.getByRole('link', { name: '014/2026', exact: true }).first().click();
+  await expect(page.getByRole('heading', { name: 'Saldos do contrato 014/2026' })).toBeVisible();
+  await expect(page.getByText(/R\$\s9\.500,00/).first()).toBeVisible();
+
+  await page.goto('/financeiro/relatorios');
+  await page.getByLabel('Relatório', { exact: true }).selectOption('financeiro_pagamentos');
+  const xlsxHref = await page
+    .getByRole('link', { name: 'Baixar planilha (XLSX)' })
+    .getAttribute('href');
+  const xlsx = await page.request.get(xlsxHref!);
+  expect(xlsx.status()).toBe(200);
+  expect(xlsx.headers()['content-type']).toContain('spreadsheetml');
+  expect((await xlsx.body()).subarray(0, 2).toString()).toBe('PK');
+
+  await page.getByRole('button', { name: 'Gerar PDF' }).click();
+  await expect(flash(page, 'Relatório pedido.')).toBeVisible();
+  const download = page.getByRole('link', { name: 'Baixar PDF' }).first();
+  await expect(download).toBeVisible({ timeout: 90_000 });
+  const pdf = await page.request.get((await download.getAttribute('href'))!);
+  expect(pdf.status()).toBe(200);
+  expect((await pdf.body()).subarray(0, 5).toString()).toBe('%PDF-');
+
+  await page.goto('/financeiro/configuracoes');
+  await page.getByLabel('Prazo do pagamento (dias)').fill('20');
+  await page
+    .getByLabel(/^Motivo da alteração/)
+    .fill('Decreto municipal reduziu o prazo de pagamento.');
+  await page.getByRole('button', { name: 'Salvar configurações' }).click();
+  await expect(flash(page, 'Configurações salvas.')).toBeVisible();
+  await expect(page.getByLabel('Prazo do pagamento (dias)')).toHaveValue('20');
+});
