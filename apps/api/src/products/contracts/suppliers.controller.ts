@@ -198,7 +198,9 @@ export class SuppliersController {
         notes: row.notes,
         createdAt: new Date(row.created_at).toISOString(),
         updatedAt: new Date(row.updated_at).toISOString(),
-        contracts: contracts.map(toContractSummary),
+        contracts: contracts.map((c) =>
+          toContractSummary(c, perms.has('contracts:contract:value_read')),
+        ),
         contacts: await this.registry.contacts(tx, id),
         bankAccounts: await this.registry.bankAccounts(tx, id, false),
         documents,

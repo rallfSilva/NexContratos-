@@ -7,6 +7,14 @@ import type { PermissionScope, TenantRequestContext } from '../../core/auth/auth
 /** Lista de UUIDs como um único parâmetro (`= any(...)`), sem montar SQL com texto. */
 export const uuidList = (ids: string[]) => sql`string_to_array(${ids.join(',')}, ',')::uuid[]`;
 
+export interface LockedContract extends Record<string, unknown> {
+  id: string;
+  number: string;
+  status: 'draft' | 'active' | 'suspended' | 'closed' | 'terminated' | 'cancelled';
+  organization_id: string;
+  managing_unit_id: string | null;
+}
+
 export interface ContractVisibility {
   scope: 'all' | 'scoped' | 'assigned';
   /** Condição sobre o alias `c` (contracts.contracts). */
@@ -69,6 +77,43 @@ export class ContractAccess {
         { permission },
       );
     }
+  }
+
+  /**
+   * Trava o contrato para escrita: precisa estar visível ao usuário e no alcance da permissão.
+   * Usado pelas rotas filhas (itens, documentos, designações).
+   */
+  async lockForWrite(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    contractId: string,
+    permission: string,
+  ): Promise<LockedContract> {
+    await tx.execute(sql`select 1 from contracts.contracts where id = ${contractId} for update`);
+    const contract = await this.findVisible(tx, tenant, contractId);
+    await this.assertWriteScope(
+      tx,
+      tenant,
+      permission,
+      contract.organization_id,
+      contract.managing_unit_id,
+    );
+    return contract;
+  }
+
+  /** Contrato visível ao usuário (404 fora do alcance). */
+  async findVisible(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    contractId: string,
+  ): Promise<LockedContract> {
+    const v = await this.visibility(tx, tenant);
+    const { rows } = await tx.execute<LockedContract>(sql`
+      select c.id, c.number, c.status, c.organization_id, c.managing_unit_id
+      from contracts.contracts c
+      where c.id = ${contractId} and c.deleted_at is null and ${v.where}`);
+    if (!rows[0]) throw new ProblemException('notFound', 'Contrato não encontrado.');
+    return rows[0];
   }
 
   async permissions(tx: Transaction, tenant: TenantRequestContext): Promise<Set<string>> {

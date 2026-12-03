@@ -1,6 +1,6 @@
 'use client';
 
-import { CONTRACT_KINDS, CONTRACT_MODALITIES } from '@nexmind/contracts';
+import { BIDDING_MODALITIES, PROCUREMENT_ORIGINS } from '@nexmind/contracts';
 import { Button, Icon } from '@nexmind/ui';
 import { DatePicker, Input, Select, Textarea } from '@nexmind/ui/next';
 import { useActionState, useMemo, useState } from 'react';
@@ -22,8 +22,10 @@ export interface ContractFormInitial {
   number?: string;
   processNumber?: string | null;
   object?: string;
-  kind?: string;
-  modality?: string;
+  categoryId?: string;
+  procurementOrigin?: string;
+  biddingModality?: string | null;
+  version?: number;
   signedOn?: string | null;
   startsOn?: string;
   endsOn?: string;
@@ -55,11 +57,13 @@ export function ContractForm({
   initial,
   orgs,
   suppliers,
+  categories,
 }: {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   initial: ContractFormInitial;
   orgs: OrgOption[];
   suppliers: { id: string; name: string; document: string }[];
+  categories: { id: string; name: string }[];
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const v = (k: keyof ContractFormInitial) =>
@@ -88,6 +92,9 @@ export function ContractForm({
       <FormMessage message={state.message} />
       {initial.id ? <input type="hidden" name="id" value={initial.id} /> : null}
       {initial.status ? <input type="hidden" name="status" value={initial.status} /> : null}
+      {initial.version ? (
+        <input type="hidden" name="version" value={String(initial.version)} />
+      ) : null}
       <input type="hidden" name="items" value={JSON.stringify(items)} />
 
       {locked ? (
@@ -197,9 +204,33 @@ export function ContractForm({
             {...invalid('object', err('object'))}
           />
         </FormField>
-        <FormField label="Tipo" name="kind" required error={err('kind')}>
-          <Select id="kind" name="kind" defaultValue={v('kind') || 'servico'} disabled={locked}>
-            {Object.entries(CONTRACT_KINDS).map(([k, label]) => (
+        <FormField label="Categoria" name="categoryId" required error={err('categoryId')}>
+          <Select
+            id="categoryId"
+            name="categoryId"
+            defaultValue={v('categoryId')}
+            {...invalid('categoryId', err('categoryId'))}
+          >
+            <option value="">Selecione</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField
+          label="Origem da contratação"
+          name="procurementOrigin"
+          required
+          error={err('procurementOrigin')}
+        >
+          <Select
+            id="procurementOrigin"
+            name="procurementOrigin"
+            defaultValue={v('procurementOrigin') || 'licitacao'}
+          >
+            {Object.entries(PROCUREMENT_ORIGINS).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
               </option>
@@ -207,18 +238,19 @@ export function ContractForm({
           </Select>
         </FormField>
         <FormField
-          label="Modalidade da contratação"
-          name="modality"
-          required
-          error={err('modality')}
+          label="Modalidade"
+          name="biddingModality"
+          error={err('biddingModality')}
+          hint="Só para contratação por licitação"
         >
           <Select
-            id="modality"
-            name="modality"
-            defaultValue={v('modality') || 'pregao'}
-            disabled={locked}
+            id="biddingModality"
+            name="biddingModality"
+            defaultValue={v('biddingModality') || (initial.id ? '' : 'pregao')}
+            {...invalid('biddingModality', err('biddingModality'))}
           >
-            {Object.entries(CONTRACT_MODALITIES).map(([k, label]) => (
+            <option value="">Não se aplica</option>
+            {Object.entries(BIDDING_MODALITIES).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
               </option>

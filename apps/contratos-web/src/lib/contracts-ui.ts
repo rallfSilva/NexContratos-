@@ -4,8 +4,12 @@ import type { ContractStatus } from '@nexmind/contracts';
 const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 });
 
-/** "1250000.00" → "R$ 1.250.000,00" (o valor chega como texto para não perder precisão). */
-export const formatMoney = (value: string) => money.format(Number(value));
+/**
+ * "1250000.00" → "R$ 1.250.000,00" (o valor chega como texto para não perder precisão). `null`
+ * é o valor oculto para quem não tem a permissão de consultar valores.
+ */
+export const formatMoney = (value: string | null) =>
+  value === null ? 'Sem acesso' : money.format(Number(value));
 export const formatQuantity = (value: string) => number.format(Number(value));
 
 /** "2026-12-31" → "31/12/2026", sem deslocar o dia pelo fuso. */

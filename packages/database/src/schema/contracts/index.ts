@@ -244,8 +244,6 @@ export const contractRecords = contracts.table(
     number: text().notNull(),
     processNumber: text(),
     object: text().notNull(),
-    kind: text().notNull(),
-    modality: text().notNull(),
     status: text().notNull().default('draft'),
     signedOn: date({ mode: 'string' }),
     startsOn: date({ mode: 'string' }).notNull(),
@@ -255,17 +253,15 @@ export const contractRecords = contracts.table(
     statusReason: text(),
     approvedBy: uuid(),
     approvedAt: tstz(),
-    // Fase 04: identificação. `year`, `categoryId` e `procurementOrigin` ficam preenchidos pelo
-    // gatilho de transição a partir de `starts_on`, `kind` e `modality` até a API da entrega 2
-    // gravá-los diretamente; a migração seguinte os torna NOT NULL e remove `kind`/`modality`.
-    year: integer(),
+    // Fase 04: identificação
+    year: integer().notNull(),
     procurementNumber: text(),
     instrumentType: text().notNull().default('contrato'),
     instrumentNumber: text(),
     objectDetails: text(),
-    categoryId: uuid(),
+    categoryId: uuid().notNull(),
     // Origem da contratação e regime jurídico
-    procurementOrigin: text(),
+    procurementOrigin: text().notNull(),
     biddingModality: text(),
     biddingNumber: text(),
     biddingYear: integer(),
@@ -315,14 +311,6 @@ export const contractRecords = contracts.table(
       columns: [t.tenantId, t.supplierId],
       foreignColumns: [suppliers.tenantId, suppliers.id],
     }),
-    check(
-      'contracts_kind_check',
-      sql`${t.kind} in ('compra', 'servico', 'servico_continuo', 'servico_engenharia', 'obra', 'locacao', 'outro')`,
-    ),
-    check(
-      'contracts_modality_check',
-      sql`${t.modality} in ('pregao', 'concorrencia', 'concurso', 'leilao', 'dialogo_competitivo', 'dispensa', 'inexigibilidade', 'adesao_ata', 'outro')`,
-    ),
     check(
       'contracts_status_check',
       sql`${t.status} in ('draft', 'active', 'suspended', 'closed', 'terminated', 'cancelled')`,

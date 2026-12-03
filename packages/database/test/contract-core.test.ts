@@ -36,6 +36,10 @@ async function newDraft(number: string, globalValue = '1000.00'): Promise<string
   return norte(async (tx) => {
     const [org] = await tx.select().from(s.organizations).limit(1);
     const [supplier] = await tx.select().from(s.suppliers).limit(1);
+    const [category] = await tx
+      .select()
+      .from(s.contractCategories)
+      .where(eq(s.contractCategories.code, 'servico_nao_continuo'));
     const id = uuidv7();
     await tx.insert(s.contractRecords).values({
       id,
@@ -44,8 +48,9 @@ async function newDraft(number: string, globalValue = '1000.00'): Promise<string
       supplierId: supplier!.id,
       number,
       object: '[FICTÍCIO] teste do núcleo contratual',
-      kind: 'servico',
-      modality: 'dispensa',
+      year: 2026,
+      categoryId: category!.id,
+      procurementOrigin: 'dispensa',
       startsOn: '2026-03-01',
       endsOn: '2027-02-28',
       globalValue,
@@ -95,45 +100,51 @@ describe('núcleo contratual (fase 04) no banco', () => {
     expect(leaked).toHaveLength(0);
   });
 
-  it('o gatilho de transição deriva exercício, origem, modalidade e categoria', async () => {
+  it('exercício, origem e categoria são obrigatórios e conferidos pelo banco', async () => {
     const id = await newDraft('F04-001/2026');
     const [c] = await norte((tx) =>
       tx
         .select({
           year: s.contractRecords.year,
           origin: s.contractRecords.procurementOrigin,
-          modality: s.contractRecords.biddingModality,
           category: s.contractCategories.code,
         })
         .from(s.contractRecords)
         .innerJoin(s.contractCategories, eq(s.contractCategories.id, s.contractRecords.categoryId))
         .where(eq(s.contractRecords.id, id)),
     );
-    expect(c).toEqual({
-      year: 2026,
-      origin: 'dispensa',
-      modality: null,
-      category: 'servico_nao_continuo',
-    });
+    expect(c).toEqual({ year: 2026, origin: 'dispensa', category: 'servico_nao_continuo' });
+    const invalid = await dbError(
+      norte((tx) =>
+        tx
+          .update(s.contractRecords)
+          .set({ procurementOrigin: 'pregao' })
+          .where(eq(s.contractRecords.id, id)),
+      ),
+    );
+    expect(invalid).toMatch(/contracts_procurement_origin_check/);
+    const [sulCategory] = await sul((tx) => tx.select().from(s.contractCategories).limit(1));
+    const crossTenant = await dbError(
+      norte((tx) =>
+        tx
+          .update(s.contractRecords)
+          .set({ categoryId: sulCategory!.id })
+          .where(eq(s.contractRecords.id, id)),
+      ),
+    );
+    expect(crossTenant).toMatch(/contracts_category_fk|foreign key/);
+  });
 
-    await norte((tx) =>
-      tx
-        .update(s.contractRecords)
-        .set({ modality: 'pregao', kind: 'obra' })
-        .where(eq(s.contractRecords.id, id)),
+  it('a secretaria de uma unidade é encontrada subindo a árvore', async () => {
+    const { rows } = await norte((tx) =>
+      tx.execute<{ unit: string; secretariat: string | null; kind: string | null }>(sql`
+        select u.name as unit, sec.name as secretariat, sec.kind
+        from core.organizational_units u
+        left join core.organizational_units sec on sec.id = core.unit_secretariat(u.id)
+        where u.parent_id is not null`),
     );
-    const [after] = await norte((tx) =>
-      tx
-        .select({
-          origin: s.contractRecords.procurementOrigin,
-          modality: s.contractRecords.biddingModality,
-          category: s.contractCategories.code,
-        })
-        .from(s.contractRecords)
-        .innerJoin(s.contractCategories, eq(s.contractCategories.id, s.contractRecords.categoryId))
-        .where(eq(s.contractRecords.id, id)),
-    );
-    expect(after).toEqual({ origin: 'licitacao', modality: 'pregao', category: 'obra' });
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.secretariat, r.unit).not.toBeNull();
   });
 
   it('o item calcula total e saldo no banco, com arredondamento a centavos', async () => {

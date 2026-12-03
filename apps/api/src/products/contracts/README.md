@@ -49,3 +49,28 @@ Regras:
 - **Documentos e certidões**: PDF, PNG ou JPEG de até 10 MB, tipo conferido pelo conteúdo do arquivo e SHA-256 gravado em `core.files`. O arquivo vai para o armazenamento S3 (`S3_*`) e o download passa pela API, com a mesma checagem de permissão. Certidão exige validade; uma certidão nova do mesmo tipo substitui a vigente, que fica no histórico.
 - **Alertas**: certidões vencidas e a vencer (janela `contracts.certificate_alert_days`, padrão 30 dias) aparecem no filtro `certidoes` da listagem, no detalhe do fornecedor e nos alertas do painel.
 - Toda alteração grava auditoria na mesma transação; o histórico do fornecedor junta as ações sobre ele, seus contatos, contas e documentos.
+
+## Fase 04: núcleo de gestão contratual
+
+| Rota                                                           | Permissão                                                           |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `GET /v1/contracts` (filtros combinados, ordenação, paginação) | `contracts:contract:read` ou `read_assigned`                        |
+| `GET /v1/contracts/export` (CSV, auditado)                     | `contracts:contract:export` (no alcance de leitura)                 |
+| `GET /v1/contracts/:id/values` (livro de valores)              | `contracts:contract:value_read`                                     |
+| `GET /v1/contracts/:id/events` (linha do tempo)                | `contracts:contract:read` ou `read_assigned`                        |
+| `POST /v1/contracts/:id/items`                                 | `contracts:item:manage` (só rascunho)                               |
+| `PATCH /v1/contract-items/:id`                                 | `contracts:item:manage` (após aprovação, só descritivos)            |
+| `POST /v1/contract-items/:id/remove`                           | `contracts:item:manage` (só rascunho, motivo)                       |
+| `GET /v1/contract-classifications`                             | qualquer membro do órgão                                            |
+| `POST /v1/contract-classifications/:tipo`, `PATCH /:tipo/:id`  | `contracts:classification:manage` (`categorias`, `caracteristicas`) |
+
+Filtros da listagem e da exportação: `busca` (número, objeto, processo, procedimento, fornecedor, CNPJ/CPF), `situacao` (inclui `expired`: vigente ou suspenso com o fim no passado), `exercicio`, `entidade`, `secretaria` e `unidade` (com subunidades), `fornecedor`, `categoria`, `origem`, `modalidade`, `vigenciaDe`/`vigenciaAte` (sobreposição), `valorMin`/`valorMax` (valor vigente), `vencendo`, `ordem` (`numero`, `ano`, `processo`, `fornecedor`, `objeto`, `unidade`, `situacao`, `valor`, `inicio`, `fim`) e `direcao`.
+
+Regras:
+
+- **Cadastro completo**: exercício, procedimento, instrumento, objeto detalhado, categoria e características (catálogos do órgão), origem da contratação e modalidade (só para licitação), regime jurídico, fundamento legal com artigo e inciso, PNCP, representante legal (contato do próprio fornecedor), valor estimado, moeda, data-base, publicação, execução, prazo e regime de vigência. A possibilidade de prorrogação começa em "a avaliar": a plataforma não presume.
+- **Concorrência**: `PATCH /v1/contracts/:id` exige `version` (a lida no detalhe). Se outra pessoa alterou antes, a resposta é 409 com `currentVersion`.
+- **Valores**: o valor original entra no livro na aprovação (gatilho do banco) e o vigente é a soma do livro. Sem `contracts:contract:value_read`, valores, preços e totais voltam `null`, e o filtro e a ordenação por valor são ignorados.
+- **Itens**: total e saldo são calculados pelo banco (`numeric`); depois da aprovação, quantidade, unidade e preço só mudam por aditivo.
+- **Linha do tempo**: cadastro, alterações (só os campos que mudaram), aprovação, mudanças de situação, itens, classificação e designações gravam um evento na mesma transação. A tabela não aceita edição nem exclusão.
+- **Exportação**: CSV com `;` e UTF-8 com BOM, até 10.000 linhas, protegido contra injeção de fórmula; cada exportação vai para a auditoria com os filtros usados.

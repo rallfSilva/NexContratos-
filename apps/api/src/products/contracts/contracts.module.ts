@@ -3,6 +3,9 @@ import { AccessModule } from '../../core/access/access.module';
 import { CoreModule } from '../../core/core.module';
 import { TenancyModule } from '../../core/tenancy/tenancy.module';
 import { ContractAccess } from './contract-access.service';
+import { ContractClassificationsController } from './contract-classifications.controller';
+import { ContractItemsController } from './contract-items.controller';
+import { ContractTimeline } from './contract-timeline.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsExtensions } from './contracts-extensions';
 import { DesignationsController } from './designations.controller';
@@ -10,16 +13,18 @@ import { SupplierRegistryController } from './supplier-registry.controller';
 import { SupplierRegistryService } from './supplier-registry.service';
 import { SuppliersController } from './suppliers.controller';
 
-/** Produto NexContratos: fornecedores (cadastro completo), contratos e designações. */
+/** Produto NexContratos: fornecedores, contratos (itens, valores, classificação, linha do tempo) e designações. */
 @Module({
   imports: [CoreModule, AccessModule, TenancyModule],
   controllers: [
     SuppliersController,
     SupplierRegistryController,
     ContractsController,
+    ContractItemsController,
+    ContractClassificationsController,
     DesignationsController,
   ],
-  providers: [ContractAccess, ContractsExtensions, SupplierRegistryService],
-  exports: [ContractAccess],
+  providers: [ContractAccess, ContractTimeline, ContractsExtensions, SupplierRegistryService],
+  exports: [ContractAccess, ContractTimeline],
 })
 export class ContractsModule {}

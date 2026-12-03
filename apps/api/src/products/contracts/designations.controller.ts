@@ -19,6 +19,7 @@ import type { TenantRequestContext } from '../../core/auth/auth.types';
 import { CurrentTenant } from '../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../core/tenancy/tenant-db.service';
 import { ContractAccess } from './contract-access.service';
+import { ContractTimeline } from './contract-timeline.service';
 
 export interface DesignationRow extends Record<string, unknown> {
   id: string;
@@ -65,6 +66,7 @@ export class DesignationsController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly access: ContractAccess,
+    private readonly timeline: ContractTimeline,
   ) {}
 
   /** Designações dos contratos que o perfil enxerga. */
@@ -189,6 +191,16 @@ export class DesignationsController {
         after: { contractId, ...body, reason: undefined },
         reason: body.reason,
       });
+      await this.timeline.record(
+        tx,
+        tenant,
+        contractId,
+        'designation_added',
+        `${member.full_name} designado ${DESIGNATION_ROLES[body.role].toLowerCase()}${
+          body.isSubstitute ? ' substituto' : ''
+        }${body.actNumber ? ` (ato ${body.actNumber})` : ''}`,
+        { designationId: id, role: body.role, membershipId: body.membershipId },
+      );
 
       // Aviso para o servidor designado, na mesma transação.
       if (member.user_id !== tenant.userId) {
@@ -216,12 +228,19 @@ export class DesignationsController {
       const v = await this.access.visibility(tx, tenant);
       const { rows } = await tx.execute<{
         revoked_at: Date | null;
+        contract_id: string;
+        role: keyof typeof DESIGNATION_ROLES;
+        membership_id: string;
+        person: string;
         organization_id: string;
         managing_unit_id: string | null;
       }>(sql`
-        select d.revoked_at, c.organization_id, c.managing_unit_id
+        select d.revoked_at, d.contract_id, d.role, d.membership_id, pu.full_name as person,
+          c.organization_id, c.managing_unit_id
         from contracts.contract_designations d
         join contracts.contracts c on c.id = d.contract_id
+        join core.memberships m on m.tenant_id = d.tenant_id and m.id = d.membership_id
+        join core.users pu on pu.id = m.user_id
         where d.id = ${id} and ${v.where}
         for update of d`);
       const d = rows[0];
@@ -246,6 +265,14 @@ export class DesignationsController {
         after: { revoked: true },
         reason: body.reason,
       });
+      await this.timeline.record(
+        tx,
+        tenant,
+        d.contract_id,
+        'designation_revoked',
+        `Designação de ${d.person} (${DESIGNATION_ROLES[d.role].toLowerCase()}) revogada: ${body.reason}`,
+        { designationId: id, role: d.role, membershipId: d.membership_id },
+      );
       return { id };
     });
   }
