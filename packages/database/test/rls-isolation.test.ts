@@ -70,9 +70,9 @@ describe('1. um cliente consulta seus próprios dados', () => {
 
     expect(result.organizations).toHaveLength(2);
     expect(result.units.length).toBeGreaterThan(0);
-    expect(result.memberships).toHaveLength(11);
+    expect(result.memberships).toHaveLength(12);
     expect(result.roles).toHaveLength(SYSTEM_ROLES.length);
-    expect(result.users).toHaveLength(11);
+    expect(result.users).toHaveLength(12);
     expect(result.tenants.map((t) => t.id)).toEqual([NORTE]);
     for (const rows of [result.organizations, result.units, result.memberships, result.roles]) {
       expect(rows.every((r) => r.tenantId === NORTE)).toBe(true);
