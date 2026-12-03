@@ -834,11 +834,14 @@ export class ContractsController {
     const perms = await this.access.permissions(tx, tenant);
     const showValues = perms.has('contracts:contract:value_read');
     const { rows: items } = await tx.execute<ItemRow>(sql`
-      select id, position, code, description, specification, brand_model, unit,
-        quantity::text as quantity, executed_quantity::text as executed_quantity,
-        remaining_quantity::text as remaining_quantity, unit_price::text as unit_price,
-        total::text as total, notes
-      from contracts.contract_items where contract_id = ${id} order by position`);
+      select i.id, i.position, i.code, i.description, i.specification, i.brand_model, i.unit,
+        i.quantity::text as quantity, x.executed_quantity::text as executed_quantity,
+        x.remaining_quantity::text as remaining_quantity, i.unit_price::text as unit_price,
+        i.total::text as total, i.notes
+      from contracts.contract_items i
+      -- Executado: aceito nas medições atestadas e nas notas atestadas sem medição (fase 06).
+      join contracts.contract_item_execution x on x.contract_item_id = i.id
+      where i.contract_id = ${id} order by i.position`);
     const { rows: sum } = await tx.execute<{ total: string }>(sql`
       select coalesce(sum(total), 0)::numeric(18,2)::text as total
       from contracts.contract_items where contract_id = ${id}`);

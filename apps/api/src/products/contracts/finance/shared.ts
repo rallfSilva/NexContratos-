@@ -20,6 +20,7 @@ const LIMITS: Record<string, string> = {
   invoice_measurements_measurement_limit: 'amount',
   invoice_measurements_invoice_limit: 'amount',
   invoices_attested_allocation: 'attestedAmount',
+  invoices_attested_amount_check: 'attestedAmount',
   invoices_access_key_format: 'accessKey',
   invoices_amounts_check: 'grossAmount',
   invoices_dates_check: 'receivedOn',
