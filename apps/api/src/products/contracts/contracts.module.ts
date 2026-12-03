@@ -11,6 +11,7 @@ import { ContractTimeline } from './contract-timeline.service';
 import { ContractsController } from './contracts.controller';
 import { ContractsExtensions } from './contracts-extensions';
 import { DesignationsController } from './designations.controller';
+import { CommitmentsController } from './finance/commitments.controller';
 import { ChecklistTemplatesController } from './inspection/checklist-templates.controller';
 import { IdempotencyService } from './inspection/idempotency.service';
 import { InspectionPlansController } from './inspection/inspection-plans.controller';
@@ -27,7 +28,8 @@ import { SuppliersController } from './suppliers.controller';
 
 /**
  * Produto NexContratos: fornecedores, contratos (itens, valores, classificação, linha do tempo),
- * designações e fiscalização (planos, modelos de checklist e inspeções).
+ * designações, fiscalização (planos, modelos de checklist e inspeções) e acompanhamento
+ * financeiro (empenhos, notas, liquidações, pagamentos e glosas).
  */
 @Module({
   imports: [CoreModule, AccessModule, TenancyModule],
@@ -49,6 +51,7 @@ import { SuppliersController } from './suppliers.controller';
     CommunicationsController,
     MeasurementsController,
     InspectionReportsController,
+    CommitmentsController,
   ],
   providers: [
     ContractAccess,

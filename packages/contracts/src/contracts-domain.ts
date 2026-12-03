@@ -137,6 +137,18 @@ export const CONTRACT_EVENT_TYPES = {
   measurement_registered: 'Medição registrada',
   measurement_attested: 'Medição atestada',
   inspection_report_issued: 'Relatório de fiscalização emitido',
+  commitment_registered: 'Empenho registrado',
+  commitment_moved: 'Movimento de empenho',
+  invoice_registered: 'Nota fiscal recebida',
+  invoice_attested: 'Nota fiscal atestada',
+  invoice_rejected: 'Nota fiscal rejeitada',
+  liquidation_registered: 'Liquidação registrada',
+  liquidation_reversed: 'Liquidação estornada',
+  payment_registered: 'Pagamento registrado',
+  payment_reversed: 'Pagamento estornado',
+  glosa_proposed: 'Glosa proposta',
+  glosa_decided: 'Glosa decidida',
+  glosa_reversed: 'Glosa revertida',
 } as const;
 export type ContractEventType = keyof typeof CONTRACT_EVENT_TYPES;
 
