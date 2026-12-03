@@ -349,6 +349,80 @@ export const CONTRACTS_PERMISSIONS = [
     description: 'Consultar e baixar relatórios de fiscalização',
     requiresReason: false,
   },
+  // Fase 06: acompanhamento financeiro (módulo contracts.finance)
+  {
+    code: 'contracts:finance:read',
+    moduleCode: 'contracts.finance',
+    description:
+      'Consultar empenhos, notas, liquidações, pagamentos, glosas, saldos e as medições atestadas',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:commitment:create',
+    moduleCode: 'contracts.finance',
+    description: 'Cadastrar empenhos e alterar seus dados cadastrais',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:commitment:move',
+    moduleCode: 'contracts.finance',
+    description: 'Registrar reforços, anulações e estornos de empenho',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:invoice:create',
+    moduleCode: 'contracts.finance',
+    description: 'Cadastrar notas fiscais, conferir, registrar inconsistências e vincular medições',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:invoice:attest',
+    moduleCode: 'contracts.finance',
+    description: 'Atestar ou devolver nota fiscal (gestor ou fiscal designado)',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:settlement:create',
+    moduleCode: 'contracts.finance',
+    description: 'Registrar e estornar liquidações e suas retenções',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:payment:create',
+    moduleCode: 'contracts.finance',
+    description: 'Registrar e estornar pagamentos',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:payment:out_of_order',
+    moduleCode: 'contracts.finance',
+    description: 'Registrar pagamento fora da ordem cronológica, com justificativa',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:glosa:propose',
+    moduleCode: 'contracts.finance',
+    description: 'Propor glosa',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:glosa:decide',
+    moduleCode: 'contracts.finance',
+    description: 'Analisar, decidir e reverter glosas',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:finance:report',
+    moduleCode: 'contracts.finance',
+    description: 'Emitir relatórios financeiros',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:withholding_type:manage',
+    moduleCode: 'contracts.finance',
+    description: 'Configurar os tipos de retenção do órgão',
+    requiresReason: false,
+  },
 ] as const;
 
 type PermissionCode =
@@ -424,9 +498,38 @@ const INSPECTION_MANAGER: PermissionCode[] = [
 ];
 
 /**
+ * Acompanhamento financeiro (fase 06): o setor financeiro registra empenhos, notas, liquidações e
+ * pagamentos; gestor e fiscais atestam notas e propõem glosas nos contratos em que estão
+ * designados; gestor e autoridade decidem glosas.
+ */
+const FINANCE_READ: PermissionCode[] = ['contracts:finance:read'];
+const FINANCE_REPORT: PermissionCode[] = [...FINANCE_READ, 'contracts:finance:report'];
+const FINANCE_OFFICE: PermissionCode[] = [
+  ...FINANCE_REPORT,
+  'contracts:commitment:create',
+  'contracts:commitment:move',
+  'contracts:invoice:create',
+  'contracts:settlement:create',
+  'contracts:payment:create',
+  'contracts:payment:out_of_order',
+  'contracts:withholding_type:manage',
+];
+const FINANCE_INSPECTOR: PermissionCode[] = [
+  ...FINANCE_READ,
+  'contracts:invoice:attest',
+  'contracts:glosa:propose',
+];
+const FINANCE_MANAGER: PermissionCode[] = [
+  ...FINANCE_REPORT,
+  'contracts:invoice:attest',
+  'contracts:glosa:propose',
+  'contracts:glosa:decide',
+];
+
+/**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
- * dos órgãos já existentes, a 0004 acrescenta as da fase 03, a 0006 as da fase 04 e a 0009 as da
- * fase 05; mantenha-as iguais.
+ * dos órgãos já existentes, a 0004 acrescenta as da fase 03, a 0006 as da fase 04, a 0009 as da
+ * fase 05 e a 0010 as da fase 06; mantenha-as iguais.
  */
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   tenant_admin: [
@@ -435,22 +538,28 @@ export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
     'contracts:classification:manage',
     ...INSPECTION_READ,
     'contracts:inspection:checklist_manage',
+    ...FINANCE_REPORT,
+    'contracts:withholding_type:manage',
   ],
   competent_authority: [
     ...CONTRACTS_READ,
     'contracts:contract:approve',
     'contracts:contract:export',
     ...INSPECTION_READ,
+    ...FINANCE_REPORT,
+    'contracts:payment:out_of_order',
+    'contracts:glosa:decide',
   ],
-  contract_manager: [...CONTRACTS_ASSIGNED, ...INSPECTION_MANAGER],
-  technical_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR],
-  sector_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR],
-  administrative_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR],
+  contract_manager: [...CONTRACTS_ASSIGNED, ...INSPECTION_MANAGER, ...FINANCE_MANAGER],
+  technical_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR, ...FINANCE_INSPECTOR],
+  sector_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR, ...FINANCE_INSPECTOR],
+  administrative_inspector: [...CONTRACTS_ASSIGNED, ...INSPECTION_INSPECTOR, ...FINANCE_INSPECTOR],
   contracts_office: [
     ...CONTRACTS_OFFICE,
     ...INSPECTION_READ,
     'contracts:inspection:checklist_manage',
     'contracts:inspection_report:issue',
+    ...FINANCE_REPORT,
   ],
   procurement_agent: [...CONTRACTS_READ, ...SUPPLIER_REGISTRY],
   finance: [
@@ -460,10 +569,16 @@ export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
     'contracts:contract:export',
     'contracts:supplier_bank:read',
     'contracts:supplier_bank:manage',
+    ...FINANCE_OFFICE,
   ],
-  legal: [...CONTRACTS_READ, ...INSPECTION_READ],
-  internal_control: [...CONTRACTS_READ, 'contracts:contract:export', ...INSPECTION_READ],
-  viewer: [...CONTRACTS_READ, ...INSPECTION_READ],
+  legal: [...CONTRACTS_READ, ...INSPECTION_READ, ...FINANCE_READ],
+  internal_control: [
+    ...CONTRACTS_READ,
+    'contracts:contract:export',
+    ...INSPECTION_READ,
+    ...FINANCE_REPORT,
+  ],
+  viewer: [...CONTRACTS_READ, ...INSPECTION_READ, ...FINANCE_READ],
 };
 
 const EVERYONE: PermissionCode[] = ['core:org_unit:read', 'core:notification:read'];

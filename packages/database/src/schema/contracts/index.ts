@@ -684,7 +684,7 @@ export const contractEvents = contracts.table(
     }),
     check(
       'contract_events_type_check',
-      sql`${t.type} in ('created', 'updated', 'approved', 'signed', 'published', 'validity_started', 'designation_added', 'designation_replaced', 'designation_revoked', 'document_added', 'document_replaced', 'document_cancelled', 'item_changed', 'value_entry', 'classification_changed', 'status_changed', 'suspended', 'resumed', 'closed', 'terminated', 'cancelled', 'note', 'inspection_plan_approved', 'inspection_scheduled', 'inspection_completed', 'inspection_cancelled', 'occurrence_registered', 'occurrence_closed', 'communication_sent', 'corrective_action_registered', 'measurement_registered', 'measurement_attested', 'inspection_report_issued')`,
+      sql`${t.type} in ('created', 'updated', 'approved', 'signed', 'published', 'validity_started', 'designation_added', 'designation_replaced', 'designation_revoked', 'document_added', 'document_replaced', 'document_cancelled', 'item_changed', 'value_entry', 'classification_changed', 'status_changed', 'suspended', 'resumed', 'closed', 'terminated', 'cancelled', 'note', 'inspection_plan_approved', 'inspection_scheduled', 'inspection_completed', 'inspection_cancelled', 'occurrence_registered', 'occurrence_closed', 'communication_sent', 'corrective_action_registered', 'measurement_registered', 'measurement_attested', 'inspection_report_issued', 'commitment_registered', 'commitment_moved', 'invoice_registered', 'invoice_attested', 'invoice_rejected', 'liquidation_registered', 'liquidation_reversed', 'payment_registered', 'payment_reversed', 'glosa_proposed', 'glosa_decided', 'glosa_reversed')`,
     ),
     index('contract_events_contract_idx').on(t.tenantId, t.contractId, t.occurredAt),
   ],

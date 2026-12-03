@@ -71,6 +71,13 @@
       "when": 1796307414171,
       "tag": "0009_inspection",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796329056478,
+      "tag": "0010_finance",
+      "breakpoints": true
     }
   ]
 }
