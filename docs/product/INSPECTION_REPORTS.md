@@ -36,7 +36,9 @@ downloads ficam na auditoria.
 
 `PUT /v1/organization/coat-of-arms` (multipart `arquivo` + `reason`, PNG ou JPEG até 1 MB,
 permissão `core:settings:update`) guarda o brasão em `identidade.brasao`. `GET` devolve a imagem
-para qualquer pessoa do órgão; `DELETE` (com motivo) remove.
+para qualquer pessoa do órgão; `DELETE` (com motivo) remove. A rota genérica
+`PUT /v1/settings/:key` recusa `identidade.brasao` (409), para ninguém apontar o brasão para outro
+arquivo do órgão. Na tela, o brasão fica em Configurações.
 
 ## Operação
 

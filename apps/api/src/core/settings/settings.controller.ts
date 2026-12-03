@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Put } from '@nestjs/common';
 import { sql } from '@nexmind/database';
 import { z } from 'zod';
+import { ProblemException } from '../../common/problem/problem.exception';
 import { RequirePermission } from '../../common/policy/access-policy.decorators';
 import { parseBody, parseInput } from '../../common/validation/zod';
 import { AuditService } from '../audit/audit.service';
@@ -17,6 +18,12 @@ const updateBody = z.object({
   value: z.json(),
   reason: z.string().trim().min(10, 'informe o motivo (mínimo de 10 caracteres)').max(500),
 });
+
+/**
+ * Chaves com endpoint próprio, que valida o conteúdo. Pela via genérica, alguém poderia apontar o
+ * brasão para outro arquivo do órgão (uma evidência, por exemplo) e expô-lo a qualquer membro.
+ */
+const RESERVED_KEYS = new Set(['identidade.brasao']);
 
 @Controller({ path: 'settings', version: '1' })
 export class SettingsController {
@@ -54,6 +61,12 @@ export class SettingsController {
     @Body() raw: unknown,
   ) {
     const key = parseInput(keySchema, rawKey);
+    if (RESERVED_KEYS.has(key)) {
+      throw new ProblemException(
+        'invalidState',
+        'Esta configuração tem tela própria e não pode ser alterada por aqui.',
+      );
+    }
     const body = parseBody(updateBody, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       const { rows } = await tx.execute<{ value: unknown }>(

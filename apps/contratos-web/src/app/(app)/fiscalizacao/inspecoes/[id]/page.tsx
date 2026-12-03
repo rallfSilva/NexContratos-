@@ -38,6 +38,7 @@ import { EvidenceUpload } from '../../evidence-upload';
 import { createAction } from '../../providencias/actions';
 import { NewActionDialog } from '../../record-dialogs';
 import { OccurrenceList } from '../../record-lists';
+import { ReportsCard } from '../../relatorios/reports-card';
 import { contractTeam } from '../../team';
 
 export const metadata = { title: 'Inspeção · Fiscalização · NexContratos' };
@@ -347,6 +348,11 @@ export default async function InspectionPage({
             </dl>
           </Card>
 
+          <ReportsCard
+            filter={{ inspectionId: i.id }}
+            newHref={`/fiscalizacao/relatorios/novo?inspecao=${i.id}`}
+            canIssue={can(me, 'contracts:inspection_report:issue')}
+          />
           <Card id="anotacoes">
             <CardHeader
               title="Anotações"
