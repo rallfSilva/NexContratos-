@@ -390,6 +390,9 @@ async function seedInstitutional(
 
   await tx.insert(s.sodRules).values(DEFAULT_SOD_RULES.map((r) => ({ ...r, tenantId })));
 
+  // Categorias e características contratuais padrão (mesma função usada pela migração 0006).
+  await tx.execute(sql`select contracts.seed_default_classifications(${tenantId}::uuid)`);
+
   // Usuários (identidade global), vínculos e perfis
   const membershipByEmail = new Map<string, string>();
   for (const u of def.users) {

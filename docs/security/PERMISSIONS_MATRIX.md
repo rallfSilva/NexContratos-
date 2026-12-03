@@ -137,6 +137,19 @@ A migração `0004` cria o perfil `procurement_agent` nos órgãos existentes, r
 
 `procurement_agent` também recebe `contracts:supplier:read`, `create` e `update`, `contracts:contract:read` e `contracts:designation:read`.
 
+## 3.3 Permissões da fase 04
+
+A migração `0006` aplica as permissões abaixo aos perfis padrão dos órgãos existentes. Quem já consultava contratos continua vendo valores e documentos; o órgão pode retirar essas permissões de cada perfil.
+
+| Código                            | Descrição                                             | Perfis padrão                                                                   |
+| --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `contracts:contract:value_read`   | Consultar valores do contrato e dos itens             | todos os perfis que consultam contratos (inclusive gestor e fiscais designados) |
+| `contracts:document:read`         | Consultar e baixar documentos do contrato             | todos os perfis que consultam contratos (inclusive gestor e fiscais designados) |
+| `contracts:contract:export`       | Exportar a listagem de contratos                      | tenant_admin, competent_authority, internal_control, contracts_office, finance  |
+| `contracts:item:manage`           | Gerenciar itens do contrato                           | contracts_office                                                                |
+| `contracts:document:manage`       | Incluir, substituir e cancelar documentos do contrato | contracts_office                                                                |
+| `contracts:classification:manage` | Configurar categorias e características contratuais   | tenant_admin, contracts_office                                                  |
+
 Os demais módulos de negócio recebem suas permissões nas fases seguintes (por exemplo `contracts:measurement:attest`, `contracts:payment:authorize`).
 
 ## 4. Segregação de funções (validada no servidor)
