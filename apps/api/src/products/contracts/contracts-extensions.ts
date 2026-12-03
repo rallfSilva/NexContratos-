@@ -25,6 +25,7 @@ const CONTRACT_KEYS: [string, string][] = [
   ['contracts.suspended', 'Contratos suspensos'],
   ['contracts.expiring', 'Próximos do vencimento'],
   ['finance.global', 'Valor global contratado'],
+  ['finance.updated', 'Valor atualizado'],
 ];
 
 async function moduleEnabled(tx: Transaction, code: string): Promise<boolean> {
@@ -96,6 +97,7 @@ export class ContractsExtensions implements OnModuleInit {
       suspended: number;
       expiring: number;
       global_value: string;
+      current_value: string;
     }>(sql`
       select
         count(*) filter (where c.status <> 'cancelled')::int as total,
@@ -104,9 +106,12 @@ export class ContractsExtensions implements OnModuleInit {
         count(*) filter (where c.status = 'suspended')::int as suspended,
         count(*) filter (where c.status = 'active'
           and c.ends_on between current_date and current_date + ${days}::int)::int as expiring,
-        coalesce(sum(c.global_value) filter (where c.status in ('active', 'suspended')), 0)::text
-          as global_value
+        coalesce(sum(cv.original_value) filter (where c.status in ('active', 'suspended')), 0)::text
+          as global_value,
+        coalesce(sum(cv.current_value) filter (where c.status in ('active', 'suspended')), 0)::text
+          as current_value
       from contracts.contracts c
+      join contracts.contract_values cv on cv.contract_id = c.id
       where c.deleted_at is null and ${v.where}`);
     const r = rows[0]!;
     const scopeHint = v.scope === 'assigned' ? 'Contratos em que você está designado' : null;
@@ -116,16 +121,21 @@ export class ContractsExtensions implements OnModuleInit {
       value: number,
       href: string,
       hint: string | null = scopeHint,
-      format?: 'currency',
-    ): Indicator => ({
-      key,
-      label,
-      status: 'available',
-      value,
-      hint,
-      href,
-      ...(format ? { format } : {}),
-    });
+    ): Indicator => ({ key, label, status: 'available', value, hint, href });
+    /** Soma em reais: o texto decimal exato vai em `amount`; `value` é só aproximação. */
+    const money = (key: string, label: string, amount: string, hint: string): Indicator =>
+      permissions.has('contracts:contract:value_read')
+        ? {
+            key,
+            label,
+            status: 'available',
+            value: Number(amount),
+            amount,
+            format: 'currency',
+            hint,
+            href: '/contratos?situacao=active',
+          }
+        : { key, label, status: 'unavailable', reason: 'Seu perfil não consulta valores.' };
     return [
       ok(
         'contracts.total',
@@ -155,13 +165,17 @@ export class ContractsExtensions implements OnModuleInit {
         `/contratos?vencendo=${days}`,
         `Vigentes que terminam em até ${days} dias`,
       ),
-      ok(
+      money(
         'finance.global',
         'Valor global contratado',
-        Number(r.global_value),
-        '/contratos?situacao=active',
-        'Soma dos contratos vigentes e suspensos',
-        'currency',
+        r.global_value,
+        'Valor original dos contratos vigentes e suspensos',
+      ),
+      money(
+        'finance.updated',
+        'Valor atualizado',
+        r.current_value,
+        'Original com acréscimos, supressões, reajustes e revisões',
       ),
     ];
   }

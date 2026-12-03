@@ -22,6 +22,15 @@ test('painel mostra indicadores reais e os contratuais sem números', async ({ p
   const available = page.getByTestId('contract-indicators-available');
   await expect(available.getByText('Contratos vigentes', { exact: true })).toBeVisible();
   await expect(available.getByText('Valor global contratado')).toBeVisible();
+  await expect(available.getByText('Valor atualizado')).toBeVisible();
+
+  // panorama com dados reais: por secretaria, por situação e evolução mensal
+  await expect(page.getByRole('heading', { name: 'Panorama dos contratos' })).toBeVisible();
+  await expect(page.getByTestId('overview-secretariats')).toContainText('R$');
+  await expect(page.getByTestId('overview-status')).toContainText('Vigente');
+  await expect(page.getByTestId('overview-monthly')).toBeVisible();
+  await page.getByText('Ver os números em tabela').click();
+  await expect(page.getByRole('table', { name: 'Evolução mensal dos contratos' })).toBeVisible();
   const pending = page.getByTestId('contract-indicators');
   await expect(pending.getByText('Valor pago')).toBeVisible();
   await expect(pending).not.toContainText('R$');
