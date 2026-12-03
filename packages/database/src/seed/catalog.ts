@@ -221,21 +221,64 @@ export const CONTRACTS_PERMISSIONS = [
     description: 'Cadastrar e alterar dados bancários de fornecedor',
     requiresReason: true,
   },
+  {
+    code: 'contracts:contract:value_read',
+    moduleCode: 'contracts.core',
+    description: 'Consultar valores do contrato e dos itens',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:contract:export',
+    moduleCode: 'contracts.core',
+    description: 'Exportar a listagem de contratos',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:item:manage',
+    moduleCode: 'contracts.core',
+    description: 'Gerenciar itens do contrato',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:document:read',
+    moduleCode: 'contracts.core',
+    description: 'Consultar e baixar documentos do contrato',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:document:manage',
+    moduleCode: 'contracts.core',
+    description: 'Incluir, substituir e cancelar documentos do contrato',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:classification:manage',
+    moduleCode: 'contracts.core',
+    description: 'Configurar categorias e características contratuais',
+    requiresReason: false,
+  },
 ] as const;
 
 type PermissionCode =
   (typeof CORE_PERMISSIONS)[number]['code'] | (typeof CONTRACTS_PERMISSIONS)[number]['code'];
 
+/** Quem consulta contratos vê valores e documentos (fase 04); o órgão pode retirar por perfil. */
+const CONTRACT_DETAILS: PermissionCode[] = [
+  'contracts:contract:value_read',
+  'contracts:document:read',
+];
 const CONTRACTS_READ: PermissionCode[] = [
   'contracts:supplier:read',
   'contracts:contract:read',
   'contracts:designation:read',
+  ...CONTRACT_DETAILS,
 ];
 /** Gestor e fiscais leem só os contratos em que estão designados (escopo "D" da matriz). */
 const CONTRACTS_ASSIGNED: PermissionCode[] = [
   'contracts:supplier:read',
   'contracts:contract:read_assigned',
   'contracts:designation:read',
+  ...CONTRACT_DETAILS,
 ];
 const SUPPLIER_REGISTRY: PermissionCode[] = [
   'contracts:supplier:create',
@@ -249,15 +292,24 @@ const CONTRACTS_OFFICE: PermissionCode[] = [
   'contracts:contract:update',
   'contracts:contract:cancel',
   'contracts:designation:manage',
+  'contracts:contract:export',
+  'contracts:item:manage',
+  'contracts:document:manage',
+  'contracts:classification:manage',
 ];
 
 /**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
- * dos órgãos já existentes e a 0004 acrescenta as da fase 03; mantenha-as iguais.
+ * dos órgãos já existentes, a 0004 acrescenta as da fase 03 e a 0006 as da fase 04; mantenha-as
+ * iguais.
  */
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
-  tenant_admin: CONTRACTS_READ,
-  competent_authority: [...CONTRACTS_READ, 'contracts:contract:approve'],
+  tenant_admin: [...CONTRACTS_READ, 'contracts:contract:export', 'contracts:classification:manage'],
+  competent_authority: [
+    ...CONTRACTS_READ,
+    'contracts:contract:approve',
+    'contracts:contract:export',
+  ],
   contract_manager: CONTRACTS_ASSIGNED,
   technical_inspector: CONTRACTS_ASSIGNED,
   sector_inspector: CONTRACTS_ASSIGNED,
@@ -267,11 +319,13 @@ export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   finance: [
     'contracts:supplier:read',
     'contracts:contract:read',
+    ...CONTRACT_DETAILS,
+    'contracts:contract:export',
     'contracts:supplier_bank:read',
     'contracts:supplier_bank:manage',
   ],
   legal: CONTRACTS_READ,
-  internal_control: CONTRACTS_READ,
+  internal_control: [...CONTRACTS_READ, 'contracts:contract:export'],
   viewer: CONTRACTS_READ,
 };
 
