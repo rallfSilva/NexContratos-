@@ -7,17 +7,31 @@ import { useActionState } from 'react';
 import { FormField, FormMessage, invalid } from '@/components/form-bits';
 import type { FormState } from '@/lib/form-state';
 
-/** Designa gestor ou fiscal (art. 117 da Lei 14.133/2021). */
+export interface ReplaceableDesignation {
+  id: string;
+  label: string;
+}
+
+/**
+ * Designa gestor ou fiscal (art. 117 da Lei 14.133/2021). Com "substitui", a designação anterior
+ * termina na véspera do início desta e as duas ficam ligadas no histórico.
+ */
 export function DesignationForm({
   action,
   contractId,
   members,
   today,
+  units = [],
+  acts = [],
+  replaceable = [],
 }: {
   action: (prev: FormState, formData: FormData) => Promise<FormState>;
   contractId: string;
   members: DesignableMember[];
   today: string;
+  units?: { id: string; name: string }[];
+  acts?: { id: string; title: string }[];
+  replaceable?: ReplaceableDesignation[];
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const v = (k: string, d = '') => state.values?.[k] ?? d;
@@ -72,8 +86,72 @@ export function DesignationForm({
             Substituto
           </label>
         </div>
+        {replaceable.length > 0 ? (
+          <FormField
+            label="Substitui (opcional)"
+            name="replacesDesignationId"
+            error={err('replacesDesignationId')}
+            hint="A designação escolhida termina na véspera do início desta"
+            className="space-y-1.5 sm:col-span-2"
+          >
+            <Select
+              id="replacesDesignationId"
+              name="replacesDesignationId"
+              defaultValue={v('replacesDesignationId')}
+              {...invalid('replacesDesignationId', err('replacesDesignationId'))}
+            >
+              <option value="">Nova designação, sem substituir ninguém</option>
+              {replaceable.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
+        <FormField label="Lotação do designado" name="orgUnitId" error={err('orgUnitId')}>
+          <Select id="orgUnitId" name="orgUnitId" defaultValue={v('orgUnitId')}>
+            <option value="">Não informada</option>
+            {units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        </FormField>
+        <FormField label="Data do ato" name="designatedOn" error={err('designatedOn')}>
+          <DatePicker
+            id="designatedOn"
+            name="designatedOn"
+            defaultValue={v('designatedOn')}
+            {...invalid('designatedOn', err('designatedOn'))}
+          />
+        </FormField>
+        {acts.length > 0 ? (
+          <FormField
+            label="Portaria anexada"
+            name="actDocumentId"
+            error={err('actDocumentId')}
+            hint="Documento do tipo portaria de designação, na aba Documentos"
+            className="space-y-1.5 sm:col-span-2"
+          >
+            <Select id="actDocumentId" name="actDocumentId" defaultValue={v('actDocumentId')}>
+              <option value="">Nenhuma</option>
+              {acts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
         <FormField label="Início" name="startsOn" required error={err('startsOn')}>
-          <DatePicker id="startsOn" name="startsOn" defaultValue={v('startsOn', today)} />
+          <DatePicker
+            id="startsOn"
+            name="startsOn"
+            defaultValue={v('startsOn', today)}
+            {...invalid('startsOn', err('startsOn'))}
+          />
         </FormField>
         <FormField label="Fim (opcional)" name="endsOn" error={err('endsOn')}>
           <DatePicker

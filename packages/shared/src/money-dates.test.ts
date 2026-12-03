@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBRL, isDecimalString } from './money.js';
+import { formatBRL, formatDecimalBR, isDecimalString } from './money.js';
 import { formatDate, formatIsoDate } from './dates.js';
 
 describe('moeda', () => {
@@ -12,6 +12,16 @@ describe('moeda', () => {
 
   it('formata em BRL', () => {
     expect(formatBRL('1234.5').replace(/\s/g, ' ')).toBe('R$ 1.234,50');
+  });
+
+  it('formata decimal sem passar por number e arredonda meio para cima', () => {
+    expect(formatDecimalBR('1250000.5', 2)).toBe('1.250.000,50');
+    expect(formatDecimalBR('999.995', 2)).toBe('1.000,00');
+    expect(formatDecimalBR('-0.001', 2)).toBe('0,00');
+    expect(formatDecimalBR('-12.345', 2)).toBe('-12,35');
+    expect(formatDecimalBR('12345678901234567.89', 2)).toBe('12.345.678.901.234.567,89');
+    expect(formatDecimalBR('0.5', 0)).toBe('1');
+    expect(formatDecimalBR('7.1234', 4)).toBe('7,1234');
   });
 
   it('rejeita valor inválido', () => {

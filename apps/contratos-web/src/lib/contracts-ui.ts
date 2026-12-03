@@ -1,7 +1,7 @@
 import type { BadgeTone } from '@nexmind/ui';
 import type { ContractStatus } from '@nexmind/contracts';
+import { formatDecimalBR } from '@nexmind/shared';
 
-const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 });
 
 /**
@@ -9,7 +9,8 @@ const number = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 });
  * é o valor oculto para quem não tem a permissão de consultar valores.
  */
 export const formatMoney = (value: string | null) =>
-  value === null ? 'Sem acesso' : money.format(Number(value));
+  value === null ? 'Sem acesso' : `R$\u00a0${formatDecimalBR(value, 2)}`;
+
 export const formatQuantity = (value: string) => number.format(Number(value));
 
 /** "2026-12-31" → "31/12/2026", sem deslocar o dia pelo fuso. */
