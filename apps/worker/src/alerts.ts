@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { runInspectionAlerts } from './inspection-alerts.js';
 
 /**
  * Rotina diária de alertas do NexContratos (módulo contracts.alerts).
@@ -8,6 +9,9 @@ import type { Pool, PoolClient } from 'pg';
  *   nunca presume prorrogação: o alerta pede que se registre o termo aditivo ou se encerre.
  * - Certidões: certidões vigentes de fornecedores com contrato em execução que vencem em 15 ou 7
  *   dias, hoje, ou que venceram.
+ *
+ * - Fiscalização (módulo contracts.inspection, ver inspection-alerts.ts): inspeções próximas e
+ *   atrasadas, providências a vencer e vencidas e prazos de resposta esgotados.
  *
  * Cada aviso sai uma única vez por marco e por pessoa (`contracts.alert_deliveries`), então a
  * rotina pode rodar de novo no mesmo dia, ou depois de uma falha, sem duplicar nada.
@@ -110,7 +114,7 @@ export function certificateAlertText(
   };
 }
 
-interface Recipient {
+export interface Recipient {
   user_id: string;
   email: string;
 }
@@ -177,7 +181,7 @@ async function certificateRecipients(
   return rows;
 }
 
-async function readSettings(client: PoolClient): Promise<AlertSettings> {
+export async function readSettings(client: PoolClient): Promise<AlertSettings> {
   const { rows } = await client.query<{ key: string; value: unknown }>(
     `select key, value from core.tenant_settings
      where key in ('contratos.alertas.dias_vencimento', 'contratos.alertas.dias_certidoes',
@@ -201,11 +205,18 @@ async function readSettings(client: PoolClient): Promise<AlertSettings> {
  * Registra o aviso (uma vez por marco e pessoa) e, se for a primeira vez, grava a notificação
  * interna e pede o e-mail pelo outbox. Devolve se entregou agora.
  */
-async function deliver(
+export async function deliver(
   client: PoolClient,
   tenantId: string,
   a: {
-    kind: 'contract_expiry' | 'supplier_certificate';
+    kind:
+      | 'contract_expiry'
+      | 'supplier_certificate'
+      | 'inspection_upcoming'
+      | 'inspection_overdue'
+      | 'corrective_action_due'
+      | 'communication_response_due'
+      | 'critical_occurrence';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -273,10 +284,12 @@ export async function runTenantAlerts(
   try {
     await client.query('begin');
     await client.query("select set_config('app.tenant_id', $1, true)", [tenantId]);
-    const mod = await client.query<{ ok: boolean }>(
-      "select core.module_enabled('contracts.alerts') as ok",
+    const mod = await client.query<{ alerts: boolean; inspection: boolean }>(
+      `select core.module_enabled('contracts.alerts') as alerts,
+         core.module_enabled('contracts.inspection') as inspection`,
     );
-    if (mod.rows[0]?.ok !== true) {
+    const modules = mod.rows[0];
+    if (modules?.alerts !== true && modules?.inspection !== true) {
       await client.query('commit');
       return { ...result, skipped: 'module_disabled' };
     }
@@ -294,6 +307,19 @@ export async function runTenantAlerts(
       if (r.delivered) result.notifications += 1;
       if (r.emailed) result.emails += 1;
     };
+
+    if (modules.inspection) {
+      const r = await runInspectionAlerts(client, tenantId, today, {
+        email: settings.email,
+        appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
+    }
+    if (!modules.alerts) {
+      await client.query('commit');
+      return result;
+    }
 
     // ---------------------------------------------------------------- vigência
     const maxContract = Math.max(0, ...settings.contractMilestones);

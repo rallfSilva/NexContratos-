@@ -8,6 +8,7 @@ import { pino } from 'pino';
 import { ZodError } from 'zod';
 import { runDailyAlerts } from './alerts.js';
 import { clamdScan, processFileScan } from './antivirus.js';
+import { notifyCriticalOccurrence } from './inspection-alerts.js';
 import { createMailer, sendEmail } from './email.js';
 import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
@@ -174,9 +175,30 @@ const alertsQueue = new Queue(QUEUES.alerts, {
   connection: redis,
   defaultJobOptions: { ...DEFAULT_JOB_OPTIONS, attempts: 3 },
 });
+queues[QUEUES.alerts] = alertsQueue;
 const alertsWorker = new Worker(
   QUEUES.alerts,
   async (job) => {
+    if (job.name === 'contracts.occurrence.critical_registered') {
+      const data = job.data as {
+        tenantId: string;
+        payload: { occurrenceId?: unknown };
+        actorUserId: string | null;
+      };
+      const occurrenceId = data.payload?.occurrenceId;
+      if (typeof occurrenceId !== 'string') throw new UnrecoverableError('evento sem occurrenceId');
+      const r = await notifyCriticalOccurrence(pool, {
+        tenantId: data.tenantId,
+        occurrenceId,
+        actorUserId: data.actorUserId,
+        appUrl: env.APP_URL,
+      });
+      logger.info(
+        { jobId: job.id, tenantId: data.tenantId, occurrenceId, ...r },
+        'ocorrência crítica avisada',
+      );
+      return r;
+    }
     const result = await runDailyAlerts(pool, { appUrl: env.APP_URL });
     logger.info({ jobId: job.id, ...result }, 'alertas diários processados');
     if (result.failures.length > 0) {
@@ -279,7 +301,6 @@ async function shutdown(signal: string): Promise<void> {
     alertsWorker.close(),
     filesWorker.close(),
   ]);
-  await alertsQueue.close();
   await Promise.all(Object.values(queues).map((q) => q?.close()));
   await pool.end();
   await redis.quit();
