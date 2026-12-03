@@ -14,13 +14,14 @@ import { DesignationsController } from './designations.controller';
 import { ChecklistTemplatesController } from './inspection/checklist-templates.controller';
 import { IdempotencyService } from './inspection/idempotency.service';
 import { InspectionPlansController } from './inspection/inspection-plans.controller';
+import { InspectionsController } from './inspection/inspections.controller';
 import { SupplierRegistryController } from './supplier-registry.controller';
 import { SupplierRegistryService } from './supplier-registry.service';
 import { SuppliersController } from './suppliers.controller';
 
 /**
  * Produto NexContratos: fornecedores, contratos (itens, valores, classificação, linha do tempo),
- * designações e fiscalização (planos e modelos de checklist).
+ * designações e fiscalização (planos, modelos de checklist e inspeções).
  */
 @Module({
   imports: [CoreModule, AccessModule, TenancyModule],
@@ -35,6 +36,7 @@ import { SuppliersController } from './suppliers.controller';
     DesignationsController,
     InspectionPlansController,
     ChecklistTemplatesController,
+    InspectionsController,
   ],
   providers: [
     ContractAccess,
