@@ -10,3 +10,4 @@ export * from './suppliers.js';
 export * from './inspection.js';
 export * from './occurrences.js';
 export * from './measurements.js';
+export * from './reports.js';

@@ -1,0 +1,299 @@
+import { createHash } from 'node:crypto';
+import { deflateSync } from 'node:zlib';
+import { createDatabase } from '@nexmind/database';
+import { startTestDatabase, type TestDatabase } from '@nexmind/database/testing';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildReportHtml } from './builders.js';
+import { esc } from './html.js';
+import { markReportFailed, processReport, type ReportDeps } from './process.js';
+import { PdfRenderer, findChromium } from './render.js';
+
+let db: TestDatabase;
+let app: ReturnType<typeof createDatabase>;
+let su: pg.Pool;
+let norte: string;
+let merenda: string;
+let fiscal: { user: string; membership: string };
+let code = 0;
+
+const FISCAL = 'fiscal.tecnico@norte.exemplo.invalid';
+const chromium = findChromium(process.env.CHROMIUM_PATH);
+
+/** PNG 2x2 válido, montado na hora. */
+function png(): Buffer {
+  const crc = (buf: Buffer) => {
+    let c = ~0;
+    for (const b of buf) {
+      c ^= b;
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
+    }
+    return ~c >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+    const c = Buffer.alloc(4);
+    c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.from([0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
+  const raw = Buffer.from([0, 255, 0, 0, 0, 255, 0, 0, 0, 0, 255, 255, 255, 0]);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const objects = new Map<string, Buffer>();
+const deps = (render: ReportDeps['render']): ReportDeps => ({
+  bucket: 'nexmind-files',
+  getObject: async (bucket, key) => {
+    const o = objects.get(`${bucket}/${key}`);
+    if (!o) throw new Error('não encontrado');
+    return o;
+  },
+  putObject: async (bucket, key, body) => {
+    objects.set(`${bucket}/${key}`, body);
+  },
+  render,
+});
+const fakePdf: ReportDeps['render'] = async (html, c) =>
+  Buffer.from(`%PDF-1.7\n${c}\n${html.length}`);
+
+async function storeImage(name: string): Promise<string> {
+  const data = png();
+  const { rows } = await su.query<{ id: string }>(
+    `insert into core.files (tenant_id, bucket, object_key, original_name, mime_type, size_bytes,
+       sha256, status, created_by)
+     values ($1, 'nexmind-files', $2, $3, 'image/png', $4, $5, 'stored', $6) returning id`,
+    [
+      norte,
+      `${norte}/2026-12/${name}`,
+      name,
+      data.length,
+      createHash('sha256').update(data).digest('hex'),
+      fiscal.user,
+    ],
+  );
+  objects.set(`nexmind-files/${norte}/2026-12/${name}`, data);
+  return rows[0]!.id;
+}
+
+async function report(kind: string, extra: Record<string, string> = {}) {
+  code += 1;
+  const verification = `TEST-AAAA-BBBB-${String(code).padStart(4, '2')}`;
+  const { rows } = await su.query<{ id: string }>(
+    `insert into contracts.inspection_reports (tenant_id, kind, title, contract_id, inspection_id,
+       period_start, period_end, verification_code, created_by)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+    [
+      norte,
+      kind,
+      `Relatório ${kind} <teste>`,
+      merenda,
+      extra.inspectionId ?? null,
+      extra.periodStart ?? null,
+      extra.periodEnd ?? null,
+      verification,
+      fiscal.user,
+    ],
+  );
+  return { id: rows[0]!.id, verification };
+}
+
+const statusOf = async (id: string) =>
+  (
+    await su.query<{ status: string; file_id: string | null; status_reason: string | null }>(
+      'select status, file_id, status_reason from contracts.inspection_reports where id = $1',
+      [id],
+    )
+  ).rows[0]!;
+
+let inspectionId: string;
+
+beforeAll(async () => {
+  db = await startTestDatabase();
+  app = createDatabase({ connectionString: db.appUrl, max: 3 });
+  su = new pg.Pool({ connectionString: db.superuserUrl, max: 1 });
+  norte = db.tenants.find((t) => t.slug === 'exemplo-norte')!.id;
+  merenda = (
+    await su.query<{ id: string }>(
+      `select id from contracts.contracts where tenant_id = $1 and number = '014/2026'`,
+      [norte],
+    )
+  ).rows[0]!.id;
+  fiscal = (
+    await su.query<{ user: string; membership: string }>(
+      `select u.id as "user", m.id as membership from core.users u
+       join core.memberships m on m.user_id = u.id and m.tenant_id = $1 where u.email = $2`,
+      [norte, FISCAL],
+    )
+  ).rows[0]!;
+  inspectionId = (
+    await su.query<{ id: string }>(
+      `insert into contracts.inspections (tenant_id, contract_id, kind, scheduled_start,
+         responsible_membership_id, objective, location)
+       values ($1, $2, 'presencial', now(), $3, 'Conferir a entrega da merenda', 'Escola <Centro>')
+       returning id`,
+      [norte, merenda, fiscal.membership],
+    )
+  ).rows[0]!.id;
+  const photo = await storeImage('foto-entrega.png');
+  await su.query(
+    `insert into contracts.inspection_evidences (tenant_id, contract_id, file_id, received_sha256,
+       description, inspection_id, created_by)
+     values ($1, $2, $3, $4, 'Foto da entrega', $5, $6)`,
+    [norte, merenda, photo, 'a'.repeat(64), inspectionId, fiscal.user],
+  );
+  const brasao = await storeImage('brasao.png');
+  await su.query(
+    `insert into core.tenant_settings (tenant_id, key, value)
+     values ($1, 'identidade.brasao', $2::jsonb)`,
+    [norte, JSON.stringify({ fileId: brasao, name: 'brasao.png' })],
+  );
+}, 180_000);
+
+afterAll(async () => {
+  await app?.pool.end();
+  await su?.end();
+  await db?.stop();
+});
+
+describe('montagem do relatório', () => {
+  it('relatório de inspeção traz timbre com brasão, contrato, fotos e código, com texto escapado', async () => {
+    const r = await report('inspecao', { inspectionId });
+    const client = await app.pool.connect();
+    try {
+      await client.query('begin');
+      await client.query("select set_config('app.tenant_id', $1, true)", [norte]);
+      const row = (
+        await client.query(
+          `select id, kind, title, contract_id, inspection_id, occurrence_id, null as period_start,
+             null as period_end, filters, verification_code, created_by
+           from contracts.inspection_reports where id = $1`,
+          [r.id],
+        )
+      ).rows[0];
+      const { html, fileName } = await buildReportHtml(client, row, {
+        image: async () => 'data:image/png;base64,AAAA',
+        now: new Date('2026-12-03T15:00:00Z'),
+      });
+      await client.query('rollback');
+      expect(html).toContain('alt="Brasão"');
+      expect(html).toContain('014/2026');
+      expect(html).toContain(r.verification);
+      expect(html).toContain('Este documento não tem assinatura digital');
+      expect(html).toContain('Foto da entrega');
+      expect(html).toContain(esc('Escola <Centro>'));
+      expect(html).not.toContain('Escola <Centro>');
+      expect(html).not.toContain('<teste>');
+      expect(fileName).toMatch(/^Relatorio-inspecao-teste-TEST-AAAA-BBBB-\d{4}\.pdf$/);
+    } finally {
+      client.release();
+    }
+  });
+});
+
+describe('processamento', () => {
+  it('emite o relatório, guarda o PDF e avisa quem pediu; repetir não gera outro arquivo', async () => {
+    const r = await report('consolidado', { periodStart: '2026-01-01', periodEnd: '2026-12-31' });
+    const out = await processReport(app.pool, deps(fakePdf), { tenantId: norte, reportId: r.id });
+    expect(out.outcome).toBe('emitido');
+    const s = await statusOf(r.id);
+    expect(s.status).toBe('emitido');
+    expect(s.file_id).toBe(out.fileId);
+    const file = (
+      await su.query(
+        'select mime_type, status, sha256, object_key, created_by from core.files where id = $1',
+        [out.fileId],
+      )
+    ).rows[0];
+    expect(file).toMatchObject({ mime_type: 'application/pdf', status: 'stored' });
+    expect(file.created_by).toBe(fiscal.user);
+    const stored = objects.get(`nexmind-files/${file.object_key}`)!;
+    expect(createHash('sha256').update(stored).digest('hex')).toBe(file.sha256);
+    const n = await su.query(
+      `select title from core.notifications where user_id = $1 and type = 'contratos.relatorio_emitido'`,
+      [fiscal.user],
+    );
+    expect(n.rowCount).toBe(1);
+
+    const again = await processReport(app.pool, deps(fakePdf), {
+      tenantId: norte,
+      reportId: r.id,
+    });
+    expect(again.outcome).toBe('skipped');
+    // Emitido não muda mais (colunas congeladas no banco).
+    await expect(
+      su.query(`update contracts.inspection_reports set title = 'outro' where id = $1`, [r.id]),
+    ).rejects.toThrow();
+  });
+
+  it('falha na conversão mantém pendente; esgotadas as tentativas, marca falhou e avisa', async () => {
+    const r = await report('providencias');
+    await expect(
+      processReport(
+        app.pool,
+        deps(async () => {
+          throw new Error('Chromium caiu');
+        }),
+        { tenantId: norte, reportId: r.id },
+      ),
+    ).rejects.toThrow('Chromium caiu');
+    expect((await statusOf(r.id)).status).toBe('pendente');
+    expect(
+      await markReportFailed(app.pool, { tenantId: norte, reportId: r.id }, 'Chromium caiu'),
+    ).toBe(true);
+    expect(await statusOf(r.id)).toMatchObject({
+      status: 'falhou',
+      status_reason: 'Chromium caiu',
+    });
+    expect(await markReportFailed(app.pool, { tenantId: norte, reportId: r.id }, 'de novo')).toBe(
+      false,
+    );
+  });
+
+  it('outro órgão não enxerga o relatório', async () => {
+    const r = await report('consolidado');
+    const sul = db.tenants.find((t) => t.slug !== 'exemplo-norte')!.id;
+    const out = await processReport(app.pool, deps(fakePdf), { tenantId: sul, reportId: r.id });
+    expect(out.outcome).toBe('skipped');
+    expect((await statusOf(r.id)).status).toBe('pendente');
+  });
+});
+
+describe.skipIf(!chromium)('PDF no Chromium', () => {
+  it('gera um PDF A4 a partir do HTML do relatório, sem acessar a rede', async () => {
+    const renderer = new PdfRenderer(chromium!, 30_000);
+    try {
+      const r = await report('fotografico', { inspectionId });
+      const out = await processReport(
+        app.pool,
+        deps((html, c) => renderer.render(html, c)),
+        { tenantId: norte, reportId: r.id },
+      );
+      expect(out.outcome).toBe('emitido');
+      const key = (
+        await su.query<{ object_key: string }>('select object_key from core.files where id = $1', [
+          out.fileId,
+        ])
+      ).rows[0]!.object_key;
+      const pdf = objects.get(`nexmind-files/${key}`)!;
+      expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+      expect(pdf.toString('latin1')).toMatch(/\/MediaBox\s*\[\s*0 0 595\.9\d* 842\.0?\d*\s*\]/);
+
+      // Recurso externo no HTML é bloqueado: a conversão termina mesmo sem rede.
+      const blocked = await renderer.render(
+        '<html><body><img src="http://10.255.255.1/x.png"><p>ok</p></body></html>',
+        'TEST-0000-0000-0000',
+      );
+      expect(blocked.subarray(0, 5).toString()).toBe('%PDF-');
+    } finally {
+      await renderer.close();
+    }
+  }, 60_000);
+});

@@ -245,6 +245,7 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:?defina no .env}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310
+      S3_BUCKET: ${S3_BUCKET:-nexmind-files}
     depends_on:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }

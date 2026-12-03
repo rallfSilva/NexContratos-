@@ -19,6 +19,7 @@ import { CorrectiveActionsController } from './inspection/corrective-actions.con
 import { EvidencesController } from './inspection/evidences.controller';
 import { MeasurementsController } from './inspection/measurements.controller';
 import { OccurrencesController } from './inspection/occurrences.controller';
+import { InspectionReportsController } from './inspection/reports.controller';
 import { InspectionsController } from './inspection/inspections.controller';
 import { SupplierRegistryController } from './supplier-registry.controller';
 import { SupplierRegistryService } from './supplier-registry.service';
@@ -47,6 +48,7 @@ import { SuppliersController } from './suppliers.controller';
     CorrectiveActionsController,
     CommunicationsController,
     MeasurementsController,
+    InspectionReportsController,
   ],
   providers: [
     ContractAccess,
