@@ -4,6 +4,7 @@ import { CoreModule } from '../../core/core.module';
 import { TenancyModule } from '../../core/tenancy/tenancy.module';
 import { ContractAccess } from './contract-access.service';
 import { ContractClassificationsController } from './contract-classifications.controller';
+import { ContractDocumentsController } from './contract-documents.controller';
 import { ContractItemsController } from './contract-items.controller';
 import { ContractTimeline } from './contract-timeline.service';
 import { ContractsController } from './contracts.controller';
@@ -22,6 +23,7 @@ import { SuppliersController } from './suppliers.controller';
     ContractsController,
     ContractItemsController,
     ContractClassificationsController,
+    ContractDocumentsController,
     DesignationsController,
   ],
   providers: [ContractAccess, ContractTimeline, ContractsExtensions, SupplierRegistryService],

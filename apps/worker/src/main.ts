@@ -4,11 +4,12 @@ import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { pino } from 'pino';
 import { ZodError } from 'zod';
+import { runDailyAlerts } from './alerts.js';
 import { createMailer, sendEmail } from './email.js';
 import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
 import { type OutboxEvent, relayOutbox } from './outbox-relay.js';
-import { DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js';
+import { DAILY_ALERTS_SCHEDULER, DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js';
 
 const env = loadEnv();
 const logger = pino({ level: env.LOG_LEVEL, base: { service: 'worker' } });
@@ -115,6 +116,42 @@ const integrationsWorker = new Worker(
   { connection: redis, concurrency: env.WORKER_CONCURRENCY },
 );
 
+// Rotina diária de alertas (vigência de contratos e certidões de fornecedores). O agendador do
+// BullMQ é único por nome: várias réplicas do worker não geram execuções duplicadas, e a tabela
+// contracts.alert_deliveries garante um aviso por marco e pessoa mesmo se a rotina repetir.
+const alertsQueue = new Queue(QUEUES.alerts, {
+  connection: redis,
+  defaultJobOptions: { ...DEFAULT_JOB_OPTIONS, attempts: 3 },
+});
+const alertsWorker = new Worker(
+  QUEUES.alerts,
+  async (job) => {
+    const result = await runDailyAlerts(pool, { appUrl: env.APP_URL });
+    logger.info({ jobId: job.id, ...result }, 'alertas diários processados');
+    if (result.failures.length > 0) {
+      // Os órgãos que deram certo já gravaram os avisos; a nova tentativa só completa os demais.
+      throw new Error(`alertas falharam em ${result.failures.length} órgão(s)`);
+    }
+    return result;
+  },
+  { connection: redis, concurrency: 1 },
+);
+if (env.ALERTS_ENABLED) {
+  void alertsQueue
+    .upsertJobScheduler(
+      DAILY_ALERTS_SCHEDULER,
+      { pattern: env.ALERTS_CRON, tz: env.ALERTS_TIMEZONE },
+      { name: 'contracts.alerts.daily' },
+    )
+    .then(() =>
+      logger.info(
+        { cron: env.ALERTS_CRON, tz: env.ALERTS_TIMEZONE },
+        'rotina diária de alertas agendada',
+      ),
+    )
+    .catch((err: unknown) => logger.error({ err }, 'falha ao agendar a rotina de alertas'));
+}
+
 notificationsWorker.on('failed', (job, err) => {
   if (!job) return;
   const final = err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
@@ -127,7 +164,7 @@ notificationsWorker.on('failed', (job, err) => {
   }
 });
 
-for (const w of [notificationsWorker, integrationsWorker]) {
+for (const w of [notificationsWorker, integrationsWorker, alertsWorker]) {
   w.on('failed', (job, err) =>
     logger.error({ jobId: job?.id, type: job?.name, err }, 'job falhou'),
   );
@@ -185,7 +222,12 @@ async function shutdown(signal: string): Promise<void> {
   stopping = true;
   if (relayTimer) clearTimeout(relayTimer);
   health.close();
-  await Promise.all([notificationsWorker.close(), integrationsWorker.close()]);
+  await Promise.all([
+    notificationsWorker.close(),
+    integrationsWorker.close(),
+    alertsWorker.close(),
+  ]);
+  await alertsQueue.close();
   await Promise.all(Object.values(queues).map((q) => q?.close()));
   await pool.end();
   await redis.quit();

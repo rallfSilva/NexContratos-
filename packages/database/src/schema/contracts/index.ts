@@ -689,3 +689,34 @@ export const contractEvents = contracts.table(
     index('contract_events_contract_idx').on(t.tenantId, t.contractId, t.occurredAt),
   ],
 );
+
+/**
+ * Alertas já entregues pela rotina diária (vencimento de contratos e de certidões). Garante que
+ * cada pessoa recebe cada aviso uma vez por marco (90, 30, 7 dias, vencido...), mesmo que a
+ * rotina rode de novo.
+ */
+export const alertDeliveries = contracts.table(
+  'alert_deliveries',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    alertKind: text().notNull(),
+    entityId: uuid().notNull(),
+    milestone: integer().notNull(),
+    userId: uuid().notNull(),
+    deliveredAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex('alert_deliveries_once_key').on(
+      t.tenantId,
+      t.alertKind,
+      t.entityId,
+      t.milestone,
+      t.userId,
+    ),
+    check(
+      'alert_deliveries_kind_check',
+      sql`${t.alertKind} in ('contract_expiry', 'supplier_certificate')`,
+    ),
+  ],
+);

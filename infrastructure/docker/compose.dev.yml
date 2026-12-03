@@ -215,6 +215,10 @@ services:
       MAIL_FROM: ${MAIL_FROM:-NexMind <nao-responda@nexmind.local>}
       WORKER_HEALTH_PORT: 3334
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      ALERTS_CRON: ${ALERTS_CRON:-0 7 * * *}
+      ALERTS_TIMEZONE: ${ALERTS_TIMEZONE:-America/Sao_Paulo}
+      ALERTS_ENABLED: ${ALERTS_ENABLED:-true}
     depends_on:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }

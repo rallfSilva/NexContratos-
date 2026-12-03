@@ -51,7 +51,12 @@ import { TenantDb } from '../../core/tenancy/tenant-db.service';
 import { ContractAccess } from './contract-access.service';
 import { contractFilters, contractOrder } from './contract-query';
 import { ContractTimeline } from './contract-timeline.service';
-import { DESIGNATION_COLUMNS, type DesignationRow, toDesignation } from './designations.controller';
+import {
+  DESIGNATION_COLUMNS,
+  DESIGNATION_JOINS,
+  type DesignationRow,
+  toDesignation,
+} from './designations.controller';
 import {
   CONTRACT_JOINS,
   CONTRACT_SUMMARY_COLUMNS,
@@ -850,9 +855,7 @@ export class ContractsController {
       const { rows } = await tx.execute<DesignationRow>(sql`
         select ${DESIGNATION_COLUMNS}
         from contracts.contract_designations d
-        join contracts.contracts c on c.id = d.contract_id
-        join core.memberships m on m.tenant_id = d.tenant_id and m.id = d.membership_id
-        join core.users pu on pu.id = m.user_id
+        ${DESIGNATION_JOINS}
         where d.contract_id = ${id}
         order by d.revoked_at nulls first, d.role, d.is_substitute, pu.full_name`);
       designations = rows.map(toDesignation);

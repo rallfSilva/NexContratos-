@@ -448,3 +448,45 @@ describe('núcleo contratual (fase 04) no banco', () => {
     ).toMatch(/contract_characteristic_links_characteristic_fk|foreign key/);
   });
 });
+
+describe('fase 04, entrega 3: imutabilidade e órgãos da rotina de alertas', () => {
+  it('nem um superusuário apaga linha do tempo, livro de valores ou histórico de situação', async () => {
+    const owner = new (await import('pg')).default.Pool({
+      connectionString: inject('superuserUrl'),
+      max: 1,
+    });
+    try {
+      for (const table of [
+        'contracts.contract_events',
+        'contracts.contract_value_entries',
+        'contracts.contract_status_history',
+      ]) {
+        // O superusuário ignora o RLS; quem barra é o trigger.
+        const client = await owner.connect();
+        try {
+          await client.query('begin');
+          await client.query("select set_config('app.tenant_id', $1, true)", [NORTE]);
+          const { rows } = await client.query<{ n: number }>(
+            `select count(*)::int as n from ${table}`,
+          );
+          expect(rows[0]!.n, table).toBeGreaterThan(0);
+          const err = await client.query(`delete from ${table}`).then(
+            () => null,
+            (e: Error) => e,
+          );
+          expect(err?.message, table).toMatch(/^A tabela contracts\.\w+ é/);
+        } finally {
+          await client.query('rollback');
+          client.release();
+        }
+      }
+    } finally {
+      await owner.end();
+    }
+  });
+
+  it('a aplicação só obtém os ids dos órgãos ativos para a rotina de alertas', async () => {
+    const { rows } = await app.pool.query<{ id: string }>('select contracts.alert_tenants() as id');
+    expect(rows.map((r) => r.id).sort()).toEqual(expect.arrayContaining([NORTE, SUL]));
+  });
+});

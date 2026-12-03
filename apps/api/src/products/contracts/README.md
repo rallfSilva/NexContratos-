@@ -52,17 +52,22 @@ Regras:
 
 ## Fase 04: núcleo de gestão contratual
 
-| Rota                                                           | Permissão                                                           |
-| -------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `GET /v1/contracts` (filtros combinados, ordenação, paginação) | `contracts:contract:read` ou `read_assigned`                        |
-| `GET /v1/contracts/export` (CSV, auditado)                     | `contracts:contract:export` (no alcance de leitura)                 |
-| `GET /v1/contracts/:id/values` (livro de valores)              | `contracts:contract:value_read`                                     |
-| `GET /v1/contracts/:id/events` (linha do tempo)                | `contracts:contract:read` ou `read_assigned`                        |
-| `POST /v1/contracts/:id/items`                                 | `contracts:item:manage` (só rascunho)                               |
-| `PATCH /v1/contract-items/:id`                                 | `contracts:item:manage` (após aprovação, só descritivos)            |
-| `POST /v1/contract-items/:id/remove`                           | `contracts:item:manage` (só rascunho, motivo)                       |
-| `GET /v1/contract-classifications`                             | qualquer membro do órgão                                            |
-| `POST /v1/contract-classifications/:tipo`, `PATCH /:tipo/:id`  | `contracts:classification:manage` (`categorias`, `caracteristicas`) |
+| Rota                                                                | Permissão                                                             |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `GET /v1/contracts` (filtros combinados, ordenação, paginação)      | `contracts:contract:read` ou `read_assigned`                          |
+| `GET /v1/contracts/export` (CSV, auditado)                          | `contracts:contract:export` (no alcance de leitura)                   |
+| `GET /v1/contracts/:id/values` (livro de valores)                   | `contracts:contract:value_read`                                       |
+| `GET /v1/contracts/:id/events` (linha do tempo)                     | `contracts:contract:read` ou `read_assigned`                          |
+| `POST /v1/contracts/:id/items`                                      | `contracts:item:manage` (só rascunho)                                 |
+| `PATCH /v1/contract-items/:id`                                      | `contracts:item:manage` (após aprovação, só descritivos)              |
+| `POST /v1/contract-items/:id/remove`                                | `contracts:item:manage` (só rascunho, motivo)                         |
+| `GET /v1/contract-classifications`                                  | qualquer membro do órgão                                              |
+| `POST /v1/contract-classifications/:tipo`, `PATCH /:tipo/:id`       | `contracts:classification:manage` (`categorias`, `caracteristicas`)   |
+| `GET /v1/contracts/:id/documents` (`todas=true` inclui versões)     | `contracts:document:read`                                             |
+| `POST /v1/contracts/:id/documents` (multipart: `dados` + `arquivo`) | `contracts:document:manage` (nova versão com `supersedesId` e motivo) |
+| `POST /v1/contract-documents/:id/cancel`                            | `contracts:document:manage` (motivo)                                  |
+| `GET /v1/contract-documents/:id/versions`, `/file`                  | `contracts:document:read`                                             |
+| `POST /v1/contracts/:id/designations` com `replacesDesignationId`   | `contracts:designation:manage` (substituição, motivo)                 |
 
 Filtros da listagem e da exportação: `busca` (número, objeto, processo, procedimento, fornecedor, CNPJ/CPF), `situacao` (inclui `expired`: vigente ou suspenso com o fim no passado), `exercicio`, `entidade`, `secretaria` e `unidade` (com subunidades), `fornecedor`, `categoria`, `origem`, `modalidade`, `vigenciaDe`/`vigenciaAte` (sobreposição), `valorMin`/`valorMax` (valor vigente), `vencendo`, `ordem` (`numero`, `ano`, `processo`, `fornecedor`, `objeto`, `unidade`, `situacao`, `valor`, `inicio`, `fim`) e `direcao`.
 
@@ -74,3 +79,6 @@ Regras:
 - **Itens**: total e saldo são calculados pelo banco (`numeric`); depois da aprovação, quantidade, unidade e preço só mudam por aditivo.
 - **Linha do tempo**: cadastro, alterações (só os campos que mudaram), aprovação, mudanças de situação, itens, classificação e designações gravam um evento na mesma transação. A tabela não aceita edição nem exclusão.
 - **Exportação**: CSV com `;` e UTF-8 com BOM, até 10.000 linhas, protegido contra injeção de fórmula; cada exportação vai para a auditoria com os filtros usados.
+- **Documentos**: arquivo obrigatório (PDF, PNG ou JPEG até 10 MB, tipo conferido pelo conteúdo, SHA-256 gravado), no armazenamento S3 e baixado só pela API. Uma nova versão substitui a vigente do mesmo tipo (que vira "substituída" e continua consultável) e exige motivo. Documento lançado por engano é cancelado com motivo; se era a versão mais nova, a anterior volta a valer. A portaria de uma designação em vigor não pode ser cancelada.
+- **Substituição de gestor ou fiscal**: a nova designação indica a que substitui (`replacesDesignationId`, mesma função, outro servidor). A anterior é encerrada na véspera do início da nova, sem revogação nem exclusão, e as duas ficam ligadas (`replacesDesignationId` / `replacedByDesignationId`). A designação guarda também a lotação, a data do ato e o documento da portaria; a situação (`vigente`, `futura`, `encerrada`, `revogada`) é calculada.
+- **Alertas diários** (worker, módulo `contracts.alerts`): todo dia às 7h (`ALERTS_CRON`, fuso `ALERTS_TIMEZONE`) o worker avisa gestores e fiscais designados e quem gerencia contratos no alcance da entidade ou unidade: contratos vigentes ou suspensos a 90, 60, 30, 15 e 7 dias do fim, no dia do fim e depois dele sem prorrogação registrada; e certidões de fornecedores com contrato em execução a 15 e 7 dias, no dia e vencidas. Notificação interna mais e-mail pelo outbox. Cada aviso sai uma vez por marco e pessoa (`contracts.alert_deliveries`). O órgão ajusta em Configurações: `contratos.alertas.dias_vencimento`, `contratos.alertas.dias_certidoes` (listas de dias) e `contratos.alertas.email` (`false` desliga o e-mail).
