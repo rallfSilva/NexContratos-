@@ -8,7 +8,7 @@ import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
 import { savePlan } from '../../actions';
 import { PlanForm } from '../../plan-form';
-import { contractTeam } from '../../team';
+import { contractTeam } from '../../../team';
 
 export const metadata = { title: 'Versão do plano · NexContratos' };
 

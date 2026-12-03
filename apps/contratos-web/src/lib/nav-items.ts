@@ -85,7 +85,21 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:inspection:read',
         module: 'contracts.inspection',
       },
-      ...['ocorrencias', 'ordens-servico', 'medicoes'].map(soon),
+      {
+        href: '/fiscalizacao/ocorrencias',
+        label: 'Ocorrências',
+        icon: 'siren',
+        permission: 'contracts:inspection:read',
+        module: 'contracts.inspection',
+      },
+      {
+        href: '/fiscalizacao/comunicacoes',
+        label: 'Comunicações',
+        icon: 'mail',
+        permission: 'contracts:inspection:read',
+        module: 'contracts.inspection',
+      },
+      ...['ordens-servico', 'medicoes'].map(soon),
     ],
   },
   {

@@ -154,9 +154,27 @@ export async function answerItem(_prev: FormState, fd: FormData): Promise<FormSt
   return { message: 'Resposta salva.', values: { saved: '1' } };
 }
 
-/** Evidência (multipart para a API: `dados` + `arquivo`). */
+const EVIDENCE_TARGETS = new Set([
+  'inspections',
+  'occurrences',
+  'corrective-actions',
+  'communications',
+  'measurements',
+]);
+
+/** Volta para a tela de origem (só caminhos internos da fiscalização). */
+const back = (fd: FormData, ok: string): never => {
+  const raw = text(fd, 'back');
+  const path = /^\/fiscalizacao\/[a-z-]+\/[0-9a-f-]{36}$/i.test(raw) ? raw : '/fiscalizacao';
+  revalidatePath(path);
+  redirect(`${path}?ok=${ok}#evidencias`);
+};
+
+/** Evidência de qualquer registro (multipart para a API: `dados` + `arquivo`). */
 export async function addEvidence(_prev: FormState, fd: FormData): Promise<FormState> {
-  const id = text(fd, 'inspectionId');
+  const target = text(fd, 'target');
+  const targetId = text(fd, 'targetId');
+  if (!EVIDENCE_TARGETS.has(target)) return { message: 'Registro desconhecido.' };
   const file = fd.get('arquivo');
   if (!(file instanceof File) || file.size === 0) {
     return {
@@ -174,7 +192,7 @@ export async function addEvidence(_prev: FormState, fd: FormData): Promise<FormS
     'dados',
     JSON.stringify({
       description: orNull(fd, 'description'),
-      checklistItemId: orNull(fd, 'checklistItemId'),
+      ...(target === 'inspections' ? { checklistItemId: orNull(fd, 'checklistItemId') } : {}),
       capturedAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
       locationConsent: consent,
       latitude: hasPoint ? lat : null,
@@ -184,17 +202,16 @@ export async function addEvidence(_prev: FormState, fd: FormData): Promise<FormS
   );
   multipart.set('arquivo', file, file.name);
   try {
-    await api(`/v1/inspections/${enc(id)}/evidences`, { method: 'POST', body: multipart });
+    await api(`/v1/${target}/${enc(targetId)}/evidences`, { method: 'POST', body: multipart });
   } catch (error) {
     const values = formValues(fd);
     delete values.arquivo;
     return stateFromError(error, values);
   }
-  return goInspection(id, 'evidencia', '#evidencias');
+  return back(fd, 'evidencia');
 }
 
 export async function cancelEvidence(_prev: FormState, fd: FormData): Promise<FormState> {
-  const inspectionId = text(fd, 'inspectionId');
   try {
     await api(`/v1/inspection-evidences/${enc(text(fd, 'id'))}/cancel`, {
       method: 'POST',
@@ -203,5 +220,5 @@ export async function cancelEvidence(_prev: FormState, fd: FormData): Promise<Fo
   } catch (error) {
     return stateFromError(error, formValues(fd));
   }
-  return goInspection(inspectionId, 'evidencia-cancelada', '#evidencias');
+  return back(fd, 'evidencia-cancelada');
 }
