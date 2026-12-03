@@ -6,14 +6,16 @@ import { uuidv7 } from '@nexmind/shared';
 import { fieldError } from '../../common/problem/db-errors';
 import { ProblemException } from '../../common/problem/problem.exception';
 import type { TenantRequestContext } from '../auth/auth.types';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { OutboxService } from '../outbox/outbox.service';
+import { detectFileType, mimeLabel } from './file-type';
 import { OBJECT_STORAGE, type ObjectStorage } from './object-storage';
 
-/** Assinaturas dos formatos aceitos: o tipo vem do conteúdo, não do nome nem do navegador. */
-const SIGNATURES: { mime: string; bytes: number[] }[] = [
-  { mime: 'application/pdf', bytes: [0x25, 0x50, 0x44, 0x46, 0x2d] },
-  { mime: 'image/png', bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
-  { mime: 'image/jpeg', bytes: [0xff, 0xd8, 0xff] },
-];
+/** Evento que pede ao worker a verificação antivírus de um arquivo pendente. */
+export const FILE_SCAN_REQUESTED = 'core.file.scan_requested';
+
+export type FileStatus = 'pending' | 'stored' | 'rejected';
 
 export interface StoredFile {
   id: string;
@@ -21,7 +23,23 @@ export interface StoredFile {
   mimeType: string;
   sizeBytes: number;
   sha256: string;
+  /** Hash do arquivo como chegou (difere de `sha256` quando o conteúdo foi tratado). */
+  receivedSha256: string;
+  status: FileStatus;
 }
+
+export interface StoreOptions {
+  allowed: readonly string[];
+  maxBytes: number;
+  field?: string;
+  /**
+   * Tratamento do conteúdo antes de guardar (ex.: retirar a localização de uma foto). Recebe o
+   * tipo reconhecido; o que devolve é o que vai para o bucket.
+   */
+  prepare?: (buffer: Buffer, mime: string) => Buffer | Promise<Buffer>;
+}
+
+const sha256Of = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
 
 /**
  * Arquivos do órgão: o conteúdo vai para o bucket (chave com o id do órgão) e os metadados para
@@ -29,41 +47,62 @@ export interface StoredFile {
  */
 @Injectable()
 export class FilesService {
-  constructor(@Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage) {}
+  constructor(
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(ENV) private readonly env: Env,
+    private readonly outbox: OutboxService,
+  ) {}
+
+  /** Reconhece o formato pelo conteúdo e recusa o que não está na lista (ou traz macros). */
+  detect(buffer: Buffer, allowed: readonly string[], field = 'arquivo'): string {
+    if (buffer.length === 0) fieldError(field, 'o arquivo está vazio');
+    const type = detectFileType(buffer);
+    if ('rejected' in type && type.rejected === 'macro') {
+      fieldError(field, `${type.label ?? 'documento'} com macros não é aceito; salve sem macros`);
+    }
+    if (!('mime' in type) || !allowed.includes(type.mime)) {
+      fieldError(field, `formato não aceito (envie ${allowed.map(mimeLabel).join(', ')})`);
+    }
+    return type.mime;
+  }
 
   async store(
     tx: Transaction,
     tenant: TenantRequestContext,
     file: { buffer: Buffer; originalName: string },
-    opts: { allowed: readonly string[]; maxBytes: number; field?: string },
+    opts: StoreOptions,
   ): Promise<StoredFile> {
     const field = opts.field ?? 'arquivo';
-    if (file.buffer.length === 0) fieldError(field, 'o arquivo está vazio');
     if (file.buffer.length > opts.maxBytes) {
       fieldError(field, `o arquivo passa de ${Math.round(opts.maxBytes / 1024 / 1024)} MB`);
     }
-    const mime = SIGNATURES.find((s) => s.bytes.every((b, i) => file.buffer[i] === b))?.mime;
-    if (!mime || !opts.allowed.includes(mime)) {
-      fieldError(field, 'formato não aceito (envie PDF, PNG ou JPEG)');
-    }
+    const mime = this.detect(file.buffer, opts.allowed, field);
+    const receivedSha256 = sha256Of(file.buffer);
+    const content = opts.prepare ? await opts.prepare(file.buffer, mime) : file.buffer;
+    const sha256 = content === file.buffer ? receivedSha256 : sha256Of(content);
+    const status: FileStatus = this.env.ANTIVIRUS_MODE === 'worker' ? 'pending' : 'stored';
     const id = uuidv7();
-    const sha256 = createHash('sha256').update(file.buffer).digest('hex');
     const name =
       [...file.originalName]
         .map((ch) => (ch === '/' || ch === '\\' || ch.charCodeAt(0) < 0x20 ? '_' : ch))
         .join('')
         .slice(0, 200) || 'arquivo';
     const key = `${tenant.tenantId}/${new Date().toISOString().slice(0, 7)}/${id}`;
-    await this.storage.put(key, file.buffer, mime);
+    await this.storage.put(key, content, mime);
     await tx.execute(sql`
       insert into core.files (id, tenant_id, bucket, object_key, original_name, mime_type,
         size_bytes, sha256, status, created_by, updated_by)
       values (${id}, ${tenant.tenantId}, ${this.storage.bucket}, ${key}, ${name}, ${mime},
-        ${file.buffer.length}, ${sha256}, 'stored', ${tenant.userId}, ${tenant.userId})`);
-    return { id, name, mimeType: mime, sizeBytes: file.buffer.length, sha256 };
+        ${content.length}, ${sha256}, ${status}, ${tenant.userId}, ${tenant.userId})`);
+    if (status === 'pending')
+      await this.outbox.publish(tx, tenant, FILE_SCAN_REQUESTED, { fileId: id });
+    return { id, name, mimeType: mime, sizeBytes: content.length, sha256, receivedSha256, status };
   }
 
-  /** Abre o arquivo do órgão (o RLS garante que é deste órgão). */
+  /**
+   * Abre o arquivo do órgão (o RLS garante que é deste órgão). Pendente de antivírus dá 409;
+   * barrado pelo antivírus nunca é entregue.
+   */
   async open(
     tx: Transaction,
     fileId: string,
@@ -73,11 +112,24 @@ export class FilesService {
       original_name: string;
       mime_type: string;
       size_bytes: string;
+      status: FileStatus;
     }>(sql`
-      select object_key, original_name, mime_type, size_bytes from core.files
-      where id = ${fileId} and status = 'stored' and deleted_at is null`);
+      select object_key, original_name, mime_type, size_bytes, status from core.files
+      where id = ${fileId} and deleted_at is null`);
     const f = rows[0];
     if (!f) throw new ProblemException('notFound', 'Arquivo não encontrado.');
+    if (f.status === 'pending') {
+      throw new ProblemException(
+        'invalidState',
+        'O arquivo ainda está em verificação antivírus. Tente de novo em instantes.',
+      );
+    }
+    if (f.status === 'rejected') {
+      throw new ProblemException(
+        'invalidState',
+        'O antivírus barrou este arquivo; ele não pode ser baixado.',
+      );
+    }
     return {
       stream: await this.storage.get(f.object_key),
       name: f.original_name,

@@ -40,6 +40,7 @@ import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
 import { ContractTimeline } from '../contract-timeline.service';
+import { inspectionEvidenceFilter, listEvidences } from './evidences';
 import { IdempotencyService } from './idempotency.service';
 import { iso, recordHistory } from './record-history';
 
@@ -418,6 +419,31 @@ export class InspectionsController {
             },
           );
         }
+        // Perguntas que exigem evidência quando a resposta aponta falha.
+        const { rows: missing } = await tx.execute<{ position: number; question: string }>(sql`
+          select it.position, it.question
+          from contracts.checklist_template_items it
+          join contracts.inspection_checklist_responses r
+            on r.inspection_id = ${id} and r.template_item_id = it.id
+          where it.template_version_id = ${insp.checklist_version_id}
+            and it.evidence_on_non_conformity
+            and r.conformity in ('nao_conforme', 'parcialmente_conforme')
+            and not exists (
+              select 1 from contracts.inspection_evidences e
+              where e.checklist_response_id = r.id and e.status = 'ativa')
+          order by it.position`);
+        if (missing.length > 0) {
+          throw new ProblemException(
+            'validation',
+            'Anexe evidência às respostas não conformes que a exigem antes de concluir.',
+            {
+              errors: missing.map((r) => ({
+                field: `checklist.${r.position}`,
+                message: `pergunta ${r.position} exige evidência da não conformidade: ${r.question}`,
+              })),
+            },
+          );
+        }
       }
       await tx.execute(sql`
         update contracts.inspections
@@ -573,6 +599,7 @@ export class InspectionsController {
       })),
       checklist,
       myDesignationRoles: await this.access.designationRoles(tx, tenant, r.contract_id),
+      evidences: await listEvidences(tx, inspectionEvidenceFilter(id)),
       history: await recordHistory(tx, [id]),
     };
   }

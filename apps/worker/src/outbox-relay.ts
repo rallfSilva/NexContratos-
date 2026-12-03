@@ -14,9 +14,13 @@ export interface OutboxEvent {
 
 export type EnqueueFn = (queue: QueueName, event: OutboxEvent) => Promise<void>;
 
-/** Eventos de e-mail vão para a fila de notificações; os demais, para integrações. */
+/**
+ * Eventos de e-mail vão para a fila de notificações, os de arquivo para a de arquivos
+ * (antivírus) e os demais para integrações.
+ */
 export function queueFor(eventType: string): QueueName {
   if (eventType.startsWith('core.notification.')) return QUEUES.notifications;
+  if (eventType.startsWith('core.file.')) return QUEUES.files;
   return QUEUES.integrations;
 }
 

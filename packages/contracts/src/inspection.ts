@@ -495,5 +495,81 @@ export interface InspectionDetail extends InspectionSummary {
   } | null;
   /** Papéis de designação de quem consulta, para a tela mostrar só as ações possíveis. */
   myDesignationRoles: string[];
+  /** Evidências da inspeção e das respostas do checklist (canceladas incluídas). */
+  evidences: EvidenceSummary[];
   history: RecordHistoryEntry[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Evidências
+
+/** Formatos aceitos como evidência (o tipo é reconhecido pelo conteúdo). */
+export const EVIDENCE_FORMATS = 'PDF, PNG, JPEG, WebP, HEIC, DOCX, XLSX, ODT ou ODS';
+export const EVIDENCE_MAX_BYTES = 25 * 1024 * 1024;
+
+export const FILE_STATUS = {
+  pending: 'Em verificação antivírus',
+  stored: 'Disponível',
+  rejected: 'Barrado pelo antivírus',
+} as const;
+export type EvidenceFileStatus = keyof typeof FILE_STATUS;
+
+export const EVIDENCE_STATUS = { ativa: 'Ativa', cancelada: 'Cancelada' } as const;
+export type EvidenceStatus = keyof typeof EVIDENCE_STATUS;
+
+/**
+ * Dados enviados junto com o arquivo. A localização só é guardada com o consentimento expresso de
+ * quem envia; sem ele, a API retira a localização embutida na foto antes de guardar.
+ */
+export const evidenceCreateSchema = z
+  .object({
+    description: optionalText(2000),
+    /** Pergunta do checklist a que a evidência se refere (a resposta precisa existir). */
+    checklistItemId: z.uuid({ message: 'pergunta inválida' }).nullable().optional(),
+    capturedAt: z.iso
+      .datetime({ offset: true, message: 'data e hora inválidas' })
+      .nullable()
+      .optional(),
+    locationConsent: z.boolean().default(false),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
+    accuracyM: z.number().min(0).max(100_000).nullable().optional(),
+  })
+  .refine(
+    (v) =>
+      (v.latitude === null || v.latitude === undefined) ===
+      (v.longitude === null || v.longitude === undefined),
+    {
+      message: 'informe latitude e longitude juntas',
+      path: ['latitude'],
+    },
+  )
+  .refine((v) => v.latitude === null || v.latitude === undefined || v.locationConsent, {
+    message: 'a localização só é registrada com o seu consentimento',
+    path: ['locationConsent'],
+  });
+export type EvidenceCreateInput = z.infer<typeof evidenceCreateSchema>;
+
+export interface EvidenceSummary {
+  id: string;
+  description: string | null;
+  checklistItemId: string | null;
+  file: {
+    id: string;
+    name: string;
+    mimeType: string;
+    sizeBytes: number;
+    sha256: string;
+    status: EvidenceFileStatus;
+  };
+  /** Hash do arquivo como foi recebido (difere do guardado quando a localização foi retirada). */
+  receivedSha256: string;
+  capturedAt: string | null;
+  location: { latitude: number; longitude: number; accuracyM: number | null } | null;
+  locationConsent: boolean;
+  metadata: Record<string, unknown>;
+  status: EvidenceStatus;
+  statusReason: string | null;
+  createdAt: string;
+  createdBy: string;
 }

@@ -50,6 +50,11 @@ export const envSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1).optional(),
   S3_SECRET_KEY: z.string().min(1).optional(),
   S3_BUCKET: z.string().min(3).default('nexmind-files'),
+  /**
+   * Antivírus dos arquivos recebidos: "worker" guarda o arquivo como pendente e o worker o
+   * verifica no ClamAV antes de liberar o download; "off" libera na hora (desenvolvimento).
+   */
+  ANTIVIRUS_MODE: z.enum(['off', 'worker']).default('off'),
   /** Publica a documentação OpenAPI em /docs (padrão: ligada fora de produção). */
   API_DOCS_ENABLED: z
     .enum(['true', 'false'])
