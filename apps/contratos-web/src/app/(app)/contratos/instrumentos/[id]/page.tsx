@@ -29,8 +29,9 @@ import {
   INSTRUMENT_STATUS_TONE,
   changeLabel,
   formatPct,
+  money,
 } from '@/lib/changes-ui';
-import { formatDay, formatMoney, formatQuantity } from '@/lib/contracts-ui';
+import { formatDay, formatQuantity } from '@/lib/contracts-ui';
 import { warningList } from '@/lib/finance-ui';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
@@ -117,7 +118,7 @@ function Preview({ p }: { p: InstrumentPreview }) {
         />
         <DetailItem
           label="Valor vigente"
-          value={`${formatMoney(p.before.currentValue)} → ${p.after ? formatMoney(p.after.currentValue) : '—'}`}
+          value={`${money(p.before.currentValue)} → ${p.after ? money(p.after.currentValue) : '—'}`}
         />
         <DetailItem
           label="Acréscimos acumulados"
@@ -128,7 +129,7 @@ function Preview({ p }: { p: InstrumentPreview }) {
           value={`${formatPct(p.after?.limits.suppressionsPct ?? p.before.limits.suppressionsPct)} de ${p.suppressionsLimit ? formatPct(p.suppressionsLimit) : 'sem limite configurado'}`}
         />
         {Number(p.retroactiveAmount) !== 0 ? (
-          <DetailItem label="Retroativo estimado" value={formatMoney(p.retroactiveAmount)} />
+          <DetailItem label="Retroativo estimado" value={money(p.retroactiveAmount)} />
         ) : null}
       </dl>
       {p.termEntries.length + p.itemEntries.length + p.valueEntries.length > 0 ? (
@@ -175,7 +176,7 @@ function Preview({ p }: { p: InstrumentPreview }) {
                   <span className="block text-xs text-fg-muted">{e.description}</span>
                 </Td>
                 <Td>{formatDay(e.effectiveOn)}</Td>
-                <Td className="text-right tabular-nums">{formatMoney(e.amount)}</Td>
+                <Td className="text-right tabular-nums">{money(e.amount)}</Td>
               </tr>
             ))}
           </tbody>
@@ -311,7 +312,7 @@ export default async function InstrumentPage({
                         </span>
                       </Td>
                       <Td className="text-right tabular-nums">
-                        {c.approvedAmount ? formatMoney(c.approvedAmount) : '—'}
+                        {c.approvedAmount ? money(c.approvedAmount) : '—'}
                       </Td>
                       <Td>
                         <Badge tone={CHANGE_STATUS_TONE[c.status]}>

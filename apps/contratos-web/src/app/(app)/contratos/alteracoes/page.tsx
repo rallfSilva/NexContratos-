@@ -23,8 +23,14 @@ import { Breadcrumb, Pagination } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { Denied, Problem } from '@/components/problem';
 import { api } from '@/lib/api';
-import { CHANGE_GROUPS, CHANGE_STATUS_TONE, type ChangeGroup, changeLabel } from '@/lib/changes-ui';
-import { formatDay, formatMoney } from '@/lib/contracts-ui';
+import {
+  CHANGE_GROUPS,
+  CHANGE_STATUS_TONE,
+  type ChangeGroup,
+  changeLabel,
+  money,
+} from '@/lib/changes-ui';
+import { formatDay } from '@/lib/contracts-ui';
 import { listHref } from '@/lib/form-data';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
@@ -79,11 +85,19 @@ export default async function ChangesHubPage({
         title="Alterações contratuais"
         description="Pedidos de aditivo, apostilamento, reajuste, repactuação e reequilíbrio, da instrução à formalização. O contrato só muda quando o instrumento é formalizado."
         action={
-          can(me, 'contracts:change:request') ? (
-            <Link href="/contratos/alteracoes/novo" className={buttonClass('primary')}>
-              Novo pedido
+          <div className="flex flex-wrap gap-2">
+            <Link href="/contratos/alteracoes/relatorios" className={buttonClass('ghost')}>
+              Relatórios
             </Link>
-          ) : null
+            <Link href="/contratos/alteracoes/configuracoes" className={buttonClass('ghost')}>
+              Configurações
+            </Link>
+            {can(me, 'contracts:change:request') ? (
+              <Link href="/contratos/alteracoes/novo" className={buttonClass('primary')}>
+                Novo pedido
+              </Link>
+            ) : null}
+          </div>
         }
       />
       {overview.error ? <Problem error={overview.error} /> : null}
@@ -119,7 +133,7 @@ export default async function ChangesHubPage({
                 ).map(([label, v]) => (
                   <div key={label}>
                     <dt className="text-fg-muted">{label}</dt>
-                    <dd className="mt-0.5 font-medium tabular-nums">{formatMoney(v)}</dd>
+                    <dd className="mt-0.5 font-medium tabular-nums">{money(v)}</dd>
                   </div>
                 ))}
               </dl>
@@ -259,9 +273,9 @@ export default async function ChangesHubPage({
                     </Td>
                     <Td className="text-right tabular-nums">
                       {c.approvedAmount
-                        ? formatMoney(c.approvedAmount)
+                        ? money(c.approvedAmount)
                         : c.requestedAmount
-                          ? formatMoney(c.requestedAmount)
+                          ? money(c.requestedAmount)
                           : '—'}
                       {c.approvedAmount ? (
                         <span className="block text-xs text-fg-muted">aprovado</span>
