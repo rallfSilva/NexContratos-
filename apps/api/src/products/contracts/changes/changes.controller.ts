@@ -50,6 +50,7 @@ import {
   TRACK_PERMISSION,
   addDays,
   changeGuard,
+  preclusionWarning,
 } from './shared';
 
 export interface ChangeRow extends Record<string, unknown> {
@@ -398,6 +399,11 @@ export class ContractChangesController {
         where id = ${body.changeTypeId} and active`);
       const type = types[0];
       if (!type) fieldError('changeTypeId', 'tipo de alteração inexistente ou inativo');
+      if (type.track === 'reequilibrio') {
+        // art. 124, II, d: o fato imprevisível ou de consequências incalculáveis e o período
+        if (!body.facts) fieldError('facts', 'descreva os fatos que causaram o desequilíbrio');
+        if (!body.eventsStartOn) fieldError('eventsStartOn', 'informe quando os fatos começaram');
+      }
       await this.assertLines(tx, contractId, body.lines);
       const { rows: flows } = await tx.execute<{ id: string }>(sql`
         select id from contracts.change_workflow_templates
@@ -445,7 +451,12 @@ export class ContractChangesController {
         `Pedido de alteração ${ch.number}/${ch.year} registrado (${type.name})`,
         { changeId: ch.id },
       );
-      return { id: ch.id, warnings: [] };
+      const warnings: string[] = [];
+      if (type.track === 'reequilibrio' && body.eventsStartOn) {
+        const w = await preclusionWarning(tx, contractId, body.eventsStartOn, body.requestedOn);
+        if (w) warnings.push(w);
+      }
+      return { id: ch.id, warnings };
     });
   }
 
