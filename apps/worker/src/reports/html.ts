@@ -74,6 +74,8 @@ export interface DocumentInfo {
   verifyPath?: string;
   /** Aviso adicional antes do rodapé (ex.: natureza de acompanhamento dos dados financeiros). */
   disclaimer?: string;
+  /** Marca d'água repetida em todas as páginas (ex.: "MINUTA"). */
+  watermark?: string;
 }
 
 const formatCnpj = (c: string) =>
@@ -113,6 +115,10 @@ const CSS = `
   .hash { font-family: 'DejaVu Sans Mono', monospace; font-size: 7.5pt; color: #52606d; word-break: break-all; }
   .notice { margin-top: 20px; padding: 8px 10px; border: 1px solid #cbd2d9; background: #f5f7fa; font-size: 8.5pt; color: #3e4c59; }
   .signatures { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .watermark { position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: 110pt; font-weight: 700; letter-spacing: .08em; color: rgba(180, 30, 30, .13); transform: rotate(-32deg); z-index: 0; }
+  .draft { position: relative; z-index: 1; font-size: 11pt; line-height: 1.5; text-align: justify; }
+  .draft h1 { font-size: 13pt; }
+  .draft mark { background: #fff3c4; }
   .signatures div { border-top: 1px solid #52606d; padding-top: 4px; font-size: 9pt; text-align: center; }
 `;
 
@@ -120,6 +126,7 @@ export function documentHtml(head: Letterhead, info: DocumentInfo, body: string)
   const place = [head.city, head.uf].filter(Boolean).join('/');
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(info.title)}</title>
 <style>${CSS}</style></head><body>
+${info.watermark ? `<div class="watermark">${esc(info.watermark)}</div>` : ''}
 <header class="letterhead">
   ${head.coatOfArms ? `<img src="${head.coatOfArms}" alt="Brasão">` : ''}
   <div><div class="org">${esc(head.legalName)}</div>

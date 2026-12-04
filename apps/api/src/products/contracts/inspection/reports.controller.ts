@@ -143,11 +143,12 @@ export class InspectionReportsController {
     const q = parseQuery(reportListQuerySchema, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       const v = await this.access.visibility(tx, tenant);
-      // Os relatórios financeiros (fase 06) moram na mesma tabela, mas têm rota própria.
+      // Os relatórios financeiros (fase 06) e os das alterações (fase 07) moram na mesma tabela,
+      // mas têm rota própria.
       const where: SQL[] = [
         sql`c.deleted_at is null`,
         v.where,
-        sql`r.kind not like 'financeiro\_%'`,
+        sql`r.kind in ('inspecao', 'ocorrencia', 'providencias', 'fotografico', 'consolidado')`,
       ];
       if (q.contractId) where.push(sql`r.contract_id = ${q.contractId}`);
       if (q.inspectionId) where.push(sql`r.inspection_id = ${q.inspectionId}`);

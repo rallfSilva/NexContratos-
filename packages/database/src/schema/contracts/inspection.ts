@@ -144,6 +144,10 @@ export const REPORT_KINDS = [
   'financeiro_liquidacoes',
   'financeiro_pagamentos',
   'financeiro_execucao',
+  // Fase 07: relatórios das alterações e minutas dos documentos a partir dos modelos.
+  'alteracoes_contrato',
+  'alteracoes_consolidado',
+  'minuta_documento',
 ] as const;
 
 const contractFk = (name: string, t: { tenantId: AnyPgColumn; contractId: AnyPgColumn }) =>
