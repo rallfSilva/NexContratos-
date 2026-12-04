@@ -36,8 +36,8 @@ import { Warnings } from '@/components/finance-notes';
 import { Flash } from '@/components/flash';
 import { Problem } from '@/components/problem';
 import { api } from '@/lib/api';
-import { CHANGE_STATUS_TONE, changeLabel, lineSummary } from '@/lib/changes-ui';
-import { formatDay, formatMoney } from '@/lib/contracts-ui';
+import { CHANGE_STATUS_TONE, changeLabel, lineSummary, money } from '@/lib/changes-ui';
+import { formatDay } from '@/lib/contracts-ui';
 import { warningList } from '@/lib/finance-ui';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
@@ -162,6 +162,14 @@ export default async function ChangePage({
                 Editar
               </Link>
             ) : null}
+            {['reajuste', 'repactuacao', 'reequilibrio'].includes(c.track) ? (
+              <Link
+                href={`/contratos/alteracoes/${c.id}/calculo`}
+                className={buttonClass('secondary')}
+              >
+                Cálculo
+              </Link>
+            ) : null}
             <Link
               href={`/contratos/alteracoes/minuta?pedido=${c.id}`}
               className={buttonClass('ghost')}
@@ -199,18 +207,9 @@ export default async function ChangePage({
       ) : null}
       {c.requestedAmount || c.analyzedAmount || c.approvedAmount ? (
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
-          <Stat
-            label="Valor pedido"
-            value={c.requestedAmount ? formatMoney(c.requestedAmount) : '—'}
-          />
-          <Stat
-            label="Valor analisado"
-            value={c.analyzedAmount ? formatMoney(c.analyzedAmount) : '—'}
-          />
-          <Stat
-            label="Valor aprovado"
-            value={c.approvedAmount ? formatMoney(c.approvedAmount) : '—'}
-          />
+          <Stat label="Valor pedido" value={c.requestedAmount ? money(c.requestedAmount) : '—'} />
+          <Stat label="Valor analisado" value={c.analyzedAmount ? money(c.analyzedAmount) : '—'} />
+          <Stat label="Valor aprovado" value={c.approvedAmount ? money(c.approvedAmount) : '—'} />
         </div>
       ) : null}
 
@@ -309,13 +308,13 @@ export default async function ChangePage({
                         ) : null}
                       </Td>
                       <Td className="text-right tabular-nums">
-                        {l.estimatedAmount ? formatMoney(l.estimatedAmount) : '—'}
+                        {l.estimatedAmount ? money(l.estimatedAmount) : '—'}
                       </Td>
                       <Td className="text-right tabular-nums">
-                        {l.requestedAmount ? formatMoney(l.requestedAmount) : '—'}
+                        {l.requestedAmount ? money(l.requestedAmount) : '—'}
                       </Td>
                       <Td className="text-right tabular-nums">
-                        {l.approvedAmount ? formatMoney(l.approvedAmount) : '—'}
+                        {l.approvedAmount ? money(l.approvedAmount) : '—'}
                         {l.approvedQuantityDelta ? (
                           <span className="block text-xs text-fg-muted">
                             qtd. {l.approvedQuantityDelta.replace('.', ',')}

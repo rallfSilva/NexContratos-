@@ -29,8 +29,9 @@ import {
   INSTRUMENT_STATUS_TONE,
   changeLabel,
   formatPct,
+  money,
 } from '@/lib/changes-ui';
-import { formatDay, formatMoney, formatQuantity } from '@/lib/contracts-ui';
+import { formatDay, formatQuantity } from '@/lib/contracts-ui';
 import { formatDateTime } from '@/lib/format';
 import { todayIso } from '@/lib/inspection-ui';
 import { load } from '@/lib/load';
@@ -103,11 +104,14 @@ export async function ChangesTab({
             today={todayIso()}
             changes={deferred.map((x) => ({
               id: x.id,
-              label: `${changeLabel(x)} · ${x.type.name}${x.approvedAmount ? ` · ${formatMoney(x.approvedAmount)}` : ''}`,
+              label: `${changeLabel(x)} · ${x.type.name}${x.approvedAmount ? ` · ${money(x.approvedAmount)}` : ''}`,
               instrument: x.plannedInstrument,
             }))}
           />
         ) : null}
+        <Link href={`/contratos/${c.id}/planilhas`} className={buttonClass('secondary')}>
+          Planilhas de custo
+        </Link>
         <Link href={`/contratos/alteracoes?contrato=${c.id}`} className={buttonClass('ghost')}>
           Abrir na central
         </Link>
@@ -122,21 +126,19 @@ export async function ChangesTab({
           <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt className="text-fg-muted">Valor inicial atualizado</dt>
-              <dd className="mt-0.5 font-medium tabular-nums">
-                {formatMoney(l.initialUpdatedValue)}
-              </dd>
+              <dd className="mt-0.5 font-medium tabular-nums">{money(l.initialUpdatedValue)}</dd>
             </div>
             <div>
               <dt className="text-fg-muted">Acréscimos</dt>
               <dd className="mt-0.5 font-medium tabular-nums">
-                {formatMoney(l.additions)} ({formatPct(l.additionsPct)} de{' '}
+                {money(l.additions)} ({formatPct(l.additionsPct)} de{' '}
                 {formatPct(l.standardAdditionsLimit)})
               </dd>
             </div>
             <div>
               <dt className="text-fg-muted">Supressões</dt>
               <dd className="mt-0.5 font-medium tabular-nums">
-                {formatMoney(l.suppressions)} ({formatPct(l.suppressionsPct)} de{' '}
+                {money(l.suppressions)} ({formatPct(l.suppressionsPct)} de{' '}
                 {formatPct(l.standardSuppressionsLimit)})
               </dd>
             </div>
@@ -189,7 +191,7 @@ export async function ChangesTab({
                     </span>
                   </Td>
                   <Td className="text-right tabular-nums">
-                    {formatMoney(x.approvedAmount ?? x.requestedAmount)}
+                    {money(x.approvedAmount ?? x.requestedAmount)}
                   </Td>
                   <Td>
                     <Badge tone={CHANGE_STATUS_TONE[x.status]}>{CHANGE_STATUSES[x.status]}</Badge>
@@ -355,9 +357,7 @@ export async function ChangesTab({
               </div>
               <div>
                 <dt className="text-fg-muted">Valor vigente</dt>
-                <dd className="mt-0.5 font-medium tabular-nums">
-                  {formatMoney(asOf.data.currentValue)}
-                </dd>
+                <dd className="mt-0.5 font-medium tabular-nums">{money(asOf.data.currentValue)}</dd>
               </div>
             </dl>
             {asOf.data.items.length ? (
@@ -377,7 +377,7 @@ export async function ChangesTab({
                       <Td className="text-right tabular-nums">
                         {formatQuantity(it.quantity)} {it.unit}
                       </Td>
-                      <Td className="text-right tabular-nums">{formatMoney(it.unitPrice)}</Td>
+                      <Td className="text-right tabular-nums">{money(it.unitPrice)}</Td>
                     </tr>
                   ))}
                 </tbody>

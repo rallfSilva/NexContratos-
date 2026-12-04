@@ -1,3 +1,4 @@
+import { formatMoney } from './contracts-ui';
 import {
   CHANGE_LINE_NATURES,
   type ChangeLine,
@@ -93,3 +94,7 @@ export function lineSummary(l: ChangeLine): string {
       return CHANGE_LINE_NATURES[l.nature];
   }
 }
+
+/** Valor em reais; nulo (sem valor) vira travessão. */
+export const money = (v: string | null | undefined) =>
+  v === null || v === undefined ? '—' : formatMoney(v);
