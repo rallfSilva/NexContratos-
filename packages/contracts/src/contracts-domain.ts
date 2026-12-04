@@ -101,6 +101,7 @@ export const VALUE_ENTRY_KINDS = {
   repactuacao: 'Repactuação',
   revisao: 'Revisão ou reequilíbrio',
   outro: 'Outro',
+  estorno: 'Estorno de lançamento',
 } as const;
 
 export const CONTRACT_EVENT_TYPES = {
@@ -149,6 +150,17 @@ export const CONTRACT_EVENT_TYPES = {
   glosa_proposed: 'Glosa proposta',
   glosa_decided: 'Glosa decidida',
   glosa_reversed: 'Glosa revertida',
+  change_requested: 'Pedido de alteração registrado',
+  change_forwarded: 'Pedido de alteração encaminhado',
+  change_returned: 'Pedido de alteração devolvido',
+  change_opinion: 'Manifestação no pedido de alteração',
+  change_decided: 'Pedido de alteração decidido',
+  change_cancelled: 'Pedido de alteração cancelado',
+  instrument_formalized: 'Instrumento formalizado',
+  instrument_published: 'Publicação do instrumento',
+  term_changed: 'Alteração de vigência',
+  price_changed: 'Alteração de preço',
+  ledger_corrected: 'Correção de lançamento',
 } as const;
 export type ContractEventType = keyof typeof CONTRACT_EVENT_TYPES;
 

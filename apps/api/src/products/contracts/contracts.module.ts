@@ -1,3 +1,4 @@
+import { ContractChangesController } from './changes/changes.controller';
 import { Module } from '@nestjs/common';
 import { AccessModule } from '../../core/access/access.module';
 import { CoreModule } from '../../core/core.module';
@@ -70,6 +71,7 @@ import { SuppliersController } from './suppliers.controller';
     FinanceDashboardController,
     FinanceReportsController,
     FinanceFilesController,
+    ContractChangesController,
   ],
   providers: [
     ContractAccess,
