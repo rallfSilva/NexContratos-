@@ -15,6 +15,7 @@ import { CONTRACT_STATUS_TONE } from '@/lib/contracts-ui';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
 import { contractAction } from '../actions';
+import { ChangesTab } from './changes-tab';
 import {
   DataTab,
   DesignationsTab,
@@ -45,6 +46,7 @@ const OK: Record<string, string> = {
   documento: 'Documento anexado.',
   versao: 'Nova versão anexada. A anterior continua no histórico.',
   documento_cancelado: 'Documento cancelado.',
+  vigencia_corrigida: 'Correção da vigência registrada.',
 };
 
 const TABS = {
@@ -56,6 +58,7 @@ const TABS = {
   itens: 'Itens',
   responsaveis: 'Responsáveis',
   documentos: 'Documentos',
+  alteracoes: 'Alterações',
   historico: 'Linha do tempo',
 } as const;
 type Tab = keyof typeof TABS;
@@ -65,15 +68,27 @@ export default async function ContractPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ ok?: string; aba?: string; pagina?: string; todas?: string }>;
+  searchParams: Promise<{
+    ok?: string;
+    aba?: string;
+    pagina?: string;
+    todas?: string;
+    em?: string;
+  }>;
 }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
+  const me = await getMe();
+  const changesTab =
+    can(me, 'contracts:change:read') && me.modules.includes('contracts.amendments');
   const result = await load(() => api<ContractDetail>(`/v1/contracts/${encodeURIComponent(id)}`));
   if (result.error?.problem.status === 404 || result.error?.problem.status === 400) notFound();
   if (result.error) return <Problem error={result.error} />;
   const c = result.data;
   const visible = (Object.keys(TABS) as Tab[]).filter(
-    (t) => (t !== 'valores' || c.can.viewValues) && (t !== 'documentos' || c.can.viewDocuments),
+    (t) =>
+      (t !== 'valores' || c.can.viewValues) &&
+      (t !== 'documentos' || c.can.viewDocuments) &&
+      (t !== 'alteracoes' || (changesTab && c.status !== 'draft')),
   );
   const tab: Tab = visible.includes(query.aba as Tab) ? (query.aba as Tab) : 'resumo';
   const fields = { id: c.id };
@@ -124,6 +139,15 @@ export default async function ContractPage({
     case 'documentos':
       content = <DocumentsTab c={c} all={query.todas === '1'} />;
       break;
+    case 'alteracoes':
+      content = (
+        <ChangesTab
+          c={c}
+          me={me}
+          asOfDate={/^\d{4}-\d{2}-\d{2}$/.test(query.em ?? '') ? query.em : undefined}
+        />
+      );
+      break;
     case 'historico':
       content = (
         <TimelineTab c={c} page={Math.max(1, Number.parseInt(query.pagina ?? '1', 10) || 1)} />
@@ -133,7 +157,6 @@ export default async function ContractPage({
       content = <SummaryTab c={c} />;
   }
 
-  const me = await getMe();
   const finance = can(me, 'contracts:finance:read') && me.modules.includes('contracts.finance');
 
   return (

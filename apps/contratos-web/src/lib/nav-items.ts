@@ -17,7 +17,6 @@ interface Entry {
 /** Módulos previstos e ainda não construídos. Cada um abre a página "em desenvolvimento". */
 export const FUTURE_MODULES: Record<string, { label: string; icon: IconName; group: string }> = {
   atas: { label: 'Atas de registro de preços', icon: 'clipboard', group: 'Gestão contratual' },
-  aditivos: { label: 'Aditivos e apostilamentos', icon: 'file-plus', group: 'Gestão contratual' },
   ocorrencias: { label: 'Ocorrências', icon: 'siren', group: 'Execução' },
   'ordens-servico': { label: 'Ordens de serviço', icon: 'wrench', group: 'Execução' },
   medicoes: { label: 'Medições', icon: 'ruler', group: 'Execução' },
@@ -67,7 +66,13 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:designation:read',
         module: 'contracts.core',
       },
-      soon('aditivos'),
+      {
+        href: '/contratos/alteracoes',
+        label: 'Alterações contratuais',
+        icon: 'file-plus',
+        permission: 'contracts:change:read',
+        module: 'contracts.amendments',
+      },
     ],
   },
   {
