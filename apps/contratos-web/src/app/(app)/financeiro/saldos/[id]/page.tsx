@@ -58,9 +58,9 @@ export default async function ContractBalancePage({ params }: { params: Promise<
       />
       <Warnings items={f.warnings} />
       <p className="mb-6 text-sm text-fg-muted">
-        Aditivos e apostilamentos ainda não são registrados neste módulo; o valor atual considera os
-        lançamentos feitos no cadastro do contrato
-        {f.lastValueEntryOn ? `, o último em ${formatDate(f.lastValueEntryOn)}` : ''}.
+        O valor atual soma o livro de valores do contrato, com os aditivos, apostilas e reajustes
+        formalizados na central de alterações
+        {f.lastValueEntryOn ? ` (último lançamento em ${formatDate(f.lastValueEntryOn)})` : ''}.
       </p>
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Empenhado" value={formatMoney(b.committedAmount)} />
