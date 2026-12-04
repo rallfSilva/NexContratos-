@@ -76,7 +76,7 @@ export function paymentDueText(
 }
 
 /** Quem tem a permissão com alcance sobre a entidade/unidade do contrato. */
-async function inScope(
+export async function inScope(
   client: PoolClient,
   permission: string,
   today: string,
@@ -106,7 +106,7 @@ async function inScope(
   return rows;
 }
 
-async function designated(
+export async function designated(
   client: PoolClient,
   contractId: string,
   today: string,

@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { runChangeAlerts } from './change-alerts.js';
 import { runFinanceAlerts } from './finance-alerts.js';
 import { runInspectionAlerts } from './inspection-alerts.js';
 
@@ -224,7 +225,16 @@ export async function deliver(
       | 'commitment_low_balance'
       | 'commitment_insufficient'
       | 'payment_due'
-      | 'glosa_pending';
+      | 'glosa_pending'
+      | 'change_step_overdue'
+      | 'change_returned'
+      | 'instrument_unsigned'
+      | 'instrument_publication'
+      | 'readjustment_due'
+      | 'repactuation_due'
+      | 'term_limit'
+      | 'rebalancing_before_end'
+      | 'unformalized_change';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -298,10 +308,16 @@ export async function runTenantAlerts(
       [now.toISOString()],
     );
     result.purgedIdempotencyKeys = purged.rowCount ?? 0;
-    const mod = await client.query<{ alerts: boolean; inspection: boolean; finance: boolean }>(
+    const mod = await client.query<{
+      alerts: boolean;
+      inspection: boolean;
+      finance: boolean;
+      amendments: boolean;
+    }>(
       `select core.module_enabled('contracts.alerts') as alerts,
          core.module_enabled('contracts.inspection') as inspection,
-         core.module_enabled('contracts.finance') as finance`,
+         core.module_enabled('contracts.finance') as finance,
+         core.module_enabled('contracts.amendments') as amendments`,
     );
     const modules = mod.rows[0];
     if (modules?.alerts !== true && modules?.inspection !== true && modules?.finance !== true) {
@@ -333,6 +349,15 @@ export async function runTenantAlerts(
     }
     if (modules.finance) {
       const r = await runFinanceAlerts(client, tenantId, today, {
+        email: settings.email,
+        appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
+    }
+    // Alertas das alterações: parte do módulo de alertas, para órgãos com o módulo de aditivos.
+    if (modules.alerts && modules.amendments) {
+      const r = await runChangeAlerts(client, tenantId, today, {
         email: settings.email,
         appUrl,
       });
