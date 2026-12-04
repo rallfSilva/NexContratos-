@@ -383,7 +383,10 @@ export const contractRecords = contracts.table(
   ],
 );
 
-/** Itens do contrato (quantidade × preço unitário). */
+/**
+ * Itens do contrato (quantidade × preço unitário). Depois da aprovação, quantidade e preço são
+ * cópias do livro dos itens (fase 07); a execução vem da visão `contract_item_execution`.
+ */
 export const contractItems = contracts.table(
   'contract_items',
   {
@@ -400,15 +403,10 @@ export const contractItems = contracts.table(
     specification: text(),
     brandModel: text(),
     notes: text(),
-    /** Quantidade executada: alimentada pelas medições e entregas (fase 05). */
-    executedQuantity: numeric({ precision: 18, scale: 4 }).notNull().default('0'),
     /** Total do item, arredondado a centavos pelo próprio banco. */
     total: numeric({ precision: 18, scale: 2 })
       .notNull()
       .generatedAlwaysAs(sql`round(quantity * unit_price, 2)`),
-    remainingQuantity: numeric({ precision: 18, scale: 4 })
-      .notNull()
-      .generatedAlwaysAs(sql`quantity - executed_quantity`),
     ...auditColumns,
   },
   (t) => [
@@ -419,8 +417,8 @@ export const contractItems = contracts.table(
       columns: [t.tenantId, t.contractId],
       foreignColumns: [contractRecords.tenantId, contractRecords.id],
     }),
-    check('contract_items_executed_check', sql`${t.executedQuantity} >= 0`),
-    check('contract_items_quantity_check', sql`${t.quantity} > 0`),
+    // Supressão total (fase 07) deixa o item com quantidade zero; ele nunca é excluído.
+    check('contract_items_quantity_check', sql`${t.quantity} >= 0`),
     check('contract_items_unit_price_check', sql`${t.unitPrice} >= 0`),
     check('contract_items_position_check', sql`${t.position} > 0`),
   ],
@@ -445,6 +443,10 @@ export const contractDocuments = contracts.table(
     supersedesId: uuid(),
     status: text().notNull().default('current'),
     statusReason: text(),
+    /** Fase 07: estágio do documento (minuta, em análise, aprovado, assinado, publicado). */
+    stage: text(),
+    /** Fase 07: procedimento de alteração a que o documento pertence. */
+    changeId: uuid(),
     ...auditColumns,
     ...softDelete,
   },
@@ -467,7 +469,11 @@ export const contractDocuments = contracts.table(
     }),
     check(
       'contract_documents_kind_check',
-      sql`${t.kind} in ('contrato_assinado', 'edital', 'termo_referencia', 'estudo_tecnico_preliminar', 'documento_formalizacao_demanda', 'proposta_comercial', 'planilha_custos', 'parecer_juridico', 'nota_empenho', 'publicacao', 'portaria_designacao', 'ordem_servico', 'outro')`,
+      sql`${t.kind} in ('contrato_assinado', 'edital', 'termo_referencia', 'estudo_tecnico_preliminar', 'documento_formalizacao_demanda', 'proposta_comercial', 'planilha_custos', 'parecer_juridico', 'nota_empenho', 'publicacao', 'portaria_designacao', 'ordem_servico', 'solicitacao_alteracao', 'justificativa', 'parecer_tecnico', 'manifestacao_financeira', 'memoria_calculo', 'autorizacao', 'decisao', 'termo_aditivo', 'apostila', 'convencao_coletiva', 'outro')`,
+    ),
+    check(
+      'contract_documents_stage_check',
+      sql`${t.stage} is null or ${t.stage} in ('minuta', 'em_analise', 'aprovado', 'assinado', 'publicado')`,
     ),
     check(
       'contract_documents_status_check',
@@ -482,6 +488,9 @@ export const contractDocuments = contracts.table(
       .on(t.supersedesId)
       .where(sql`${t.supersedesId} is not null`),
     index('contract_documents_contract_idx').on(t.tenantId, t.contractId),
+    index('contract_documents_change_idx')
+      .on(t.tenantId, t.changeId)
+      .where(sql`${t.changeId} is not null`),
   ],
 );
 
@@ -598,11 +607,23 @@ export const contractValueEntries = contracts.table(
     description: text().notNull(),
     sourceType: text(),
     sourceId: uuid(),
+    /** Fase 07: alteração (linha do procedimento) que gerou o lançamento. */
+    changeLineId: uuid(),
+    /** Fase 07: estorno de lançamento errado; o certo entra como lançamento novo. */
+    reversesEntryId: uuid(),
     createdAt: tstz().defaultNow().notNull(),
     createdBy: uuid(),
   },
   (t) => [
     unique('contract_value_entries_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'contract_value_entries_reverses_fk',
+      columns: [t.tenantId, t.reversesEntryId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
+    uniqueIndex('contract_value_entries_reverses_key')
+      .on(t.reversesEntryId)
+      .where(sql`${t.reversesEntryId} is not null`),
     foreignKey({
       name: 'contract_value_entries_contract_fk',
       columns: [t.tenantId, t.contractId],
@@ -610,14 +631,15 @@ export const contractValueEntries = contracts.table(
     }),
     check(
       'contract_value_entries_kind_check',
-      sql`${t.kind} in ('original', 'acrescimo', 'supressao', 'reajuste', 'repactuacao', 'revisao', 'outro')`,
+      sql`${t.kind} in ('original', 'acrescimo', 'supressao', 'reajuste', 'repactuacao', 'revisao', 'outro', 'estorno')`,
     ),
     check(
       'contract_value_entries_sign_check',
       sql`(${t.kind} = 'original' and ${t.amount} >= 0)
         or (${t.kind} = 'acrescimo' and ${t.amount} > 0)
         or (${t.kind} = 'supressao' and ${t.amount} < 0)
-        or ${t.kind} in ('reajuste', 'repactuacao', 'revisao', 'outro')`,
+        or ${t.kind} in ('reajuste', 'repactuacao', 'revisao', 'outro')
+        or (${t.kind} = 'estorno' and ${t.reversesEntryId} is not null)`,
     ),
     check(
       'contract_value_entries_source_check',
@@ -684,7 +706,7 @@ export const contractEvents = contracts.table(
     }),
     check(
       'contract_events_type_check',
-      sql`${t.type} in ('created', 'updated', 'approved', 'signed', 'published', 'validity_started', 'designation_added', 'designation_replaced', 'designation_revoked', 'document_added', 'document_replaced', 'document_cancelled', 'item_changed', 'value_entry', 'classification_changed', 'status_changed', 'suspended', 'resumed', 'closed', 'terminated', 'cancelled', 'note', 'inspection_plan_approved', 'inspection_scheduled', 'inspection_completed', 'inspection_cancelled', 'occurrence_registered', 'occurrence_closed', 'communication_sent', 'corrective_action_registered', 'measurement_registered', 'measurement_attested', 'inspection_report_issued', 'commitment_registered', 'commitment_moved', 'invoice_registered', 'invoice_attested', 'invoice_rejected', 'liquidation_registered', 'liquidation_reversed', 'payment_registered', 'payment_reversed', 'glosa_proposed', 'glosa_decided', 'glosa_reversed')`,
+      sql`${t.type} in ('created', 'updated', 'approved', 'signed', 'published', 'validity_started', 'designation_added', 'designation_replaced', 'designation_revoked', 'document_added', 'document_replaced', 'document_cancelled', 'item_changed', 'value_entry', 'classification_changed', 'status_changed', 'suspended', 'resumed', 'closed', 'terminated', 'cancelled', 'note', 'inspection_plan_approved', 'inspection_scheduled', 'inspection_completed', 'inspection_cancelled', 'occurrence_registered', 'occurrence_closed', 'communication_sent', 'corrective_action_registered', 'measurement_registered', 'measurement_attested', 'inspection_report_issued', 'commitment_registered', 'commitment_moved', 'invoice_registered', 'invoice_attested', 'invoice_rejected', 'liquidation_registered', 'liquidation_reversed', 'payment_registered', 'payment_reversed', 'glosa_proposed', 'glosa_decided', 'glosa_reversed', 'change_requested', 'change_forwarded', 'change_returned', 'change_opinion', 'change_decided', 'change_cancelled', 'instrument_formalized', 'instrument_published', 'term_changed', 'price_changed', 'ledger_corrected')`,
     ),
     index('contract_events_contract_idx').on(t.tenantId, t.contractId, t.occurredAt),
   ],

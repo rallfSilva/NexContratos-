@@ -344,10 +344,17 @@ describe('financeiro (fase 06) no banco', () => {
       amount: '300.00',
     });
 
-    // mudar o preço do item depois não altera a valoração
-    await norte((tx) =>
-      tx.update(s.contractItems).set({ unitPrice: '150' }).where(eq(s.contractItems.id, f.itemId)),
-    );
+    // o preço do item só muda por instrumento formalizado (fase 07); a valoração fica igual
+    expect(
+      await dbError(
+        norte((tx) =>
+          tx
+            .update(s.contractItems)
+            .set({ unitPrice: '150' })
+            .where(eq(s.contractItems.id, f.itemId)),
+        ),
+      ),
+    ).toMatch(/contract_items_ledger_locked/);
     const [after] = await norte((tx) =>
       tx
         .select()

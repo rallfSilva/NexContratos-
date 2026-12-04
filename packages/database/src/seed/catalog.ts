@@ -423,6 +423,72 @@ export const CONTRACTS_PERMISSIONS = [
     description: 'Configurar os tipos de retenção do órgão',
     requiresReason: false,
   },
+  {
+    code: 'contracts:change:read',
+    moduleCode: 'contracts.amendments',
+    description: 'Consultar alterações contratuais, instrumentos, vigências e memórias de cálculo',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:change:request',
+    moduleCode: 'contracts.amendments',
+    description: 'Registrar pedidos de alteração e suas alterações',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:amendment:manage',
+    moduleCode: 'contracts.amendments',
+    description: 'Instruir termos aditivos e prorrogações',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:apostille:manage',
+    moduleCode: 'contracts.amendments',
+    description: 'Instruir apostilamentos',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_adjustment:manage',
+    moduleCode: 'contracts.amendments',
+    description: 'Instruir reajustes e repactuações, índices e planilhas de custo',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:rebalancing:manage',
+    moduleCode: 'contracts.amendments',
+    description: 'Instruir pedidos de reequilíbrio econômico-financeiro',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:change:review',
+    moduleCode: 'contracts.amendments',
+    description: 'Registrar manifestações e despachos na tramitação',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:change:decide',
+    moduleCode: 'contracts.amendments',
+    description: 'Decidir pedidos de alteração (autoridade competente)',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:change:formalize',
+    moduleCode: 'contracts.amendments',
+    description: 'Formalizar instrumentos e atualizar os dados do contrato',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:change:limit_override',
+    moduleCode: 'contracts.amendments',
+    description: 'Registrar análise fundamentada de alteração acima do limite configurado',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:change:configure',
+    moduleCode: 'contracts.amendments',
+    description: 'Configurar tipos, limites, fluxos e índices das alterações',
+    requiresReason: false,
+  },
 ] as const;
 
 type PermissionCode =
@@ -527,11 +593,45 @@ const FINANCE_MANAGER: PermissionCode[] = [
 ];
 
 /**
+ * Alterações contratuais (fase 07): o setor de contratos instrui e formaliza; gestor registra
+ * pedidos; fiscais, financeiro e jurídico se manifestam; a autoridade decide.
+ */
+const CHANGES_READ: PermissionCode[] = ['contracts:change:read'];
+const CHANGES_REVIEW: PermissionCode[] = [...CHANGES_READ, 'contracts:change:review'];
+/** Mesma tabela da migração 0012 (aplicada aos perfis dos órgãos existentes). */
+export const CHANGES_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  contracts_office: [
+    ...CHANGES_REVIEW,
+    'contracts:change:request',
+    'contracts:amendment:manage',
+    'contracts:apostille:manage',
+    'contracts:price_adjustment:manage',
+    'contracts:rebalancing:manage',
+    'contracts:change:formalize',
+  ],
+  contract_manager: [...CHANGES_REVIEW, 'contracts:change:request'],
+  technical_inspector: CHANGES_REVIEW,
+  sector_inspector: CHANGES_REVIEW,
+  administrative_inspector: CHANGES_REVIEW,
+  finance: CHANGES_REVIEW,
+  legal: CHANGES_REVIEW,
+  competent_authority: [
+    ...CHANGES_REVIEW,
+    'contracts:change:decide',
+    'contracts:change:limit_override',
+  ],
+  tenant_admin: [...CHANGES_READ, 'contracts:change:configure'],
+  internal_control: CHANGES_READ,
+  viewer: CHANGES_READ,
+  procurement_agent: CHANGES_READ,
+};
+
+/**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
  * dos órgãos já existentes, a 0004 acrescenta as da fase 03, a 0006 as da fase 04, a 0009 as da
- * fase 05 e a 0010 as da fase 06; mantenha-as iguais.
+ * fase 05, a 0010 as da fase 06 e a 0012 as da fase 07; mantenha-as iguais.
  */
-export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+const BASE_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   tenant_admin: [
     ...CONTRACTS_READ,
     'contracts:contract:export',
@@ -580,6 +680,12 @@ export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   ],
   viewer: [...CONTRACTS_READ, ...INSPECTION_READ, ...FINANCE_READ],
 };
+
+export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
+  [...new Set([...Object.keys(BASE_ROLE_GRANTS), ...Object.keys(CHANGES_ROLE_GRANTS)])].map(
+    (role) => [role, [...(BASE_ROLE_GRANTS[role] ?? []), ...(CHANGES_ROLE_GRANTS[role] ?? [])]],
+  ),
+);
 
 const EVERYONE: PermissionCode[] = ['core:org_unit:read', 'core:notification:read'];
 const OVERSIGHT: PermissionCode[] = [
@@ -642,4 +748,17 @@ export const DEFAULT_SOD_RULES = [
     mode: 'block',
   },
   { code: 'admin_vs_business', firstPermission: null, secondPermission: 'approve', mode: 'warn' },
+  {
+    code: 'change_request_vs_decide',
+    firstPermission: 'contracts:change:request',
+    secondPermission: 'contracts:change:decide',
+    mode: 'block',
+  },
+  {
+    code: 'change_decide_vs_formalize',
+    firstPermission: 'contracts:change:decide',
+    secondPermission: 'contracts:change:formalize',
+    mode: 'block',
+    enabled: false,
+  },
 ] as const;

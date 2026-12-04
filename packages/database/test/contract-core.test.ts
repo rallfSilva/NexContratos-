@@ -147,23 +147,13 @@ describe('núcleo contratual (fase 04) no banco', () => {
     for (const r of rows) expect(r.secretariat, r.unit).not.toBeNull();
   });
 
-  it('o item calcula total e saldo no banco, com arredondamento a centavos', async () => {
+  it('o item calcula o total no banco, com arredondamento a centavos', async () => {
     const id = await newDraft('F04-002/2026');
     const [item] = await norte((tx) =>
       tx.select().from(s.contractItems).where(eq(s.contractItems.contractId, id)),
     );
     expect(item!.total).toBe('1000.00');
-    expect(item!.remainingQuantity).toBe('3.0000');
-    await norte((tx) =>
-      tx
-        .update(s.contractItems)
-        .set({ executedQuantity: '1.5' })
-        .where(eq(s.contractItems.id, item!.id)),
-    );
-    const [again] = await norte((tx) =>
-      tx.select().from(s.contractItems).where(eq(s.contractItems.id, item!.id)),
-    );
-    expect(again!.remainingQuantity).toBe('1.5000');
+    // o saldo vem da execução (medições e notas), na visão contract_item_execution (fase 06)
   });
 
   it('a aprovação grava o valor original no livro e o histórico de situação', async () => {
@@ -196,6 +186,8 @@ describe('núcleo contratual (fase 04) no banco', () => {
         amount: '250.00',
         effectiveOn: '2026-06-01',
         description: 'Acréscimo de teste',
+        sourceType: 'teste',
+        sourceId: id,
       }),
     );
     const { rows } = await norte((tx) =>
@@ -242,6 +234,8 @@ describe('núcleo contratual (fase 04) no banco', () => {
           amount,
           effectiveOn: '2026-06-01',
           description: 'teste',
+          sourceType: 'teste',
+          sourceId: id,
         }),
       );
     expect(await dbError(entry('supressao', '10.00'))).toMatch(/contract_value_entries_sign_check/);

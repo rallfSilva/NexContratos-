@@ -238,6 +238,10 @@ const CONSTRAINTS = {
     field: 'globalValue',
     message: 'depois da aprovação o valor só muda por aditivo ou apostilamento',
   },
+  contracts_term_locked: {
+    field: 'endsOn',
+    message: 'depois da aprovação a vigência só muda por termo aditivo ou registro formalizado',
+  },
 };
 
 const EXPORT_LIMIT = 10_000;

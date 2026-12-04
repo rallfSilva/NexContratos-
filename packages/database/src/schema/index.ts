@@ -2,3 +2,4 @@ export * from './core/index.js';
 export * from './contracts/index.js';
 export * from './contracts/inspection.js';
 export * from './contracts/finance.js';
+export * from './contracts/changes.js';

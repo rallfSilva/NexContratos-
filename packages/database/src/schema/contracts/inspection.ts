@@ -178,7 +178,7 @@ export const recordSequences = contracts.table(
     contractFk('record_sequences_contract_fk', t),
     check(
       'record_sequences_kind_check',
-      sql`${t.kind} in ('inspection', 'occurrence', 'communication', 'measurement', 'glosa')`,
+      sql`${t.kind} in ('inspection', 'occurrence', 'communication', 'measurement', 'glosa', 'change', 'termo_aditivo', 'apostila', 'registro')`,
     ),
   ],
 );

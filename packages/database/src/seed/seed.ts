@@ -402,6 +402,8 @@ async function seedInstitutional(
   await tx.execute(sql`select contracts.seed_default_checklists(${tenantId}::uuid)`);
   // Tipos de retenção padrão, sem alíquota (mesma função usada pela migração 0010).
   await tx.execute(sql`select contracts.seed_default_withholding_types(${tenantId}::uuid)`);
+  // Tipos, limites, fluxos e índices das alterações contratuais (mesma função da migração 0012).
+  await tx.execute(sql`select contracts.seed_change_defaults(${tenantId}::uuid)`);
 
   // Usuários (identidade global), vínculos e perfis
   const membershipByEmail = new Map<string, string>();
