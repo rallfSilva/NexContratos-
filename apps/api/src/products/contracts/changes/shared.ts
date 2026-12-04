@@ -1,4 +1,5 @@
 import type { ChangeTrack } from '@nexmind/contracts';
+import { type Transaction, sql } from '@nexmind/database';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { dbConstraint } from '../inspection/shared';
 
@@ -80,4 +81,37 @@ export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
+}
+
+const brDate = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+/**
+ * Preclusão lógica: prorrogação assinada depois do fato (data-base da convenção, na
+ * repactuação, ou início dos eventos, no reequilíbrio) e antes do pedido indica aceite das
+ * condições vigentes; e pedido feito depois do fim da vigência. Aviso, não bloqueio: a análise
+ * jurídica decide.
+ */
+export async function preclusionWarning(
+  tx: Transaction,
+  contractId: string,
+  from: string,
+  requestedOn: string,
+): Promise<string | null> {
+  const { rows } = await tx.execute<{ signed_on: string | null; ends_on: string }>(sql`
+    select (
+      select max(i.signed_on)::text
+      from contracts.contract_term_entries te
+      join contracts.contract_instruments i on i.tenant_id = te.tenant_id and i.id = te.instrument_id
+      where te.contract_id = ${contractId} and te.kind in ('prorrogacao', 'prorrogacao_automatica')
+        and i.signed_on > ${from}::date and i.signed_on < ${requestedOn}::date
+    ) as signed_on,
+    (select ends_on::text from contracts.contracts where id = ${contractId}) as ends_on`);
+  const r = rows[0];
+  if (r?.signed_on) {
+    return `Risco de preclusão: o contrato foi prorrogado em ${brDate(r.signed_on)}, depois do fato de ${brDate(from)} e antes do pedido. Registre a ressalva ou a análise jurídica antes da decisão.`;
+  }
+  if (r && requestedOn > r.ends_on) {
+    return `Risco de preclusão: o pedido é posterior ao fim da vigência (${brDate(r.ends_on)}).`;
+  }
+  return null;
 }

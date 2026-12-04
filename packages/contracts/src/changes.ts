@@ -899,3 +899,233 @@ export interface PriceAdjustmentResult {
   saved: boolean;
   calculatedAt: string | null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Planilhas de custo: repactuação e reequilíbrio (fase 07, entrega 5)
+// ---------------------------------------------------------------------------------------------
+
+export const COST_LINE_KINDS = {
+  salario: 'Salário',
+  beneficio: 'Benefício',
+  encargo: 'Encargo social e trabalhista',
+  insumo: 'Insumo (material, uniforme, equipamento)',
+  custo_indireto: 'Custo indireto',
+  lucro: 'Lucro',
+  tributo: 'Tributo',
+  outro: 'Outro',
+} as const;
+export type CostLineKind = keyof typeof COST_LINE_KINDS;
+
+/** Rubricas de mão de obra, repactuadas pela convenção coletiva (art. 135, I). */
+export const LABOR_COST_KINDS: CostLineKind[] = ['salario', 'beneficio', 'encargo'];
+
+export const COST_SHEET_VERSION_KINDS = {
+  original: 'Original (proposta vencedora)',
+  proposta: 'Proposta da contratada',
+  analisada: 'Analisada pela Administração',
+  aprovada: 'Aprovada',
+} as const;
+export type CostSheetVersionKind = keyof typeof COST_SHEET_VERSION_KINDS;
+
+export const COST_SHEET_VERSION_STATUSES = { rascunho: 'Rascunho', fechada: 'Fechada' } as const;
+export type CostSheetVersionStatus = keyof typeof COST_SHEET_VERSION_STATUSES;
+
+const positions = z
+  .string()
+  .trim()
+  .regex(/^\d{1,8}(\.\d{1,2})?$/, 'quantidade de postos inválida')
+  .refine((v) => Number(v) > 0, 'informe ao menos um posto');
+
+export const costSheetInputSchema = z.object({
+  /** Categoria profissional (ex.: servente de limpeza). */
+  category: z.string().trim().min(2, 'informe a categoria profissional').max(200),
+  cboCode: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-?\d{2}$/, 'CBO inválido (ex.: 5143-20)')
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  positions,
+  workload: optionalText(100),
+  collectiveAgreement: optionalText(300),
+  agreementRegistration: optionalText(100),
+  /** Mês da data-base da categoria (1 a 12). */
+  baseMonth: z.number().int().min(1).max(12).nullable().optional(),
+  contractItemId: z.uuid('item inválido').nullable().optional(),
+});
+export type CostSheetInput = z.infer<typeof costSheetInputSchema>;
+
+export const costSheetUpdateSchema = costSheetInputSchema
+  .partial()
+  .extend({ active: z.boolean().optional() });
+
+export const costSheetLineInputSchema = z.object({
+  module: z.string().trim().min(1, 'informe o módulo').max(120),
+  component: z.string().trim().min(2, 'informe a rubrica').max(200),
+  kind: z.enum(keys(COST_LINE_KINDS), { message: 'tipo de rubrica inválido' }),
+  amount,
+  percentage: percent.nullable().optional(),
+  baseNote: optionalText(1000),
+});
+export type CostSheetLineInput = z.infer<typeof costSheetLineInputSchema>;
+
+export const costSheetVersionInputSchema = z
+  .object({
+    kind: z.enum(keys(COST_SHEET_VERSION_KINDS), { message: 'tipo de versão inválido' }),
+    /** Pedido de repactuação ou reequilíbrio (obrigatório fora da versão original). */
+    changeId: z.uuid('pedido inválido').nullable().optional(),
+    referenceDate: isoDate,
+    agreementValidFrom: optionalDate,
+    agreementValidTo: optionalDate,
+    notes: optionalText(4000),
+    fileId: z.uuid('arquivo inválido').nullable().optional(),
+    /** Copia as rubricas de outra versão da mesma planilha (as linhas enviadas têm precedência). */
+    copyFromVersionId: z.uuid().nullable().optional(),
+    lines: z.array(costSheetLineInputSchema).max(300).optional(),
+  })
+  .refine((v) => v.kind === 'original' || v.changeId, {
+    message: 'ligue a versão ao pedido de repactuação ou reequilíbrio',
+    path: ['changeId'],
+  })
+  .refine(
+    (v) =>
+      !v.agreementValidFrom || !v.agreementValidTo || v.agreementValidTo >= v.agreementValidFrom,
+    {
+      message: 'o fim da vigência da convenção deve ser posterior ao início',
+      path: ['agreementValidTo'],
+    },
+  );
+export type CostSheetVersionInput = z.infer<typeof costSheetVersionInputSchema>;
+
+export const costSheetVersionUpdateSchema = z.object({
+  referenceDate: isoDate.optional(),
+  agreementValidFrom: optionalDate,
+  agreementValidTo: optionalDate,
+  notes: optionalText(4000),
+  fileId: z.uuid('arquivo inválido').nullable().optional(),
+  /** Quando enviado, substitui todas as rubricas. */
+  lines: z.array(costSheetLineInputSchema).max(300).optional(),
+});
+export type CostSheetVersionUpdateInput = z.infer<typeof costSheetVersionUpdateSchema>;
+
+export const costSheetCompareQuerySchema = z.object({
+  from: z.uuid('versão inválida'),
+  to: z.uuid('versão inválida'),
+});
+
+export const repactuationInputSchema = z.object({
+  /** Início dos efeitos financeiros (em geral, a data-base da nova convenção). */
+  effectsOn: isoDate,
+  justification: optionalText(4000),
+});
+export type RepactuationInput = z.infer<typeof repactuationInputSchema>;
+
+export interface CostSheetLine {
+  id: string;
+  position: number;
+  module: string;
+  component: string;
+  kind: CostLineKind;
+  amount: string;
+  percentage: string | null;
+  baseNote: string | null;
+}
+
+export interface CostSheetVersionSummary {
+  id: string;
+  version: number;
+  kind: CostSheetVersionKind;
+  status: CostSheetVersionStatus;
+  changeId: string | null;
+  changeNumber: string | null;
+  referenceDate: string;
+  agreementValidFrom: string | null;
+  agreementValidTo: string | null;
+  monthlyPerPosition: string;
+  monthlyTotal: string;
+  laborPerPosition: string;
+  suppliesPerPosition: string;
+  createdAt: string;
+}
+
+export interface CostSheetVersionDetail extends CostSheetVersionSummary {
+  sheetId: string;
+  contractId: string;
+  category: string;
+  positions: string;
+  notes: string | null;
+  fileId: string | null;
+  lines: CostSheetLine[];
+}
+
+export interface CostSheet {
+  id: string;
+  contractId: string;
+  category: string;
+  cboCode: string | null;
+  positions: string;
+  workload: string | null;
+  collectiveAgreement: string | null;
+  agreementRegistration: string | null;
+  baseMonth: number | null;
+  contractItem: { id: string; description: string; unit: string; unitPrice: string } | null;
+  active: boolean;
+  versions: CostSheetVersionSummary[];
+}
+
+export interface CostSheetComparisonLine {
+  module: string;
+  component: string;
+  kind: CostLineKind;
+  from: string | null;
+  to: string | null;
+  difference: string;
+  /** Variação em % sobre a versão de partida (nula quando a rubrica é nova). */
+  variation: string | null;
+}
+
+export interface CostSheetComparison {
+  sheetId: string;
+  category: string;
+  positions: string;
+  from: CostSheetVersionSummary;
+  to: CostSheetVersionSummary;
+  lines: CostSheetComparisonLine[];
+  laborDifference: string;
+  suppliesDifference: string;
+  otherDifference: string;
+  monthlyPerPositionDifference: string;
+  monthlyTotalDifference: string;
+}
+
+export interface RepactuationCategory {
+  sheetId: string;
+  category: string;
+  positions: string;
+  contractItemId: string | null;
+  base: CostSheetVersionSummary;
+  proposed: CostSheetVersionSummary | null;
+  analyzed: CostSheetVersionSummary | null;
+  approved: CostSheetVersionSummary | null;
+  /** Diferença mensal por posto da versão mais avançada (aprovada, analisada ou proposta). */
+  monthlyPerPositionDifference: string;
+  remainingMonths: string;
+  requestedAmount: string;
+  analyzedAmount: string | null;
+  approvedAmount: string | null;
+  unitPriceBefore: string | null;
+  unitPriceAfter: string | null;
+}
+
+export interface RepactuationResult {
+  changeId: string;
+  track: 'repactuacao' | 'reequilibrio';
+  effectsOn: string;
+  contractEndsOn: string;
+  categories: RepactuationCategory[];
+  requestedAmount: string;
+  analyzedAmount: string | null;
+  approvedAmount: string | null;
+  warnings: string[];
+}
