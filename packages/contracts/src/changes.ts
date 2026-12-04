@@ -536,3 +536,188 @@ export interface ChangeWriteResult {
   id: string;
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Instrumentos (termo aditivo, apostila, registro) e formalização
+// ---------------------------------------------------------------------------
+
+export const INSTRUMENT_STATUSES = {
+  rascunho: 'Em preparação',
+  formalizado: 'Formalizado',
+  cancelado: 'Cancelado',
+} as const;
+export type InstrumentStatus = keyof typeof INSTRUMENT_STATUSES;
+
+export const instrumentCreateSchema = z.object({
+  kind: z.enum(keys(INSTRUMENT_KINDS), { message: 'tipo de instrumento inválido' }),
+  summary: optionalText(4000),
+  legalBasis: optionalText(1000),
+  effectsStartOn: isoDate,
+  publicationRequired: z.boolean().default(true),
+  changeIds: z
+    .array(z.uuid('pedido inválido'))
+    .min(1, 'escolha ao menos um pedido deferido')
+    .max(50),
+});
+export type InstrumentCreateInput = z.infer<typeof instrumentCreateSchema>;
+
+export const instrumentUpdateSchema = z.object({
+  summary: optionalText(4000),
+  legalBasis: optionalText(1000),
+  signedOn: optionalDate,
+  effectsStartOn: isoDate.optional(),
+  publicationRequired: z.boolean().optional(),
+  signedDocumentId: z.uuid('documento inválido').nullable().optional(),
+  /** Substitui os pedidos ligados ao instrumento. */
+  changeIds: z.array(z.uuid('pedido inválido')).min(1).max(50).optional(),
+});
+export type InstrumentUpdateInput = z.infer<typeof instrumentUpdateSchema>;
+
+export const instrumentFormalizeSchema = z.object({
+  /** Análise fundamentada exigida quando a alteração passa do limite configurado (art. 125). */
+  limitOverrideReason: z
+    .string()
+    .trim()
+    .min(20, 'fundamente a alteração acima do limite (mínimo de 20 caracteres)')
+    .max(8000)
+    .optional(),
+});
+
+export const instrumentPublicationSchema = z.object({
+  publishedOn: isoDate,
+  publicationReference: z
+    .string()
+    .trim()
+    .min(3, 'informe o veículo, a edição ou o link (PNCP, diário oficial)')
+    .max(500),
+  publicationDocumentId: z.uuid('documento inválido').nullable().optional(),
+});
+
+export const instrumentCancelSchema = z.object({
+  reason: z.string().trim().min(10, 'informe o motivo (mínimo de 10 caracteres)').max(4000),
+});
+
+/** Correção do último lançamento de vigência (erro de registro), com motivo. */
+export const termCorrectionSchema = z.object({
+  endsOn: isoDate,
+  reason: z
+    .string()
+    .trim()
+    .min(10, 'informe o motivo da correção (mínimo de 10 caracteres)')
+    .max(4000),
+});
+
+/** Estorno de lançamento do livro de valores feito por engano, com motivo. */
+export const valueReversalSchema = z.object({
+  entryId: z.uuid('lançamento inválido'),
+  reason: z
+    .string()
+    .trim()
+    .min(10, 'informe o motivo do estorno (mínimo de 10 caracteres)')
+    .max(4000),
+});
+
+export const contractAsOfQuerySchema = z.object({ date: isoDate });
+
+export interface InstrumentSummary {
+  id: string;
+  contractId: string;
+  contractNumber: string;
+  kind: InstrumentKind;
+  number: number;
+  /** "1º termo aditivo", "2ª apostila". */
+  label: string;
+  status: InstrumentStatus;
+  summary: string | null;
+  effectsStartOn: string;
+  signedOn: string | null;
+  publicationRequired: boolean;
+  publishedOn: string | null;
+  publicationReference: string | null;
+  /** Formalizado com publicação exigida e ainda não registrada (art. 94). */
+  awaitingPublication: boolean;
+  formalizedAt: string | null;
+  changeCount: number;
+}
+
+export interface LimitState {
+  initialUpdatedValue: string;
+  additions: string;
+  suppressions: string;
+  additionsPct: string | null;
+  suppressionsPct: string | null;
+}
+
+export interface InstrumentPreview {
+  ok: boolean;
+  /** Recusa do banco na simulação (ex.: supressão abaixo do executado). */
+  error: string | null;
+  before: { endsOn: string; currentValue: string; limits: LimitState };
+  after: { endsOn: string; currentValue: string; limits: LimitState } | null;
+  termEntries: { kind: string; endsOn: string; effectiveOn: string }[];
+  itemEntries: {
+    kind: string;
+    itemDescription: string;
+    quantityDelta: string;
+    unitPrice: string | null;
+    effectiveOn: string;
+  }[];
+  valueEntries: { kind: string; amount: string; effectiveOn: string; description: string }[];
+  retroactiveAmount: string;
+  /** Limites aplicáveis ao regime e à natureza do pedido (nulo: não configurado). */
+  additionsLimit: string | null;
+  suppressionsLimit: string | null;
+  limitExceeded: boolean;
+  messages: string[];
+}
+
+export interface InstrumentDetail extends InstrumentSummary {
+  legalBasis: string | null;
+  signedDocumentId: string | null;
+  publicationDocumentId: string | null;
+  statusReason: string | null;
+  formalizedBy: string | null;
+  changes: ChangeSummary[];
+  /** Simulação dos efeitos, só enquanto em preparação. */
+  preview: InstrumentPreview | null;
+  canManage: boolean;
+  canFormalize: boolean;
+  history: RecordHistoryEntry[];
+}
+
+export interface TermEntry {
+  id: string;
+  kind: 'original' | 'prorrogacao' | 'prorrogacao_automatica' | 'reducao' | 'correcao';
+  startsOn: string | null;
+  endsOn: string;
+  effectiveOn: string;
+  instrument: { id: string; label: string } | null;
+  reason: string | null;
+  createdAt: string;
+  createdBy: string | null;
+}
+
+export interface ContractTermHistory {
+  originalStartsOn: string;
+  originalEndsOn: string;
+  currentEndsOn: string;
+  changes: number;
+  entries: TermEntry[];
+  /** Alerta do limite de vigência de serviços e fornecimentos contínuos (art. 107). */
+  warnings: string[];
+}
+
+export interface ContractChangeLimits extends LimitState {
+  legalRegime: string;
+  standardAdditionsLimit: string | null;
+  standardSuppressionsLimit: string | null;
+  renovationAdditionsLimit: string | null;
+  renovationSuppressionsLimit: string | null;
+}
+
+export interface ContractAsOf {
+  date: string;
+  endsOn: string | null;
+  currentValue: string;
+  items: { id: string; description: string; unit: string; quantity: string; unitPrice: string }[];
+}

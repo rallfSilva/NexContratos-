@@ -52,7 +52,7 @@ import {
   changeGuard,
 } from './shared';
 
-interface ChangeRow extends Record<string, unknown> {
+export interface ChangeRow extends Record<string, unknown> {
   id: string;
   number: number;
   year: number;
@@ -81,7 +81,7 @@ interface ChangeRow extends Record<string, unknown> {
   created_by: string | null;
 }
 
-const SELECT = sql`
+export const CHANGE_SELECT = sql`
   select ch.id, ch.number, ch.year, ch.status, ch.track, ch.change_type_id,
     t.code as type_code, t.name as type_name, ch.contract_id, c.number as contract_number,
     c.status as contract_status, s.name as supplier_name, o.name as organization_name,
@@ -98,7 +98,7 @@ const SELECT = sql`
   join contracts.suppliers s on s.tenant_id = c.tenant_id and s.id = c.supplier_id
   join core.organizations o on o.tenant_id = c.tenant_id and o.id = c.organization_id`;
 
-const toSummary = (r: ChangeRow): ChangeSummary => ({
+export const toChangeSummary = (r: ChangeRow): ChangeSummary => ({
   id: r.id,
   number: r.number,
   year: r.year,
@@ -264,16 +264,16 @@ export class ContractChangesController {
     return this.tenantDb.run(tenant, async (tx) => {
       const where = await this.filters(tx, tenant, q);
       const { rows } = await tx.execute<ChangeRow & { total: number }>(sql`
-        select x.*, count(*) over ()::int as total from (${SELECT} where ${where}) x
+        select x.*, count(*) over ()::int as total from (${CHANGE_SELECT} where ${where}) x
         order by x.year desc, x.number desc
         limit ${q.pageSize} offset ${(q.page - 1) * q.pageSize}`);
       let total = rows[0]?.total ?? 0;
       if (rows.length === 0 && q.page > 1) {
         const { rows: c } = await tx.execute<{ n: number }>(sql`
-          select count(*)::int as n from (${SELECT} where ${where}) x`);
+          select count(*)::int as n from (${CHANGE_SELECT} where ${where}) x`);
         total = c[0]!.n;
       }
-      return { items: rows.map(toSummary), total, page: q.page, pageSize: q.pageSize };
+      return { items: rows.map(toChangeSummary), total, page: q.page, pageSize: q.pageSize };
     });
   }
 
@@ -306,7 +306,7 @@ export class ContractChangesController {
           count(*) filter (where x.overdue)::int as overdue,
           count(*) filter (where x.status in ('formalizada', 'encerrada') and x.instrument_id is not null
             and x.year = ${year})::int as formalized_in_year
-        from (${SELECT} where ${where}) x
+        from (${CHANGE_SELECT} where ${where}) x
         group by x.track
         order by x.track`);
       const sum = (k: keyof (typeof rows)[number]) =>
@@ -880,7 +880,7 @@ export class ContractChangesController {
   private async loadVisible(tx: Transaction, tenant: TenantRequestContext, id: string) {
     const v = await this.access.visibility(tx, tenant);
     const { rows } = await tx.execute<ChangeRow>(sql`
-      ${SELECT}
+      ${CHANGE_SELECT}
       where ch.id = ${id} and c.deleted_at is null and ${v.where}`);
     if (!rows[0]) throw new ProblemException('notFound', 'Pedido de alteração não encontrado.');
     return rows[0];
@@ -1264,7 +1264,7 @@ export class ContractChangesController {
     }
 
     return {
-      ...toSummary(r),
+      ...toChangeSummary(r),
       origin: d.origin,
       initiative: d.initiative,
       legalBasis: d.legal_basis,
