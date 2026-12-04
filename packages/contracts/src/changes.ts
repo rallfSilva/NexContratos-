@@ -721,3 +721,181 @@ export interface ContractAsOf {
   currentValue: string;
   items: { id: string; description: string; unit: string; quantity: string; unitPrice: string }[];
 }
+
+// ---------------------------------------------------------------------------
+// Índices de reajuste e cálculo do reajuste (memória de cálculo)
+// ---------------------------------------------------------------------------
+
+/** Mês de referência: aceita AAAA-MM ou AAAA-MM-01 e grava o primeiro dia do mês. */
+export const referenceMonthSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])(-01)?$/, 'mês inválido (AAAA-MM)')
+  .transform((v) => (v.length === 7 ? `${v}-01` : v));
+
+export const adjustmentIndexInputSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9_]{2,40}$/, 'código com letras minúsculas, números e _'),
+  name: z.string().trim().min(2, 'informe o nome').max(200),
+  source: z.string().trim().min(2, 'informe a instituição responsável').max(200),
+  sourceUrl: z
+    .string()
+    .trim()
+    .regex(/^https:\/\//, 'o endereço deve começar com https://')
+    .max(500)
+    .nullable()
+    .optional()
+    .or(z.literal('').transform(() => null)),
+  sgsSeries: z.number().int().positive().nullable().optional(),
+  description: optionalText(2000),
+});
+export type AdjustmentIndexInput = z.infer<typeof adjustmentIndexInputSchema>;
+
+export const adjustmentIndexUpdateSchema = adjustmentIndexInputSchema
+  .omit({ code: true })
+  .partial()
+  .extend({ active: z.boolean().optional() });
+
+const signedRate = z
+  .string()
+  .trim()
+  .regex(/^-?\d{1,5}(\.\d{1,6})?$/, 'variação inválida (em %, ponto como separador)');
+const indexNumber = z
+  .string()
+  .trim()
+  .regex(/^\d{1,10}(\.\d{1,8})?$/, 'número-índice inválido');
+
+export const indexValueInputSchema = z
+  .object({
+    referenceMonth: referenceMonthSchema,
+    monthlyRate: signedRate.nullable().optional(),
+    indexNumber: indexNumber.nullable().optional(),
+    /** Fonte consultada: publicação, tabela ou endereço oficial. Obrigatória. */
+    sourceReference: z
+      .string()
+      .trim()
+      .min(3, 'informe a fonte consultada (publicação, tabela ou endereço)')
+      .max(1000),
+    fileId: z.uuid('arquivo inválido').nullable().optional(),
+    /** Valor vigente que este corrige (exige motivo). */
+    supersedesId: z.uuid().nullable().optional(),
+    reason: optionalText(2000),
+  })
+  .refine((v) => v.monthlyRate || v.indexNumber, {
+    message: 'informe a variação do mês ou o número-índice',
+    path: ['monthlyRate'],
+  })
+  .refine((v) => !v.supersedesId || v.reason, {
+    message: 'informe o motivo da correção',
+    path: ['reason'],
+  });
+export type IndexValueInput = z.infer<typeof indexValueInputSchema>;
+
+export const ADJUSTMENT_METHODS = {
+  indice: 'Índice de preços',
+  planilha: 'Planilha de custos',
+  manual: 'Percentual informado (com justificativa)',
+} as const;
+export type AdjustmentMethod = keyof typeof ADJUSTMENT_METHODS;
+
+export const priceAdjustmentInputSchema = z
+  .object({
+    method: z.enum(['indice', 'manual'], { message: 'método inválido' }),
+    indexId: z.uuid('índice inválido').nullable().optional(),
+    /** Data-base do contrato ou do último reajuste (padrão: a do contrato ou do último reajuste). */
+    baseDate: optionalDate,
+    periodStartMonth: referenceMonthSchema,
+    periodEndMonth: referenceMonthSchema,
+    effectsOn: isoDate,
+    /** Método manual: percentual com sinal, em %. */
+    manualPercentage: signedRate.nullable().optional(),
+    /** Contrato sem itens: valor sobre o qual o reajuste incide. */
+    baseAmount: amount.nullable().optional(),
+    justification: optionalText(4000),
+  })
+  .refine((v) => v.periodEndMonth >= v.periodStartMonth, {
+    message: 'o mês final deve ser igual ou posterior ao inicial',
+    path: ['periodEndMonth'],
+  })
+  .refine((v) => v.method !== 'indice' || v.indexId, {
+    message: 'escolha o índice',
+    path: ['indexId'],
+  })
+  .refine((v) => v.method !== 'manual' || (v.manualPercentage && v.justification), {
+    message: 'informe o percentual e a justificativa',
+    path: ['manualPercentage'],
+  });
+export type PriceAdjustmentInput = z.infer<typeof priceAdjustmentInputSchema>;
+
+export interface AdjustmentIndex {
+  id: string;
+  code: string;
+  name: string;
+  source: string;
+  sourceUrl: string | null;
+  sgsSeries: number | null;
+  description: string | null;
+  isSystem: boolean;
+  active: boolean;
+  valueCount: number;
+  firstMonth: string | null;
+  lastMonth: string | null;
+}
+
+export interface IndexValue {
+  id: string;
+  referenceMonth: string;
+  monthlyRate: string | null;
+  indexNumber: string | null;
+  origin: 'manual' | 'sgs';
+  sourceReference: string;
+  fileId: string | null;
+  supersedesId: string | null;
+  reason: string | null;
+  createdAt: string;
+  createdBy: string | null;
+}
+
+export interface PriceAdjustmentItem {
+  itemId: string;
+  description: string;
+  unit: string;
+  quantity: string;
+  executedBefore: string;
+  remaining: string;
+  priceBefore: string;
+  priceAfter: string;
+  amount: string;
+}
+
+/** Resultado do cálculo, que é também a memória de cálculo gravada. */
+export interface PriceAdjustmentResult {
+  method: 'indice' | 'manual' | 'planilha';
+  index: { id: string; code: string; name: string; source: string } | null;
+  baseDate: string | null;
+  rightAcquiredOn: string | null;
+  periodStartMonth: string;
+  periodEndMonth: string;
+  effectsOn: string;
+  months: {
+    month: string;
+    monthlyRate: string | null;
+    indexNumber: string | null;
+    sourceReference: string;
+  }[];
+  formula: string;
+  factor: string;
+  percentage: string;
+  items: PriceAdjustmentItem[];
+  baseAmount: string | null;
+  adjustmentAmount: string;
+  /** Diferença estimada sobre medições já valoradas a partir dos efeitos (exata na formalização). */
+  retroactiveEstimate: string;
+  justification: string | null;
+  warnings: string[];
+  saved: boolean;
+  calculatedAt: string | null;
+}
