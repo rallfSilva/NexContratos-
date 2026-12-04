@@ -224,7 +224,7 @@ describe('pagamentos e ordem cronológica', () => {
 });
 
 describe('saldos do contrato e exercícios', () => {
-  it('quebra por exercício e restos a pagar; aviso do livro de valores', async () => {
+  it('quebra por exercício e restos a pagar, sem o aviso provisório do livro de valores', async () => {
     for (const [number, issuedOn, amount] of [
       ['2025NE000900', '2025-06-01', '30000.00'],
       ['2026NE000900', '2026-02-01', '20000.00'],
@@ -249,7 +249,8 @@ describe('saldos do contrato e exercícios', () => {
     const y2026 = res.body.years.find((y: { year: number }) => y.year === 2026);
     expect(y2026).toMatchObject({ committedAmount: '20000.00', rpUnprocessedAmount: '0.00' });
     expect(res.body.lastValueEntryOn).not.toBeNull();
-    expect(res.body.warnings.join(' ')).toMatch(/livro de valores/);
+    // Com a formalização dos aditivos (fase 07), o aviso provisório da fase 06 (D6) saiu.
+    expect(res.body.warnings.join(' ')).not.toMatch(/não lançados/);
 
     const merendaFinance = await t.get(FINANCEIRO, `/v1/contracts/${merenda}/finance`);
     expect(merendaFinance.body.balance).toMatchObject({

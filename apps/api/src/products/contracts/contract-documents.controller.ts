@@ -56,6 +56,8 @@ interface DocumentRow extends Record<string, unknown> {
   supersedes_id: string | null;
   status: ContractDocumentStatus;
   status_reason: string | null;
+  stage: ContractDocument['stage'];
+  change_id: string | null;
   file_id: string;
   file_name: string;
   mime_type: string;
@@ -67,7 +69,7 @@ interface DocumentRow extends Record<string, unknown> {
 
 const DOCUMENT_COLUMNS = sql`
   d.id, d.contract_id, d.kind, d.title, d.description, d.document_date::text as document_date,
-  d.version, d.supersedes_id, d.status, d.status_reason, d.file_id, f.original_name as file_name,
+  d.version, d.supersedes_id, d.status, d.status_reason, d.stage, d.change_id, d.file_id, f.original_name as file_name,
   f.mime_type, f.size_bytes, f.sha256, d.created_at, cu.full_name as created_by`;
 
 const DOCUMENT_JOINS = sql`
@@ -85,6 +87,8 @@ const toDocument = (r: DocumentRow): ContractDocument => ({
   supersedesId: r.supersedes_id,
   status: r.status,
   statusReason: r.status_reason,
+  stage: r.stage,
+  changeId: r.change_id,
   file: {
     id: r.file_id,
     name: r.file_name,
@@ -175,6 +179,12 @@ export class ContractDocumentsController {
         );
       }
 
+      if (body.changeId) {
+        const { rows } = await tx.execute(sql`
+          select 1 from contracts.contract_changes
+          where id = ${body.changeId} and contract_id = ${contractId}`);
+        if (!rows[0]) fieldError('changeId', 'pedido de alteração deste contrato não encontrado');
+      }
       let previous: { id: string; version: number; title: string } | undefined;
       if (body.supersedesId) {
         const { rows } = await tx.execute<{
@@ -217,10 +227,12 @@ export class ContractDocumentsController {
         .execute<{ id: string; version: number }>(
           sql`
           insert into contracts.contract_documents (tenant_id, contract_id, kind, title,
-            description, document_date, file_id, version, supersedes_id, created_by, updated_by)
+            description, document_date, file_id, version, supersedes_id, stage, change_id,
+            created_by, updated_by)
           values (${tenant.tenantId}, ${contractId}, ${body.kind}, ${body.title},
             ${body.description ?? null}, ${body.documentDate ?? null}, ${stored.id},
             ${previous ? previous.version + 1 : 1}, ${previous?.id ?? null},
+            ${body.stage ?? null}, ${body.changeId ?? null},
             ${tenant.userId}, ${tenant.userId})
           returning id, version`,
         )

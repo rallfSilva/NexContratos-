@@ -816,6 +816,16 @@ export const CONTRACT_DOCUMENT_KINDS = {
   publicacao: 'Publicação',
   portaria_designacao: 'Portaria de designação',
   ordem_servico: 'Ordem de serviço',
+  solicitacao_alteracao: 'Solicitação de alteração',
+  justificativa: 'Justificativa',
+  parecer_tecnico: 'Parecer técnico',
+  manifestacao_financeira: 'Manifestação financeira e orçamentária',
+  memoria_calculo: 'Memória de cálculo',
+  autorizacao: 'Autorização',
+  decisao: 'Decisão',
+  termo_aditivo: 'Termo aditivo',
+  apostila: 'Apostila',
+  convencao_coletiva: 'Convenção ou acordo coletivo',
   outro: 'Outro',
 } as const;
 export type ContractDocumentKind = keyof typeof CONTRACT_DOCUMENT_KINDS;
@@ -827,6 +837,16 @@ export const CONTRACT_DOCUMENT_STATUSES = {
 } as const;
 export type ContractDocumentStatus = keyof typeof CONTRACT_DOCUMENT_STATUSES;
 
+/** Estágio do documento: só "assinado" e "publicado" com o arquivo correspondente. */
+export const CONTRACT_DOCUMENT_STAGES = {
+  minuta: 'Minuta',
+  em_analise: 'Em análise',
+  aprovado: 'Aprovado',
+  assinado: 'Assinado',
+  publicado: 'Publicado',
+} as const;
+export type ContractDocumentStage = keyof typeof CONTRACT_DOCUMENT_STAGES;
+
 /** Metadados do documento (campo `dados` do multipart; o arquivo vem em `arquivo`). */
 export const contractDocumentInputSchema = z.object({
   kind: z.enum(keys(CONTRACT_DOCUMENT_KINDS)),
@@ -836,6 +856,9 @@ export const contractDocumentInputSchema = z.object({
   /** Documento vigente que esta nova versão substitui (do mesmo contrato e do mesmo tipo). */
   supersedesId: z.uuid().nullable().optional(),
   reason: optionalText(500),
+  stage: z.enum(keys(CONTRACT_DOCUMENT_STAGES)).nullable().optional(),
+  /** Pedido de alteração a que o documento pertence (fase 07). */
+  changeId: z.uuid().nullable().optional(),
 });
 export type ContractDocumentInput = z.input<typeof contractDocumentInputSchema>;
 
@@ -859,6 +882,8 @@ export interface ContractDocument {
   supersedesId: string | null;
   status: ContractDocumentStatus;
   statusReason: string | null;
+  stage: ContractDocumentStage | null;
+  changeId: string | null;
   file: { id: string; name: string; mimeType: string; sizeBytes: number; sha256: string | null };
   createdAt: string;
   createdBy: string | null;

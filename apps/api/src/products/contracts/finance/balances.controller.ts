@@ -1,13 +1,13 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common';
 import { FINANCE_DISCLAIMER, type ContractFinance } from '@nexmind/contracts';
-import { sql } from '@nexmind/database';
+import { type Transaction, sql } from '@nexmind/database';
 import { RequireModule, RequirePermission } from '../../../common/policy/access-policy.decorators';
 import type { TenantRequestContext } from '../../../core/auth/auth.types';
 import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
-import { FINANCE_READ, br, brl } from './shared';
+import { FINANCE_READ, brl } from './shared';
 
 /**
  * Saldos financeiros do contrato e quebra por exercício (fase 06, entrega 5). Tudo vem das
@@ -89,11 +89,12 @@ export class FinanceBalancesController {
           `O executado atestado, descontadas as glosas, passa do valor atualizado do contrato (${brl(b.current_value!)}).`,
         );
       }
-      // Aditivos e apostilamentos ficam fora desta fase (decisão D6): o valor atualizado é o do
-      // livro de valores, cuja última entrada é informada para conferência.
-      if (b.last_value_entry_on) {
+      // O valor atualizado vem do livro de valores, alimentado pela formalização dos aditivos,
+      // apostilas e reajustes (fase 07): o aviso provisório da fase 06 (D6) deixou de valer.
+      const pending = await this.pendingInstruments(tx, id);
+      if (pending > 0) {
         warnings.push(
-          `Valor atualizado conforme o livro de valores do contrato, com última entrada em ${br(b.last_value_entry_on)}. Aditivos e reajustes não lançados não aparecem aqui.`,
+          `Há ${pending} pedido(s) de alteração deferido(s) ainda sem instrumento formalizado; o valor atualizado só muda na formalização.`,
         );
       }
       return {
@@ -137,5 +138,13 @@ export class FinanceBalancesController {
         disclaimer: FINANCE_DISCLAIMER,
       };
     });
+  }
+
+  private async pendingInstruments(tx: Transaction, contractId: string): Promise<number> {
+    const { rows } = await tx.execute<{ n: number }>(sql`
+      select count(*)::int as n from contracts.contract_changes
+      where contract_id = ${contractId}
+        and status in ('deferida', 'deferida_parcialmente', 'em_formalizacao')`);
+    return rows[0]!.n;
   }
 }
