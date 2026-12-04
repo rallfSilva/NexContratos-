@@ -1089,3 +1089,51 @@ export const costSheetLines = contracts.table(
     index('cost_sheet_lines_version_idx').on(t.tenantId, t.versionId),
   ],
 );
+
+/** Tipos de documento que têm modelo (mesmos códigos de `contract_documents.kind`). */
+export const CHANGE_TEMPLATE_KINDS = [
+  'termo_aditivo',
+  'apostila',
+  'solicitacao_alteracao',
+  'justificativa',
+  'parecer_tecnico',
+  'manifestacao_financeira',
+  'parecer_juridico',
+  'autorizacao',
+  'decisao',
+] as const;
+
+/**
+ * Modelos HTML dos documentos das alterações, editáveis por órgão (fase 07, entrega 6b). Os
+ * campos `{{grupo.campo}}` são preenchidos com dados do contrato, do procedimento e do
+ * instrumento; o worker gera a minuta em PDF com a marca "MINUTA". Editar cria nova versão do
+ * mesmo registro (coluna `version`); modelos não são apagados, só desativados.
+ */
+export const changeDocumentTemplates = contracts.table(
+  'change_document_templates',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    kind: text().notNull(),
+    name: text().notNull(),
+    description: text(),
+    bodyHtml: text().notNull(),
+    isSystem: boolean().notNull().default(false),
+    isDefault: boolean().notNull().default(false),
+    active: boolean().notNull().default(true),
+    version: integer().notNull().default(1),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('change_document_templates_tenant_id_id_key').on(t.tenantId, t.id),
+    check(
+      'change_document_templates_kind_check',
+      sql`${t.kind} in (${oneOf(CHANGE_TEMPLATE_KINDS)})`,
+    ),
+    check('change_document_templates_name_check', sql`length(${t.name}) between 2 and 200`),
+    check('change_document_templates_body_check', sql`length(${t.bodyHtml}) between 10 and 200000`),
+    uniqueIndex('change_document_templates_default_key')
+      .on(t.tenantId, t.kind)
+      .where(sql`${t.isDefault}`),
+  ],
+);

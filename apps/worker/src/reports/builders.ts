@@ -4,6 +4,11 @@ import {
   type FinanceReportKind,
   type ReportSection,
   buildFinanceReport,
+  CHANGE_REPORT_NOTICE,
+  buildChangeReport,
+  fillTemplate,
+  templateValues,
+  type ChangeReportKind,
 } from '@nexmind/database/reports';
 import {
   type DocumentInfo,
@@ -22,7 +27,14 @@ import {
 export interface ReportRequest {
   id: string;
   kind:
-    'inspecao' | 'ocorrencia' | 'providencias' | 'fotografico' | 'consolidado' | FinanceReportKind;
+    | 'inspecao'
+    | 'ocorrencia'
+    | 'providencias'
+    | 'fotografico'
+    | 'consolidado'
+    | FinanceReportKind
+    | ChangeReportKind
+    | 'minuta_documento';
   title: string;
   /** Obrigatório nos relatórios da fiscalização; opcional nos financeiros. */
   contract_id: string;
@@ -36,6 +48,9 @@ export interface ReportRequest {
     organizationId?: string | null;
     year?: number | null;
     contractIds?: string[] | null;
+    instrumentId?: string | null;
+    changeId?: string | null;
+    templateId?: string | null;
   };
   verification_code: string;
   created_by: string | null;
@@ -934,6 +949,153 @@ async function financeReportHtml(
   return { html, fileName: `${slugOf(r.title)}-${r.verification_code}.pdf` };
 }
 
+async function organizationHead(
+  client: PoolClient,
+  organizationId: string | null,
+  ctx: BuildContext,
+): Promise<{ head: Letterhead; tz: string }> {
+  const org = await one<{
+    legal_name: string;
+    cnpj: string | null;
+    city: string | null;
+    uf: string | null;
+    timezone: string | null;
+  }>(
+    client,
+    `select o.legal_name, o.cnpj, o.city, o.uf, t.timezone
+     from core.organizations o join core.tenants t on t.id = o.tenant_id where o.id = $1`,
+    [organizationId],
+  );
+  const setting = await many<{ file_id: string | null }>(
+    client,
+    `select value->>'fileId' as file_id from core.tenant_settings where key = 'identidade.brasao'`,
+    [],
+  );
+  const fileId = setting[0]?.file_id;
+  return {
+    head: {
+      legalName: org?.legal_name ?? '',
+      cnpj: org?.cnpj ?? null,
+      city: org?.city ?? null,
+      uf: org?.uf ?? null,
+      coatOfArms: fileId ? await ctx.image(fileId) : null,
+    },
+    tz: org?.timezone || 'America/Sao_Paulo',
+  };
+}
+
+const issuerName = async (client: PoolClient, userId: string | null) =>
+  (
+    await one<{ name: string } | undefined>(
+      client,
+      'select full_name as name from core.users where id = $1',
+      [userId],
+    )
+  )?.name ?? 'usuário do sistema';
+
+// ------------------------------------------------------------------------------------------
+// Alterações contratuais (fase 07): relatórios e minutas a partir dos modelos do órgão
+
+const query =
+  (client: PoolClient) =>
+  async <T>(text: string, params: unknown[]) =>
+    (await client.query(text, params)).rows as T[];
+
+async function changeReportHtml(
+  client: PoolClient,
+  r: ReportRequest,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const data = await buildChangeReport(query(client), {
+    kind: r.kind as ChangeReportKind,
+    contractId: r.contract_id ?? null,
+    organizationId: r.filters.organizationId ?? null,
+    periodStart: r.period_start,
+    periodEnd: r.period_end,
+    contractIds: r.filters.contractIds ?? null,
+  });
+  const { head, tz } = await organizationHead(client, data.organizationId, ctx);
+  const moneyFacts = new Set(['Valor inicial', 'Valor inicial atualizado', 'Valor atual']);
+  const dateFacts = new Set(['Fim da vigência atual']);
+  const info: DocumentInfo = {
+    title: r.title,
+    verificationCode: r.verification_code,
+    issuedAt: ctx.now,
+    issuedBy: await issuerName(client, r.created_by),
+    timezone: tz,
+    verifyPath: 'Alterações > Relatórios > Conferir código',
+    disclaimer: CHANGE_REPORT_NOTICE,
+  };
+  const body =
+    (data.facts.length
+      ? facts(
+          data.facts.map(
+            ([k, v]) =>
+              [
+                k,
+                esc(
+                  moneyFacts.has(k)
+                    ? brl(v)
+                    : dateFacts.has(k)
+                      ? br(v)
+                      : v.replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1'),
+                ),
+              ] as [string, string],
+          ),
+        )
+      : '') + data.sections.map((s) => section(s.title, sectionTable(s))).join('');
+  return {
+    html: documentHtml(head, info, body),
+    fileName: `${slugOf(r.title)}-${r.verification_code}.pdf`,
+  };
+}
+
+async function draftHtml(
+  client: PoolClient,
+  r: ReportRequest,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const template = await one<{ name: string; body_html: string; version: number } | undefined>(
+    client,
+    'select name, body_html, version from contracts.change_document_templates where id = $1',
+    [r.filters.templateId],
+  );
+  if (!template) throw new Error('modelo da minuta não encontrado');
+  const tzRow = await one<{ today: string }>(
+    client,
+    `select (now() at time zone coalesce(
+       (select timezone from core.tenants where id = current_setting('app.tenant_id')::uuid),
+       'America/Sao_Paulo'))::date::text as today`,
+    [],
+  );
+  const { values, organizationId } = await templateValues(
+    query(client),
+    { instrumentId: r.filters.instrumentId ?? null, changeId: r.filters.changeId ?? null },
+    tzRow.today,
+  );
+  const { head, tz } = await organizationHead(client, organizationId, ctx);
+  const info: DocumentInfo = {
+    title: r.title,
+    subtitle: `Modelo "${template.name}", versão ${template.version}`,
+    verificationCode: r.verification_code,
+    issuedAt: ctx.now,
+    issuedBy: await issuerName(client, r.created_by),
+    timezone: tz,
+    verifyPath: 'Alterações > Relatórios > Conferir código',
+    disclaimer:
+      'Minuta para análise, sem valor de documento assinado. O documento oficial é o assinado e publicado.',
+    watermark: 'MINUTA',
+  };
+  return {
+    html: documentHtml(
+      head,
+      info,
+      `<div class="draft">${fillTemplate(template.body_html, values)}</div>`,
+    ),
+    fileName: `${slugOf(r.title)}-${r.verification_code}.pdf`,
+  };
+}
+
 const slugOf = (title: string) =>
   title
     .normalize('NFD')
@@ -949,6 +1111,8 @@ export async function buildReportHtml(
   ctx: BuildContext,
 ): Promise<{ html: string; fileName: string }> {
   if (r.kind.startsWith('financeiro_')) return financeReportHtml(client, r, ctx);
+  if (r.kind.startsWith('alteracoes_')) return changeReportHtml(client, r, ctx);
+  if (r.kind === 'minuta_documento') return draftHtml(client, r, ctx);
   const head = await contractHead(client, r.contract_id);
   const tz = head.timezone || 'America/Sao_Paulo';
   const issuer = await one<{ name: string } | undefined>(

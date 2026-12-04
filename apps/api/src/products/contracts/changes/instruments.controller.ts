@@ -47,7 +47,7 @@ import {
 } from './shared';
 
 /** Permissão de quem prepara cada tipo de instrumento. */
-const KIND_PERMISSION: Record<InstrumentKind, string> = {
+export const KIND_PERMISSION: Record<InstrumentKind, string> = {
   termo_aditivo: TRACK_PERMISSION.aditivo,
   registro: TRACK_PERMISSION.registro,
   apostila: TRACK_PERMISSION.apostilamento,

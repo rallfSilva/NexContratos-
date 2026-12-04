@@ -1129,3 +1129,120 @@ export interface RepactuationResult {
   approvedAmount: string | null;
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------------------------
+// Modelos de documento, minutas e relatórios das alterações (fase 07, entrega 6b)
+// ---------------------------------------------------------------------------------------------
+
+export const CHANGE_TEMPLATE_KINDS = {
+  termo_aditivo: 'Termo aditivo',
+  apostila: 'Apostila',
+  solicitacao_alteracao: 'Solicitação de alteração',
+  justificativa: 'Justificativa',
+  parecer_tecnico: 'Manifestação técnica',
+  manifestacao_financeira: 'Manifestação financeira',
+  parecer_juridico: 'Parecer jurídico',
+  autorizacao: 'Autorização',
+  decisao: 'Decisão',
+} as const;
+export type ChangeTemplateKind = keyof typeof CHANGE_TEMPLATE_KINDS;
+
+const templateBody = z
+  .string()
+  .min(10, 'escreva o texto do modelo')
+  .max(200_000, 'o modelo passou do tamanho máximo');
+
+export const changeTemplateInputSchema = z.object({
+  kind: z.enum(keys(CHANGE_TEMPLATE_KINDS), { message: 'tipo de modelo inválido' }),
+  name: z.string().trim().min(2, 'informe o nome').max(200),
+  description: optionalText(1000),
+  bodyHtml: templateBody,
+  isDefault: z.boolean().optional(),
+});
+export type ChangeTemplateInput = z.infer<typeof changeTemplateInputSchema>;
+
+export const changeTemplateUpdateSchema = changeTemplateInputSchema
+  .omit({ kind: true })
+  .partial()
+  .extend({ active: z.boolean().optional() });
+
+export const documentDraftSchema = z.object({
+  /** Modelo a usar; sem ele, o padrão do tipo. */
+  templateId: z.uuid('modelo inválido').nullable().optional(),
+  /** Tipo do documento, para pedidos (o instrumento já define o seu). */
+  kind: z.enum(keys(CHANGE_TEMPLATE_KINDS)).nullable().optional(),
+});
+export type DocumentDraftInput = z.infer<typeof documentDraftSchema>;
+
+export interface ChangeDocumentTemplate {
+  id: string;
+  kind: ChangeTemplateKind;
+  name: string;
+  description: string | null;
+  bodyHtml: string;
+  isSystem: boolean;
+  isDefault: boolean;
+  active: boolean;
+  version: number;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface DocumentDraftPreview {
+  template: { id: string; name: string; version: number };
+  /** HTML preenchido (mostre num quadro isolado, sem scripts). */
+  html: string;
+  /** Campos sem valor ou desconhecidos no texto. */
+  missing: string[];
+}
+
+export const CHANGE_REPORT_KINDS = {
+  alteracoes_contrato: 'Histórico de alterações do contrato',
+  alteracoes_consolidado: 'Alterações contratuais consolidadas',
+} as const;
+export type ChangeReportKind = keyof typeof CHANGE_REPORT_KINDS;
+export const CHANGE_DOCUMENT_REPORT_KINDS = {
+  ...CHANGE_REPORT_KINDS,
+  minuta_documento: 'Minuta de documento',
+} as const;
+export type ChangeDocumentReportKind = keyof typeof CHANGE_DOCUMENT_REPORT_KINDS;
+
+export const changeReportRequestSchema = z
+  .object({
+    kind: z.enum(keys(CHANGE_REPORT_KINDS), { message: 'relatório inválido' }),
+    contractId: z.uuid('contrato inválido').nullable().optional(),
+    organizationId: z.uuid('entidade inválida').nullable().optional(),
+    periodStart: isoDate.nullable().optional(),
+    periodEnd: isoDate.nullable().optional(),
+  })
+  .refine((v) => v.kind !== 'alteracoes_contrato' || v.contractId, {
+    message: 'escolha o contrato',
+    path: ['contractId'],
+  })
+  .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, {
+    message: 'o fim do período não pode ser antes do início',
+    path: ['periodEnd'],
+  });
+export type ChangeReportRequestInput = z.infer<typeof changeReportRequestSchema>;
+
+export const changeReportListQuerySchema = z.object({
+  kind: z.enum(keys(CHANGE_DOCUMENT_REPORT_KINDS)).optional(),
+  contractId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export interface ChangeReportSummary {
+  id: string;
+  kind: ChangeDocumentReportKind;
+  title: string;
+  status: 'pendente' | 'emitido' | 'falhou';
+  statusReason: string | null;
+  contract: { id: string; number: string } | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  verificationCode: string;
+  requestedBy: string | null;
+  createdAt: string;
+  issuedAt: string | null;
+  sizeBytes: number | null;
+}

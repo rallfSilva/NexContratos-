@@ -350,3 +350,62 @@ describe('relatórios financeiros (fase 06)', () => {
     expect(html).toContain('Exercício');
   });
 });
+
+describe('alterações contratuais (fase 07)', () => {
+  it('monta o histórico de alterações do contrato pelos livros', async () => {
+    let html = '';
+    const capture: ReportDeps['render'] = async (h, c2) => {
+      html = h;
+      return fakePdf(h, c2);
+    };
+    const r = await report('alteracoes_contrato');
+    const out = await processReport(app.pool, deps(capture), { tenantId: norte, reportId: r.id });
+    expect(out.outcome).toBe('emitido');
+    expect(html).toContain('Livro de vigência');
+    expect(html).toContain('Livro de valores');
+    expect(html).toContain('R$ 1.210.000,00');
+    expect(html).toContain('Alterações &gt; Relatórios &gt; Conferir código');
+  });
+
+  it('gera a minuta a partir do modelo, com a marca MINUTA e os campos escapados', async () => {
+    const type = (
+      await su.query<{ id: string }>(
+        `select id from contracts.contract_change_types where tenant_id = $1 and code = 'reajuste'`,
+        [norte],
+      )
+    ).rows[0]!;
+    const change = (
+      await su.query<{ id: string }>(
+        `insert into contracts.contract_changes (tenant_id, contract_id, change_type_id, track,
+           description, justification, requested_on, planned_instrument)
+         values ($1, $2, $3, 'reajuste', 'Reajuste anual <IPCA>', 'Cláusula sétima do contrato',
+           current_date, 'apostila') returning id`,
+        [norte, merenda, type.id],
+      )
+    ).rows[0]!;
+    const template = (
+      await su.query<{ id: string }>(
+        `select id from contracts.change_document_templates
+         where tenant_id = $1 and kind = 'parecer_tecnico' and is_default`,
+        [norte],
+      )
+    ).rows[0]!;
+    const r = await report('minuta_documento');
+    await su.query(`update contracts.inspection_reports set filters = $2::jsonb where id = $1`, [
+      r.id,
+      JSON.stringify({ changeId: change.id, templateId: template.id }),
+    ]);
+    let html = '';
+    const capture: ReportDeps['render'] = async (h, c2) => {
+      html = h;
+      return fakePdf(h, c2);
+    };
+    const out = await processReport(app.pool, deps(capture), { tenantId: norte, reportId: r.id });
+    expect(out.outcome).toBe('emitido');
+    expect(html).toContain('<div class="watermark">MINUTA</div>');
+    expect(html).toContain('014/2026');
+    expect(html).toContain(esc('Reajuste anual <IPCA>'));
+    expect(html).not.toContain('Reajuste anual <IPCA>');
+    expect(html).not.toContain('{{');
+  });
+});
