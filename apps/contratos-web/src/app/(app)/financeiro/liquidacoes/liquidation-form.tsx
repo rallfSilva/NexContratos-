@@ -3,6 +3,7 @@
 import type { WithholdingType } from '@nexmind/contracts';
 import { Button, Field, inputClass } from '@nexmind/ui';
 import { useActionState, useState } from 'react';
+import { FileField } from '@/components/file-field';
 import { FormMessage } from '@/components/form-bits';
 import type { FormState } from '@/lib/form-state';
 import { WithholdingEditor } from '../withholding-editor';
@@ -13,12 +14,14 @@ type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
 export function LiquidationForm({
   action,
   invoiceId,
+  contractId,
   commitments,
   types,
   initial,
 }: {
   action: Action;
   invoiceId: string;
+  contractId: string;
   commitments: Record<string, string>;
   types: WithholdingType[];
   initial: Record<string, string>;
@@ -58,6 +61,7 @@ export function LiquidationForm({
   return (
     <form action={formAction} className="space-y-5 p-5" noValidate>
       <input type="hidden" name="invoiceId" value={invoiceId} />
+      <input type="hidden" name="contractId" value={contractId} />
       <input type="hidden" name="idempotencyKey" value={key} />
       <FormMessage message={state.message} />
       <Field
@@ -97,6 +101,11 @@ export function LiquidationForm({
         types={types}
         defaultBase={initial.grossAmount ?? ''}
         error={err('withholdings')}
+      />
+      <FileField
+        id="l-arquivo"
+        label="Comprovante da liquidação (PDF, PNG ou JPEG até 10 MB)"
+        error={err('arquivo')}
       />
       <Field label="Observações" htmlFor="l-notes">
         <textarea

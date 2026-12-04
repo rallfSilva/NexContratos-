@@ -1,9 +1,11 @@
 import {
+  type ContractDetail,
   LIQUIDATION_STATUSES,
   type LiquidationDetail,
   PAYMENT_STATUSES,
   type PaymentQueueEntry,
   type PaymentStatus,
+  type SupplierBankAccount,
   WITHHOLDING_TAXES,
   type WithholdingType,
 } from '@nexmind/contracts';
@@ -12,6 +14,7 @@ import { Badge, Card, CardHeader, PageHeader, Stat, Table, Td, Th } from '@nexmi
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { DetailItem } from '@/components/detail-item';
+import { FileItem } from '@/components/file-item';
 import { FinanceDisclaimer, Warnings } from '@/components/finance-notes';
 import { Flash } from '@/components/flash';
 import { Problem } from '@/components/problem';
@@ -55,12 +58,31 @@ export default async function LiquidationPage({
   const open = l.status === 'registrada';
   const settle = can(me, 'contracts:settlement:create') && open;
   const pay = can(me, 'contracts:payment:create') && open && !isZero(l.toPayAmount);
-  const [types, queue] = await Promise.all([
+  const [types, queue, contract] = await Promise.all([
     settle ? load(() => api<{ items: WithholdingType[] }>('/v1/finance/withholding-types')) : null,
     pay
       ? load(() => api<{ items: PaymentQueueEntry[] }>('/v1/finance/payment-queue?limit=500'))
       : null,
+    pay
+      ? load(() => api<ContractDetail>(`/v1/contracts/${encodeURIComponent(l.contract.id)}`))
+      : null,
   ]);
+  const supplierId = contract?.data?.supplier.id;
+  const accounts =
+    pay && supplierId
+      ? await load(() =>
+          api<{ items: SupplierBankAccount[] }>(
+            `/v1/suppliers/${encodeURIComponent(supplierId)}/bank-accounts`,
+          ),
+        )
+      : null;
+  const bankAccounts = (accounts?.data?.items ?? [])
+    .map((b) => ({
+      id: b.id,
+      isPrimary: b.isPrimary,
+      label: `${b.bankName ?? b.bankCode} · ag. ${b.branch} · conta ${b.account}${b.isPrimary ? ' (principal)' : ''}`,
+    }))
+    .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
   const mine = queue?.data?.items.find((q) => q.liquidation.id === l.id);
   const ahead = mine
     ? (queue?.data?.items ?? []).filter(
@@ -90,6 +112,8 @@ export default async function LiquidationPage({
               <PaymentDialog
                 action={createPayment}
                 liquidationId={l.id}
+                contractId={l.contract.id}
+                bankAccounts={bankAccounts}
                 today={todayIso()}
                 netAmount={formatDecimalBR(
                   (Number(l.toPayAmount) - Math.max(Number(withheldOpen), 0)).toFixed(2),
@@ -252,6 +276,7 @@ export default async function LiquidationPage({
               />
               <DetailItem label="Líquido" value={formatMoney(l.netAmount)} />
               {l.notes ? <DetailItem label="Observações" value={l.notes} /> : null}
+              {l.fileId ? <FileItem fileId={l.fileId} label="Comprovante" /> : null}
               <DetailItem label="Registrada por" value={l.createdBy} />
             </dl>
           </Card>

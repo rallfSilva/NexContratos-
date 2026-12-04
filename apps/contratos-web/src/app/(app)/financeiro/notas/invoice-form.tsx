@@ -3,6 +3,7 @@
 import { INVOICE_KINDS } from '@nexmind/contracts';
 import { Button, Field, inputClass } from '@nexmind/ui';
 import { useActionState, useState } from 'react';
+import { FileField } from '@/components/file-field';
 import { FormMessage } from '@/components/form-bits';
 import type { FormState } from '@/lib/form-state';
 
@@ -36,6 +37,7 @@ export function InvoiceForm({
   measurements: initialMeasurements,
   submitLabel,
   idempotent,
+  currentFile,
 }: {
   action: Action;
   hidden: Record<string, string>;
@@ -44,6 +46,8 @@ export function InvoiceForm({
   measurements: InvoiceMeasurementRow[];
   submitLabel: string;
   idempotent?: boolean;
+  /** Edição: a nota já tem arquivo; um novo envio o substitui. */
+  currentFile?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, {});
   const [key] = useState(() => (idempotent ? crypto.randomUUID() : ''));
@@ -258,6 +262,13 @@ export function InvoiceForm({
           Incluir item fora do contrato
         </Button>
       </fieldset>
+
+      <FileField
+        id="n-arquivo"
+        label="Arquivo da nota (PDF, PNG ou JPEG até 10 MB)"
+        error={err('arquivo')}
+        hint={currentFile ? 'A nota já tem arquivo. Envie outro só para substituí-lo.' : undefined}
+      />
 
       <Field label="Observações" htmlFor="n-description">
         <textarea

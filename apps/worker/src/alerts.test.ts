@@ -104,7 +104,12 @@ describe('rotina diária', () => {
        where tenant_id = $1 and type = 'contratos.vencimento' and user_id = $2`,
       [norte, fiscal[0]!.id],
     );
-    expect(notes[0]!.title).toMatch(/^Contrato 001\/2026 vence em 65 dias/);
+    // A rotina conta os dias no fuso do órgão (São Paulo), não em UTC.
+    const localToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+      new Date(),
+    );
+    const days = Math.round((Date.parse(limpeza.ends_on) - Date.parse(localToday)) / 86_400_000);
+    expect(notes[0]!.title).toMatch(new RegExp(`^Contrato 001/2026 vence em ${days} dias`));
     expect(notes[0]!.payload.href).toBe(`/contratos/${limpeza.id}`);
     const { rows: mails } = await su.query<{ payload: { to: string; text: string } }>(
       `select payload from core.outbox_events

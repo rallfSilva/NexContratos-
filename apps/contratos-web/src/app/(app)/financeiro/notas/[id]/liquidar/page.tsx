@@ -62,6 +62,7 @@ export default async function LiquidatePage({ params }: { params: Promise<{ id: 
           <LiquidationForm
             action={createLiquidation}
             invoiceId={n.id}
+            contractId={n.contract.id}
             commitments={Object.fromEntries(
               commitments.data.items.map((c) => [
                 c.id,

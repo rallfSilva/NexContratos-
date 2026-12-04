@@ -51,7 +51,8 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
         <CardHeader title="Dados da nota" />
         <InvoiceForm
           action={updateInvoice}
-          hidden={{ id: n.id }}
+          hidden={{ id: n.id, contractId: n.contract.id }}
+          currentFile={Boolean(n.fileId)}
           initial={{
             kind: n.kind,
             number: n.number,
