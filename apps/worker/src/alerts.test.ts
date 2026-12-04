@@ -126,7 +126,9 @@ describe('rotina diária', () => {
 
   it('avisa a vigência encerrada sem prorrogação e respeita os marcos do órgão', async () => {
     const { rows } = await su.query<{ id: string }>(
-      `update contracts.contracts set ends_on = current_date - 2
+      // Ajuste de cenário: depois da aprovação, a vigência só muda com a marca dos livros (fase 07).
+      `with ledger as (select set_config('contracts.ledger_write', 'on', true))
+       update contracts.contracts set ends_on = current_date - 2 from ledger
        where tenant_id = $1 and number = '014/2026' returning id`,
       [norte],
     );

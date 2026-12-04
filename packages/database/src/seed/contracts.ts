@@ -1,3 +1,4 @@
+import { and, eq } from 'drizzle-orm';
 import { uuidv7 } from '@nexmind/shared';
 import type { Transaction } from '../client.js';
 import * as s from '../schema/index.js';
@@ -93,7 +94,9 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
       legalRegime: 'lei_14133',
       legalBasis:
         v.origin === 'licitacao' ? 'Lei nº 14.133/2021, art. 28' : 'Lei nº 14.133/2021, art. 75',
-      status: v.status,
+      // Itens entram com o contrato em rascunho; ao sair do rascunho o banco abre os livros de
+      // vigência e de itens (migração 0012), como faz a aprovação.
+      status: 'draft',
       signedOn: v.status === 'draft' ? null : v.startsOn,
       startsOn: v.startsOn,
       endsOn: v.endsOn,
@@ -111,6 +114,12 @@ export async function seedNorteContracts(tx: Transaction, refs: ContractSeedRefs
           unitPrice,
         })),
       );
+    }
+    if (v.status !== 'draft') {
+      await tx
+        .update(s.contractRecords)
+        .set({ status: v.status })
+        .where(and(eq(s.contractRecords.tenantId, tenantId), eq(s.contractRecords.id, id)));
     }
     return id;
   };

@@ -88,8 +88,9 @@ describe('módulo de contratos no banco', () => {
   });
 
   it('vigência invertida e documento inválido são recusados pelo banco', async () => {
+    // em rascunho a vigência ainda é editável; depois só pelo livro de vigências (fase 07)
     const [c] = await withTenantContext(app.db, { tenantId: NORTE }, (tx) =>
-      tx.select().from(s.contractRecords).limit(1),
+      tx.select().from(s.contractRecords).where(eq(s.contractRecords.status, 'draft')).limit(1),
     );
     const period = await dbError(
       withTenantContext(app.db, { tenantId: NORTE }, (tx) =>
