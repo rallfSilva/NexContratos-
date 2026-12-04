@@ -3,6 +3,7 @@ import { Badge, Card, CardHeader, PageHeader, Stat } from '@nexmind/ui';
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { DetailItem } from '@/components/detail-item';
+import { FileItem } from '@/components/file-item';
 import { FinanceDisclaimer, Warnings } from '@/components/finance-notes';
 import { Flash } from '@/components/flash';
 import { Problem } from '@/components/problem';
@@ -116,6 +117,7 @@ export default async function PaymentPage({
             {p.statusReason ? (
               <DetailItem label="Motivo do estorno" value={p.statusReason} />
             ) : null}
+            {p.fileId ? <FileItem fileId={p.fileId} label="Comprovante" /> : null}
             <DetailItem label="Registrado por" value={p.createdBy} />
           </dl>
         </Card>

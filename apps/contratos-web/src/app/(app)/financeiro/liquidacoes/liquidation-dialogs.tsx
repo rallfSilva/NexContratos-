@@ -4,6 +4,7 @@ import { WITHHOLDING_TAXES, type WithholdingType } from '@nexmind/contracts';
 import { useState } from 'react';
 import { FormDialog } from '@/components/form-dialog';
 import { KitInput, KitSelect, KitTextarea } from '@/components/kit-field';
+import { FileField } from '@/components/file-field';
 import type { FormState } from '@/lib/form-state';
 
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
@@ -15,19 +16,25 @@ type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
 export function PaymentDialog({
   action,
   liquidationId,
+  contractId,
   today,
   netAmount,
   withheldAmount,
   ahead,
+  bankAccounts,
 }: {
   action: Action;
   liquidationId: string;
+  contractId: string;
   today: string;
   netAmount: string;
   withheldAmount: string;
   /** Liquidações à frente na fila; 0 quando esta é a próxima. */
   ahead: number;
+  /** Contas do fornecedor do contrato (mascaradas), a principal primeiro. */
+  bankAccounts: { id: string; label: string; isPrimary: boolean }[];
 }) {
+  const primary = bankAccounts.find((b) => b.isPrimary)?.id ?? '';
   const [key] = useState(() => crypto.randomUUID());
   return (
     <FormDialog
@@ -41,7 +48,7 @@ export function PaymentDialog({
       triggerLabel="Registrar pagamento"
       triggerVariant="primary"
       submitLabel="Registrar pagamento"
-      hidden={{ liquidationId, idempotencyKey: key }}
+      hidden={{ liquidationId, contractId, idempotencyKey: key }}
     >
       {(kit) => (
         <>
@@ -68,6 +75,28 @@ export function PaymentDialog({
             initial={withheldAmount}
           />
           <KitInput kit={kit} name="fundingSource" label="Fonte de recursos" />
+          {bankAccounts.length > 0 ? (
+            <KitSelect
+              kit={kit}
+              name="bankAccountId"
+              label="Conta do fornecedor que recebeu"
+              initial={primary}
+              options={{
+                '': 'Não informar',
+                ...Object.fromEntries(bankAccounts.map((b) => [b.id, b.label])),
+              }}
+            />
+          ) : (
+            <p className="text-sm text-fg-muted">
+              O fornecedor não tem conta bancária cadastrada. O pagamento pode ser registrado sem a
+              conta, que pode ser incluída no cadastro do fornecedor.
+            </p>
+          )}
+          <FileField
+            id={kit.id('arquivo')}
+            label="Comprovante (PDF, PNG ou JPEG até 10 MB)"
+            error={kit.err('arquivo')}
+          />
           {ahead > 0 ? (
             <KitTextarea
               kit={kit}

@@ -310,6 +310,44 @@ describe('estrutura de segurança do banco', () => {
     expect(unprotected).toEqual([]);
   });
 
+  it('toda visão dos schemas de domínio aplica o RLS de quem consulta', async () => {
+    // Visão sem security_invoker roda com os direitos do dono e ignoraria o RLS das tabelas.
+    const { rows } = await superuser.query<{ view: string; options: string[] | null }>(`
+      select format('%I.%I', n.nspname, c.relname) as view, c.reloptions as options
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname in ('core', 'contracts') and c.relkind in ('v', 'm')
+      order by 1`);
+    expect(rows.length).toBeGreaterThan(0);
+    const unsafe = rows
+      .filter((r) => !(r.options ?? []).some((o) => /^security_invoker=(true|on|1)$/.test(o)))
+      .map((r) => r.view);
+    expect(unsafe).toEqual([]);
+  });
+
+  it('em toda tabela com tenant_id, as linhas de um cliente são invisíveis ao outro', async () => {
+    // A lista é montada pelo catálogo: tabela nova entra no teste sem ninguém lembrar dela.
+    const tables = await tenantTables();
+    const checked: string[] = [];
+    for (const table of tables) {
+      const { rows: own } = await superuser.query<{ n: number }>(
+        `select count(*)::int as n from ${table} where tenant_id = $1`,
+        [NORTE],
+      );
+      if (own[0]!.n === 0) continue;
+      checked.push(table);
+      const leaked = await withTenantContext(app.db, { tenantId: SUL }, async (tx) => {
+        const result = await tx.execute<{ n: number }>(
+          sql.raw(`select count(*)::int as n from ${table} where tenant_id = '${NORTE}'`),
+        );
+        return result.rows[0]!.n;
+      });
+      expect({ table, leaked }).toEqual({ table, leaked: 0 });
+    }
+    // o seed precisa ter dados do Norte em boa parte das tabelas para o teste valer
+    expect(checked.length).toBeGreaterThan(15);
+  });
+
   it('nenhum papel da aplicação ignora RLS nem é superusuário', async () => {
     const { rows } = await superuser.query<{ rolname: string }>(
       "select rolname from pg_roles where rolname like 'nexmind%' and (rolbypassrls or rolsuper)",

@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
 import { orNull, text } from '@/lib/form-data';
 import { type FormState, formValues, stateFromError } from '@/lib/form-state';
+import { uploadFinanceFile } from '@/lib/finance-files';
 import { toDecimal, withholdingRows, withWarnings } from '@/lib/finance-ui';
 
 const enc = encodeURIComponent;
@@ -22,6 +23,7 @@ export async function createLiquidation(_prev: FormState, fd: FormData): Promise
   const invoiceId = text(fd, 'invoiceId');
   let r: FinanceWriteResult;
   try {
+    const fileId = await uploadFinanceFile(fd, text(fd, 'contractId'), 'liquidacao');
     r = await api<FinanceWriteResult>(`/v1/invoices/${enc(invoiceId)}/liquidations`, {
       method: 'POST',
       headers: { 'Idempotency-Key': text(fd, 'idempotencyKey') || randomUUID() },
@@ -33,6 +35,7 @@ export async function createLiquidation(_prev: FormState, fd: FormData): Promise
         deductionsAmount: toDecimal(text(fd, 'deductionsAmount')) || '0',
         notes: orNull(fd, 'notes'),
         withholdings: withholdingRows(text(fd, 'withholdings')),
+        fileId,
       }),
     });
   } catch (error) {

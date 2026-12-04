@@ -9,6 +9,7 @@ import { Badge, Card, CardHeader, PageHeader, Stat } from '@nexmind/ui';
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { DetailItem } from '@/components/detail-item';
+import { FileItem } from '@/components/file-item';
 import { FinanceDisclaimer, Warnings } from '@/components/finance-notes';
 import { Flash } from '@/components/flash';
 import { Problem } from '@/components/problem';
@@ -128,6 +129,7 @@ export default async function GlosaPage({
             <dl className="grid gap-4 p-5 text-sm">
               <DetailItem label="Motivo" value={g.reason} />
               {g.legalBasis ? <DetailItem label="Fundamento" value={g.legalBasis} /> : null}
+              {g.fileId ? <FileItem fileId={g.fileId} label="Arquivo" /> : null}
               {g.analysisNotes ? (
                 <DetailItem
                   label="Análise"

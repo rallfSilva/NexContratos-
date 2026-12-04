@@ -11,6 +11,20 @@ import type { RecordHistoryEntry } from './inspection.js';
 export const FINANCE_DISCLAIMER =
   'Registro de acompanhamento. O empenho, a liquidação e o pagamento oficiais são feitos no sistema contábil do órgão.';
 
+/** Finalidade do arquivo enviado pelas telas do financeiro (define a permissão exigida). */
+export const FINANCE_FILE_PURPOSES = {
+  nota_fiscal: 'Nota fiscal',
+  liquidacao: 'Comprovante da liquidação',
+  pagamento: 'Comprovante do pagamento',
+} as const;
+export type FinanceFilePurpose = keyof typeof FINANCE_FILE_PURPOSES;
+
+export interface FinanceFileUpload {
+  fileId: string;
+  name: string;
+  sha256: string;
+}
+
 export const COMMITMENT_KINDS = {
   ordinario: 'Ordinário',
   estimativo: 'Estimativo',

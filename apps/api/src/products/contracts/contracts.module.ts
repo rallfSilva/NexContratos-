@@ -15,6 +15,7 @@ import { CommitmentsController } from './finance/commitments.controller';
 import { FinanceMeasurementsController } from './finance/finance-measurements.controller';
 import { FinanceBalancesController } from './finance/balances.controller';
 import { FinanceDashboardController } from './finance/dashboard.controller';
+import { FinanceFilesController } from './finance/finance-files.controller';
 import { FinanceReportsController } from './finance/finance-reports.controller';
 import { GlosasController } from './finance/glosas.controller';
 import { InvoicesController } from './finance/invoices.controller';
@@ -68,6 +69,7 @@ import { SuppliersController } from './suppliers.controller';
     FinanceBalancesController,
     FinanceDashboardController,
     FinanceReportsController,
+    FinanceFilesController,
   ],
   providers: [
     ContractAccess,

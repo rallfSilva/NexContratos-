@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
 import { orNull, text } from '@/lib/form-data';
 import { type FormState, formValues, stateFromError } from '@/lib/form-state';
+import { uploadFinanceFile } from '@/lib/finance-files';
 import { toDecimal, withWarnings } from '@/lib/finance-ui';
 
 const enc = encodeURIComponent;
@@ -16,6 +17,13 @@ const go = (id: string, ok: string, warnings?: string[]): never => {
   revalidatePath('/financeiro/notas');
   redirect(withWarnings(`/financeiro/notas/${id}?ok=${ok}`, warnings));
 };
+
+/** O arquivo não volta ao formulário; o erro de envio aparece no campo dele. */
+function fileError(error: unknown, fd: FormData): FormState {
+  const values = formValues(fd);
+  delete values.arquivo;
+  return stateFromError(error, values);
+}
 
 const json = <T>(fd: FormData, key: string): T[] => {
   try {
@@ -68,13 +76,15 @@ function body(fd: FormData) {
 export async function createInvoice(_prev: FormState, fd: FormData): Promise<FormState> {
   let r: FinanceWriteResult;
   try {
-    r = await api<FinanceWriteResult>(`/v1/contracts/${enc(text(fd, 'contractId'))}/invoices`, {
+    const contractId = text(fd, 'contractId');
+    const fileId = await uploadFinanceFile(fd, contractId, 'nota_fiscal');
+    r = await api<FinanceWriteResult>(`/v1/contracts/${enc(contractId)}/invoices`, {
       method: 'POST',
       headers: { 'Idempotency-Key': text(fd, 'idempotencyKey') || randomUUID() },
-      body: JSON.stringify(body(fd)),
+      body: JSON.stringify({ ...body(fd), ...(fileId ? { fileId } : {}) }),
     });
   } catch (error) {
-    return stateFromError(error, formValues(fd));
+    return fileError(error, fd);
   }
   return go(r.id, 'criada', r.warnings);
 }
@@ -83,12 +93,13 @@ export async function updateInvoice(_prev: FormState, fd: FormData): Promise<For
   const id = text(fd, 'id');
   let r: FinanceWriteResult;
   try {
+    const fileId = await uploadFinanceFile(fd, text(fd, 'contractId'), 'nota_fiscal');
     r = await api<FinanceWriteResult>(`/v1/invoices/${enc(id)}`, {
       method: 'PATCH',
-      body: JSON.stringify(body(fd)),
+      body: JSON.stringify({ ...body(fd), ...(fileId ? { fileId } : {}) }),
     });
   } catch (error) {
-    return stateFromError(error, formValues(fd));
+    return fileError(error, fd);
   }
   return go(id, 'salva', r.warnings);
 }

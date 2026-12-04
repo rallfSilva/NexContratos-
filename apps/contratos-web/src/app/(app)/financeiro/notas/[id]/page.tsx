@@ -13,6 +13,7 @@ import { Badge, buttonClass, Card, CardHeader, PageHeader, Stat, Table, Td, Th }
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { DetailItem } from '@/components/detail-item';
+import { FileItem } from '@/components/file-item';
 import { FinanceDisclaimer, Warnings } from '@/components/finance-notes';
 import { Flash } from '@/components/flash';
 import { Problem } from '@/components/problem';
@@ -351,6 +352,7 @@ export default async function InvoicePage({
                 value={formatMoney(n.reportedWithholdingsAmount)}
               />
               {n.description ? <DetailItem label="Observações" value={n.description} /> : null}
+              {n.fileId ? <FileItem fileId={n.fileId} label="Arquivo da nota" /> : null}
               <DetailItem label="Registrada por" value={n.createdBy} />
               <DetailItem
                 label="Contrato"

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+const PDF = Buffer.from('%PDF-1.7\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n');
+
 const PASSWORD = process.env.DEV_USER_PASSWORD ?? 'Dev-Nexmind-2026!';
 const FINANCEIRO = 'financeiro@norte.exemplo.invalid';
 const GESTOR = 'gestor.saude@norte.exemplo.invalid';
@@ -76,8 +78,14 @@ test('financeiro registra a nota e a encaminha para atesto', async ({ page }) =>
 
   await page.getByLabel(/^Número/).fill(invoiceNumber);
   await page.getByLabel('Valor bruto (R$) *').fill('10.000,00');
+  await page.getByLabel(/^Arquivo da nota/).setInputFiles({
+    name: 'nota.pdf',
+    mimeType: 'application/pdf',
+    buffer: PDF,
+  });
   await page.getByRole('button', { name: 'Registrar nota' }).click();
   await expect(flash(page, 'Nota registrada.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Baixar arquivo' })).toBeVisible();
   invoiceUrl = page.url().split('?')[0]!;
 
   await page.getByRole('button', { name: 'Iniciar conferência' }).click();
@@ -161,8 +169,14 @@ test('tesouraria liquida a nota com retenção e registra o pagamento', async ({
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel(/^Valor pago ao fornecedor/)).toHaveValue('9.025,00');
   await dialog.getByLabel(/^Ordem bancária/).fill(`OB${suffix}`);
+  await dialog.getByLabel(/^Comprovante/).setInputFiles({
+    name: 'comprovante.pdf',
+    mimeType: 'application/pdf',
+    buffer: PDF,
+  });
   await dialog.getByRole('button', { name: 'Registrar pagamento' }).click();
   await expect(flash(page, 'Pagamento registrado.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Baixar arquivo' })).toBeVisible();
 
   await page.goto('/financeiro/pagamentos?ver=pagos');
   await expect(page.getByRole('link', { name: `OB${suffix}` })).toBeVisible();
