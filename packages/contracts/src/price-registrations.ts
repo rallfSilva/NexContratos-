@@ -766,3 +766,276 @@ export interface PrWriteResult {
   id: string;
   warnings: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Procedimentos das atas (fase 08, entrega 3): adesões
+// ---------------------------------------------------------------------------
+
+export const PR_REQUEST_STATUSES = {
+  rascunho: 'Rascunho',
+  em_instrucao: 'Em instrução',
+  aguardando_gerenciador: 'Aguardando o gerenciador',
+  aguardando_fornecedor: 'Aguardando o fornecedor',
+  aguardando_decisao: 'Aguardando decisão',
+  autorizada: 'Autorizada',
+  recusada: 'Recusada',
+  contratada: 'Contratada',
+  expirada: 'Expirada',
+  cancelada: 'Cancelada',
+  encerrada: 'Encerrada',
+} as const;
+export type PrRequestStatus = keyof typeof PR_REQUEST_STATUSES;
+export const PR_REQUEST_OPEN: PrRequestStatus[] = [
+  'rascunho',
+  'em_instrucao',
+  'aguardando_gerenciador',
+  'aguardando_fornecedor',
+  'aguardando_decisao',
+];
+
+export const PR_OPINION_KINDS = {
+  gerenciador: 'Manifestação do gerenciador',
+  fornecedor: 'Manifestação do fornecedor',
+  orgao_cedente: 'Concordância do órgão que cede',
+  tecnica: 'Manifestação técnica',
+  juridica: 'Parecer jurídico',
+  financeira: 'Manifestação financeira e orçamentária',
+} as const;
+export type PrOpinionKind = keyof typeof PR_OPINION_KINDS;
+
+export const PR_DECISIONS = {
+  autorizado: 'Autorizado',
+  autorizado_parcialmente: 'Autorizado parcialmente',
+  recusado: 'Recusado',
+} as const;
+export type PrDecision = keyof typeof PR_DECISIONS;
+
+export const PR_REQUEST_ACTIONS = {
+  encaminhar: 'Encaminhar para etapa',
+  manifestar: 'Registrar manifestação',
+  registrar_aceite: 'Registrar aceite',
+  enviar_decisao: 'Enviar para decisão',
+  decidir: 'Decidir',
+  prorrogar_prazo: 'Prorrogar prazo para contratar',
+  cancelar: 'Cancelar',
+  encerrar: 'Encerrar',
+} as const;
+export type PrRequestAction = keyof typeof PR_REQUEST_ACTIONS;
+
+const longText = (min: number, message: string) => z.string().trim().min(min, message).max(8000);
+
+const accessionLine = z.object({
+  itemId: z.uuid('item inválido'),
+  requestedQuantity: quantity,
+  notes: optionalText(2000),
+});
+
+const accessionFields = {
+  description: longText(10, 'descreva o pedido (mínimo de 10 caracteres)'),
+  justification: longText(10, 'justifique a necessidade (mínimo de 10 caracteres)'),
+  legalBasis: optionalText(500),
+  requestedOn: isoDate,
+  /** Art. 86, § 2º, I: vantagem da adesão, inclusive em desabastecimento ou descontinuidade. */
+  advantageJustification: longText(20, 'demonstre a vantagem da adesão (mínimo de 20 caracteres)'),
+  /** Art. 86, § 2º, II: preços compatíveis com o mercado (pesquisa do art. 23). */
+  marketCompatibility: longText(
+    20,
+    'demonstre a compatibilidade dos preços com o mercado (mínimo de 20 caracteres)',
+  ),
+  lines: z
+    .array(accessionLine)
+    .min(1, 'informe ao menos um item')
+    .max(500)
+    .refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'item repetido no pedido'),
+};
+
+/**
+ * Pedido de adesão. Na ata gerenciada pelo órgão (adesão recebida), informe quem adere: um órgão
+ * externo ou outra entidade do próprio cliente. Na ata de outro órgão (adesão solicitada), quem
+ * adere é o próprio órgão e os campos de quem adere ficam vazios.
+ */
+export const accessionCreateSchema = z
+  .object({
+    externalAgencyId: optionalUuid,
+    organizationId: optionalUuid,
+    ...accessionFields,
+  })
+  .refine((v) => !(v.externalAgencyId && v.organizationId), {
+    message: 'informe um órgão externo ou uma entidade, não os dois',
+    path: ['externalAgencyId'],
+  });
+export type AccessionCreateInput = z.infer<typeof accessionCreateSchema>;
+
+export const prRequestUpdateSchema = z.object({
+  description: accessionFields.description.optional(),
+  justification: accessionFields.justification.optional(),
+  legalBasis: optionalText(500),
+  requestedOn: isoDate.optional(),
+  advantageJustification: accessionFields.advantageJustification.optional(),
+  marketCompatibility: accessionFields.marketCompatibility.optional(),
+  lines: accessionFields.lines.optional(),
+});
+export type PrRequestUpdateInput = z.infer<typeof prRequestUpdateSchema>;
+
+const actionText = longText(10, 'registre o despacho (mínimo de 10 caracteres)');
+
+export const prRequestActionSchema = z.discriminatedUnion('action', [
+  z.object({
+    action: z.literal('encaminhar'),
+    stepCode: z.enum(keys(PR_WORKFLOW_STEPS), { message: 'etapa inválida' }),
+    text: actionText,
+  }),
+  z.object({
+    action: z.literal('manifestar'),
+    opinionKind: z.enum(keys(PR_OPINION_KINDS), { message: 'tipo de manifestação inválido' }),
+    text: actionText,
+  }),
+  /** Aceite prévio do gerenciador ou do fornecedor (art. 86, § 2º, III). */
+  z.object({
+    action: z.literal('registrar_aceite'),
+    party: z.enum(['gerenciador', 'fornecedor']),
+    on: isoDate,
+    text: actionText,
+  }),
+  z.object({ action: z.literal('enviar_decisao'), text: actionText }),
+  z.object({
+    action: z.literal('decidir'),
+    decision: z.enum(keys(PR_DECISIONS), { message: 'decisão inválida' }),
+    text: actionText,
+    /** Quantidade autorizada por linha (obrigatória na autorização parcial). */
+    lines: z
+      .array(
+        z.object({
+          lineId: z.uuid(),
+          approvedQuantity: z
+            .string()
+            .trim()
+            .regex(/^\d{1,14}(\.\d{1,4})?$/),
+        }),
+      )
+      .max(500)
+      .optional(),
+    /** Fundamentação para autorizar apesar de impedimento aparente (limite ou quem pode aderir). */
+    overrideReason: z.string().trim().min(20).max(8000).optional(),
+  }),
+  /** Prorrogação excepcional do prazo para contratar (Decreto 11.462/2023, art. 31, § 3º). */
+  z.object({ action: z.literal('prorrogar_prazo'), expiresOn: isoDate, text: actionText }),
+  z.object({ action: z.literal('cancelar'), text: actionText }),
+  z.object({ action: z.literal('encerrar'), text: actionText }),
+]);
+export type PrRequestActionInput = z.infer<typeof prRequestActionSchema>;
+
+export const prRequestListQuerySchema = z.object({
+  priceRegistrationId: optionalQueryUuid,
+  track: z
+    .enum(keys(PR_REQUEST_TRACKS))
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  status: z
+    .enum(keys(PR_REQUEST_STATUSES))
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  group: z
+    .enum(['abertos', 'aguardando_decisao', 'autorizadas', 'a_vencer', 'concluidos'])
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  q: z.string().trim().max(200).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type PrRequestListQuery = z.infer<typeof prRequestListQuerySchema>;
+
+export interface PrImpediment {
+  code:
+    'sem_regra' | 'limite_orgao' | 'limite_total' | 'esfera_federal' | 'municipal_sem_licitacao';
+  message: string;
+  itemNumber?: number;
+}
+
+export interface PrRequestSummary {
+  id: string;
+  number: number;
+  year: number;
+  track: PrRequestTrack;
+  status: PrRequestStatus;
+  priceRegistration: { id: string; number: string; year: number; object: string };
+  partyName: string | null;
+  description: string;
+  requestedOn: string;
+  currentStep: PrWorkflowStep | null;
+  stepDueOn: string | null;
+  overdue: boolean;
+  expiresOn: string | null;
+  impediments: number;
+  createdAt: string;
+}
+
+export interface PrRequestListResult {
+  items: PrRequestSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PrRequestLine {
+  id: string;
+  position: number;
+  item: { id: string; number: number; description: string; unit: string };
+  requestedQuantity: string | null;
+  approvedQuantity: string | null;
+  /** Reserva ainda não usada por contrato (adesão autorizada). */
+  openReserve: string | null;
+  limits: {
+    registeredQuantity: string;
+    perAgencyLimit: string | null;
+    perAgencyUsed: string;
+    totalLimit: string | null;
+    totalUsed: string;
+  };
+  notes: string | null;
+}
+
+export interface PrRequestStep {
+  id: string;
+  stepCode: PrWorkflowStep | null;
+  action: string;
+  opinionKind: PrOpinionKind | null;
+  fromStatus: PrRequestStatus | null;
+  toStatus: PrRequestStatus | null;
+  text: string;
+  actor: string | null;
+  createdAt: string;
+}
+
+export interface PrRequestDetail extends PrRequestSummary {
+  statusReason: string | null;
+  party: { id: string; name: string; kind: PrPartyKind; sphere: string | null } | null;
+  justification: string;
+  legalBasis: string | null;
+  advantageJustification: string | null;
+  marketCompatibility: string | null;
+  managerConsentOn: string | null;
+  supplierConsentOn: string | null;
+  impedimentList: PrImpediment[];
+  overrideReason: string | null;
+  decision: PrDecision | null;
+  decisionBasis: string | null;
+  decidedAt: string | null;
+  authorizedOn: string | null;
+  rule: { code: string; name: string; accessionContractDays: number | null } | null;
+  workflow: { stepCode: PrWorkflowStep; roleCode: string | null; required: boolean }[];
+  lines: PrRequestLine[];
+  steps: PrRequestStep[];
+  availableActions: PrRequestAction[];
+}
+
+export interface PrAccessionLimit {
+  itemId: string;
+  number: number;
+  description: string;
+  registeredQuantity: string;
+  accessionUsed: string;
+  perAgencyLimit: string | null;
+  totalLimit: string | null;
+  totalAvailable: string | null;
+}

@@ -48,6 +48,8 @@ export interface TenantAlertResult {
   emails: number;
   /** Chaves de idempotência vencidas apagadas na limpeza diária. */
   purgedIdempotencyKeys?: number;
+  /** Adesões a atas de registro de preços expiradas na rotina diária. */
+  expiredAccessions?: number;
 }
 
 export interface AlertRunResult {
@@ -313,13 +315,26 @@ export async function runTenantAlerts(
       inspection: boolean;
       finance: boolean;
       amendments: boolean;
+      price_registration: boolean;
     }>(
       `select core.module_enabled('contracts.alerts') as alerts,
          core.module_enabled('contracts.inspection') as inspection,
          core.module_enabled('contracts.finance') as finance,
-         core.module_enabled('contracts.amendments') as amendments`,
+         core.module_enabled('contracts.amendments') as amendments,
+         core.module_enabled('contracts.price_registration') as price_registration`,
     );
     const modules = mod.rows[0];
+    // Atas de registro de preços: adesão autorizada com prazo vencido expira e libera a reserva
+    // (Decreto 11.462/2023, art. 31, § 2º). Roda mesmo sem o módulo de alertas.
+    if (modules?.price_registration) {
+      const expired = await client.query<{ n: number }>(
+        `select contracts.expire_price_registration_accessions($1::uuid,
+           (($2::timestamptz) at time zone coalesce(
+             (select timezone from core.tenants where id = $1), 'America/Sao_Paulo'))::date) as n`,
+        [tenantId, now.toISOString()],
+      );
+      result.expiredAccessions = expired.rows[0]?.n ?? 0;
+    }
     if (modules?.alerts !== true && modules?.inspection !== true && modules?.finance !== true) {
       await client.query('commit');
       return { ...result, skipped: 'module_disabled' };

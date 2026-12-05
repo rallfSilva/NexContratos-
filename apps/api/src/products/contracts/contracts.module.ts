@@ -5,6 +5,7 @@ import { PriceAdjustmentsController } from './changes/adjustments.controller';
 import { ChangeDocumentsController } from './changes/change-documents.controller';
 import { CostSheetsController } from './changes/cost-sheets.controller';
 import { Module } from '@nestjs/common';
+import { PriceRegistrationRequestsController } from './price-registrations/pr-requests.controller';
 import { PriceRegistrationStructureController } from './price-registrations/price-registration-structure.controller';
 import { PriceRegistrationSettingsController } from './price-registrations/price-registration-settings.controller';
 import { PriceRegistrationsController } from './price-registrations/price-registrations.controller';
@@ -88,6 +89,7 @@ import { SuppliersController } from './suppliers.controller';
     PriceRegistrationsController,
     PriceRegistrationStructureController,
     PriceRegistrationSettingsController,
+    PriceRegistrationRequestsController,
     ChangeDocumentsController,
   ],
   providers: [
