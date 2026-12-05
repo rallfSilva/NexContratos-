@@ -2,6 +2,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
   CHANGE_AWAITING_FORMALIZATION,
+  CHANGE_TRACKS,
   CHANGE_OPEN_STATUSES,
   CHANGE_STATUSES,
   OPINION_STEP,
@@ -243,6 +244,11 @@ export class ContractChangesController {
              order by st.position)
            from contracts.change_workflow_steps st where st.template_id = w.id) as steps
         from contracts.change_workflow_templates w
+        -- Os fluxos dos procedimentos das atas (fase 08) ficam na configuração das atas.
+        where w.track in (${sql.join(
+          Object.keys(CHANGE_TRACKS).map((t) => sql`${t}`),
+          sql`, `,
+        )})
         order by w.track, w.is_default desc, w.name`);
       return {
         items: rows.map((r) => ({

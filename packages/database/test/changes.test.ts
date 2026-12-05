@@ -11,6 +11,8 @@ import {
 import * as s from '../src/schema/index.js';
 import { fictitiousCnpj } from '../src/seed/index.js';
 
+const CHANGE_TRACKS: readonly string[] = s.CHANGE_TRACKS;
+
 /** Fase 07: alterações contratuais no banco (livros, formalização, limites e isolamento). */
 const tenants = inject('tenants');
 const NORTE = tenants.find((t) => t.slug === 'exemplo-norte')!.id;
@@ -317,7 +319,11 @@ describe('alterações contratuais (fase 07) no banco', () => {
     expect(
       counts.rules.find((r) => r.legalRegime === 'lei_14133' && r.scope === 'padrao'),
     ).toMatchObject({ additionsPct: '25.0000', suppressionsPct: '25.0000' });
-    expect(counts.flows.filter((f) => f.isDefault)).toHaveLength(6);
+    // 6 trilhas das alterações + 5 procedimentos das atas (fase 08), na mesma tabela de fluxos
+    expect(counts.flows.filter((f) => f.isDefault)).toHaveLength(11);
+    expect(counts.flows.filter((f) => f.isDefault && CHANGE_TRACKS.includes(f.track))).toHaveLength(
+      6,
+    );
     expect(counts.indices.map((i) => i.code).sort()).toEqual(['igpm', 'inpc', 'ipca']);
     expect(counts.values).toHaveLength(0);
   });

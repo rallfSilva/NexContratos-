@@ -405,6 +405,7 @@ async function seedInstitutional(
   // Tipos, limites, fluxos e índices das alterações contratuais (mesma função da migração 0012).
   await tx.execute(sql`select contracts.seed_change_defaults(${tenantId}::uuid)`);
   await tx.execute(sql`select contracts.seed_change_templates(${tenantId}::uuid)`);
+  await tx.execute(sql`select contracts.seed_price_registration_defaults(${tenantId}::uuid)`);
 
   // Usuários (identidade global), vínculos e perfis
   const membershipByEmail = new Map<string, string>();

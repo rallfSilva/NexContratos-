@@ -27,6 +27,7 @@ import {
 } from './index.js';
 import { contractMeasurements, measurementItems } from './inspection.js';
 import { commitments, measurementValuations } from './finance.js';
+import { PR_REQUEST_TRACKS } from './price-registrations.js';
 
 /**
  * Alterações contratuais (fase 07): procedimentos de alteração (aditivo, apostilamento, reajuste,
@@ -123,6 +124,12 @@ export const WORKFLOW_STEP_CODES = [
   'manifestacao_tecnica',
   'analise_financeira',
   'analise_juridica',
+  // Fase 08: etapas dos procedimentos das atas de registro de preços
+  'consulta_gerenciador',
+  'aceite_fornecedor',
+  'concordancia_orgao',
+  'negociacao',
+  'notificacao_defesa',
   'decisao',
   'formalizacao',
   'assinatura',
@@ -245,7 +252,11 @@ export const changeWorkflowTemplates = contracts.table(
   },
   (t) => [
     unique('change_workflow_templates_tenant_id_id_key').on(t.tenantId, t.id),
-    check('change_workflow_templates_track_check', sql`${t.track} in (${oneOf(CHANGE_TRACKS)})`),
+    // Fase 08: os mesmos modelos de fluxo servem aos procedimentos das atas.
+    check(
+      'change_workflow_templates_track_check',
+      sql`${t.track} in (${oneOf([...CHANGE_TRACKS, ...PR_REQUEST_TRACKS])})`,
+    ),
     uniqueIndex('change_workflow_templates_default_key')
       .on(t.tenantId, t.track)
       .where(sql`${t.isDefault}`),
