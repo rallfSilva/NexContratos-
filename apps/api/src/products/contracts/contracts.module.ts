@@ -1,5 +1,6 @@
 import { ContractChangesController } from './changes/changes.controller';
 import { ContractInstrumentsController } from './changes/instruments.controller';
+import { ChangeSettingsController } from './changes/change-settings.controller';
 import { PriceAdjustmentsController } from './changes/adjustments.controller';
 import { ChangeDocumentsController } from './changes/change-documents.controller';
 import { CostSheetsController } from './changes/cost-sheets.controller';
@@ -77,6 +78,7 @@ import { SuppliersController } from './suppliers.controller';
     FinanceFilesController,
     ContractChangesController,
     ContractInstrumentsController,
+    ChangeSettingsController,
     PriceAdjustmentsController,
     CostSheetsController,
     ChangeDocumentsController,

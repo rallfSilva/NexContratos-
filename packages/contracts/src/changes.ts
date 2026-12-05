@@ -89,6 +89,15 @@ export const CHANGE_LINE_NATURES = {
 } as const;
 export type ChangeLineNature = keyof typeof CHANGE_LINE_NATURES;
 
+/** Dado cadastral alterado por apostila (art. 136 da Lei 14.133/2021). */
+export const CADASTRAL_FIELDS = {
+  razao_social: 'Razão social do contratado',
+  nome_fantasia: 'Nome fantasia do contratado',
+  empenho: 'Empenho vinculado ao contrato',
+  outro: 'Outro dado cadastral',
+} as const;
+export type CadastralField = keyof typeof CADASTRAL_FIELDS;
+
 export const CHANGE_DIRECTIONS = { acrescimo: 'Acréscimo', supressao: 'Supressão' } as const;
 export type ChangeDirection = keyof typeof CHANGE_DIRECTIONS;
 
@@ -181,6 +190,8 @@ export const changeLineInputSchema = z
     description: optionalText(2000),
     effectsOn: optionalDate,
     requestedAmount: amount.nullable().optional(),
+    cadastralField: z.enum(keys(CADASTRAL_FIELDS)).nullable().optional(),
+    commitmentId: z.uuid('empenho inválido').nullable().optional(),
   })
   .superRefine((l, ctx) => {
     const issue = (path: string, message: string) =>
@@ -209,6 +220,22 @@ export const changeLineInputSchema = z
       if (!l.requestedAmount) issue('requestedAmount', 'informe o valor pedido');
     }
     if (l.nature === 'clausula' && !l.textAfter) issue('textAfter', 'informe a nova redação');
+    if (l.nature === 'cadastral') {
+      if (!l.cadastralField) issue('cadastralField', 'escolha o dado cadastral');
+      if (
+        (l.cadastralField === 'razao_social' || l.cadastralField === 'nome_fantasia') &&
+        !l.textAfter
+      ) {
+        issue('textAfter', 'informe o novo nome');
+      }
+      if (l.cadastralField === 'empenho' && !l.commitmentId)
+        issue('commitmentId', 'escolha o empenho');
+    } else if (l.cadastralField) {
+      issue('cadastralField', 'só a alteração cadastral informa o dado cadastral');
+    }
+    if (l.commitmentId && l.cadastralField !== 'empenho') {
+      issue('commitmentId', 'o empenho só se informa na apostila de empenho');
+    }
   });
 export type ChangeLineInput = z.infer<typeof changeLineInputSchema>;
 
@@ -443,6 +470,8 @@ export interface ChangeLine {
   approvedQuantityDelta: string | null;
   approvedUnitPrice: string | null;
   approvedTermEnds: string | null;
+  cadastralField: CadastralField | null;
+  commitment: { id: string; number: string; year: number } | null;
   /** Valor estimado da linha pelo preço vigente (quantidade × preço; item novo × preço novo). */
   estimatedAmount: string | null;
 }
@@ -664,6 +693,8 @@ export interface InstrumentPreview {
   }[];
   valueEntries: { kind: string; amount: string; effectiveOn: string; description: string }[];
   retroactiveAmount: string;
+  /** Alterações cadastrais (razão social, nome fantasia e empenhos vinculados). */
+  cadastralEntries: { field: CadastralField; before: string | null; after: string }[];
   /** Limites aplicáveis ao regime e à natureza do pedido (nulo: não configurado). */
   additionsLimit: string | null;
   suppressionsLimit: string | null;
@@ -1246,3 +1277,95 @@ export interface ChangeReportSummary {
   issuedAt: string | null;
   sizeBytes: number | null;
 }
+
+/* ------------------------------------------------------------------------------------------ */
+/* Configurações editáveis (tipos, limites e fluxos)                                          */
+/* ------------------------------------------------------------------------------------------ */
+
+const settingsReason = z
+  .string()
+  .trim()
+  .min(10, 'registre o motivo da mudança (mínimo de 10 caracteres)')
+  .max(2000);
+
+export interface ChangeLimitRule {
+  id: string;
+  legalRegime: string;
+  scope: LimitScope;
+  additionsPct: string;
+  suppressionsPct: string;
+  legalBasis: string | null;
+}
+
+export const changeTypeUpdateSchema = z.object({
+  name: z.string().trim().min(3, 'informe o nome').max(200).optional(),
+  defaultInstrument: z.enum(keys(INSTRUMENT_KINDS)).optional(),
+  legalBasis: optionalText(1000),
+  active: z.boolean().optional(),
+  reason: settingsReason,
+});
+export type ChangeTypeUpdateInput = z.infer<typeof changeTypeUpdateSchema>;
+
+export const changeLimitRuleUpdateSchema = z.object({
+  additionsPct: percent,
+  suppressionsPct: percent,
+  legalBasis: optionalText(1000),
+  reason: settingsReason,
+});
+export type ChangeLimitRuleUpdateInput = z.infer<typeof changeLimitRuleUpdateSchema>;
+
+/** Etapas finais do fluxo, sempre na ordem canônica (o órgão pode omitir as opcionais). */
+export const WORKFLOW_CLOSING_STEPS = [
+  'formalizacao',
+  'assinatura',
+  'publicacao',
+  'atualizacao_contrato',
+  'encerramento',
+] as const satisfies readonly WorkflowStep[];
+
+const workflowStepInput = z.object({
+  stepCode: z.enum(keys(WORKFLOW_STEPS), { message: 'etapa inválida' }),
+  roleCode: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9_.:-]{2,80}$/, 'perfil inválido')
+    .nullable()
+    .optional(),
+  dueDays: z.coerce.number().int().min(1).max(365).nullable().optional(),
+  required: z.boolean().default(true),
+});
+
+export const workflowStepsUpdateSchema = z
+  .object({ steps: z.array(workflowStepInput).min(2).max(20), reason: settingsReason })
+  .superRefine((v, ctx) => {
+    const issue = (message: string) => ctx.addIssue({ code: 'custom', path: ['steps'], message });
+    const codes = v.steps.map((s) => s.stepCode);
+    if (new Set(codes).size !== codes.length) issue('cada etapa aparece uma vez só');
+    if (codes[0] !== 'registro') issue('o fluxo começa pelo registro do pedido');
+    const decision = v.steps.find((s) => s.stepCode === 'decisao');
+    if (!decision) issue('a decisão da autoridade competente é obrigatória');
+    else if (!decision.required) issue('a decisão da autoridade competente não pode ser opcional');
+    const closing = WORKFLOW_CLOSING_STEPS as readonly string[];
+    const decisionAt = codes.indexOf('decisao');
+    codes.forEach((c, i) => {
+      if (closing.includes(c) && decisionAt >= 0 && i < decisionAt) {
+        issue(`"${WORKFLOW_STEPS[c]}" vem depois da decisão`);
+      }
+      if (
+        !closing.includes(c) &&
+        c !== 'registro' &&
+        c !== 'decisao' &&
+        decisionAt >= 0 &&
+        i > decisionAt
+      ) {
+        issue(`"${WORKFLOW_STEPS[c]}" é de instrução e vem antes da decisão`);
+      }
+    });
+    const closingOrder = codes.filter((c) => closing.includes(c)).map((c) => closing.indexOf(c));
+    if (closingOrder.some((n, i) => i > 0 && n < closingOrder[i - 1]!)) {
+      issue(
+        'as etapas finais seguem a ordem formalização, assinatura, publicação, atualização e encerramento',
+      );
+    }
+  });
+export type WorkflowStepsUpdateInput = z.infer<typeof workflowStepsUpdateSchema>;
