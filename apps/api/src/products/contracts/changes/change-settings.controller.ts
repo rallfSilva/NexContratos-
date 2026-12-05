@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Put } from '@nestjs/common';
 import {
+  CHANGE_TRACKS,
   WORKFLOW_STEPS,
   changeLimitRuleUpdateSchema,
   changeTypeUpdateSchema,
@@ -175,7 +176,12 @@ export class ChangeSettingsController {
     const body = parseBody(workflowStepsUpdateSchema, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       const { rows: tpl } = await tx.execute<{ id: string }>(sql`
-        select id from contracts.change_workflow_templates where id = ${id} for update`);
+        select id from contracts.change_workflow_templates
+        where id = ${id} and track in (${sql.join(
+          Object.keys(CHANGE_TRACKS).map((t) => sql`${t}`),
+          sql`, `,
+        )})
+        for update`);
       if (!tpl[0]) throw new ProblemException('notFound', 'Fluxo não encontrado.');
       await this.assertRoles(
         tx,

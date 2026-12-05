@@ -1129,20 +1129,24 @@ DECLARE
   c record;
   linked uuid;
 BEGIN
-  IF NEW.price_registration_item_id IS NULL THEN
+  IF TG_OP = 'UPDATE' AND NEW.price_registration_item_id IS NOT DISTINCT FROM OLD.price_registration_item_id THEN
     RETURN NEW;
   END IF;
-  IF TG_OP = 'UPDATE' AND NEW.price_registration_item_id IS NOT DISTINCT FROM OLD.price_registration_item_id THEN
+  IF TG_OP = 'INSERT' AND NEW.price_registration_item_id IS NULL THEN
     RETURN NEW;
   END IF;
   SELECT status, price_registration_id INTO c FROM contracts.contracts
   WHERE tenant_id = NEW.tenant_id AND id = NEW.contract_id;
-  SELECT price_registration_id INTO linked FROM contracts.price_registration_items
-  WHERE tenant_id = NEW.tenant_id AND id = NEW.price_registration_item_id;
-  IF c.price_registration_id IS DISTINCT FROM linked THEN
-    RAISE EXCEPTION 'o item da ata não é da ata ligada ao contrato'
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_items_price_registration';
+  IF NEW.price_registration_item_id IS NOT NULL THEN
+    SELECT price_registration_id INTO linked FROM contracts.price_registration_items
+    WHERE tenant_id = NEW.tenant_id AND id = NEW.price_registration_item_id;
+    IF c.price_registration_id IS DISTINCT FROM linked THEN
+      RAISE EXCEPTION 'o item da ata não é da ata ligada ao contrato'
+        USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_items_price_registration';
+    END IF;
   END IF;
+  -- depois da aprovação o consumo já foi lançado: ligar, trocar ou desfazer o vínculo
+  -- deixaria o livro de quantidades sem o contrato correspondente
   IF c.status <> 'draft' AND NOT contracts.ledger_writing() THEN
     RAISE EXCEPTION 'o vínculo do item com a ata só muda enquanto o contrato está em rascunho'
       USING ERRCODE = 'check_violation', CONSTRAINT = 'contract_items_price_registration_locked';

@@ -489,6 +489,72 @@ export const CONTRACTS_PERMISSIONS = [
     description: 'Configurar tipos, limites, fluxos e índices das alterações',
     requiresReason: false,
   },
+  {
+    code: 'contracts:price_registration:read',
+    moduleCode: 'contracts.price_registration',
+    description: 'Consultar atas de registro de preços, itens, saldos e procedimentos',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_registration:value_read',
+    moduleCode: 'contracts.price_registration',
+    description: 'Ver valores registrados, contratados e financeiros das atas',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_registration:create',
+    moduleCode: 'contracts.price_registration',
+    description: 'Cadastrar atas de registro de preços e órgãos externos',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_registration:update',
+    moduleCode: 'contracts.price_registration',
+    description: 'Editar atas, vigência, situação e documentos',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:price_registration:manage_items',
+    moduleCode: 'contracts.price_registration',
+    description: 'Cadastrar itens, preços, fornecedores e cadastro de reserva da ata',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_registration:manage_parties',
+    moduleCode: 'contracts.price_registration',
+    description: 'Cadastrar gerenciador, participantes e distribuição das quantidades',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_registration:configure',
+    moduleCode: 'contracts.price_registration',
+    description: 'Configurar regras de adesão e fluxos dos procedimentos das atas',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:price_registration:export',
+    moduleCode: 'contracts.price_registration',
+    description: 'Exportar relatórios das atas',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pr_request:create',
+    moduleCode: 'contracts.price_registration',
+    description: 'Registrar pedidos de adesão, remanejamento, revisão de preço e cancelamento',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pr_request:review',
+    moduleCode: 'contracts.price_registration',
+    description: 'Registrar manifestações e despachos nos procedimentos das atas',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pr_request:decide',
+    moduleCode: 'contracts.price_registration',
+    description: 'Autorizar ou recusar adesões, remanejamentos, revisões e cancelamentos',
+    requiresReason: true,
+  },
 ] as const;
 
 type PermissionCode =
@@ -627,9 +693,50 @@ export const CHANGES_ROLE_GRANTS: Record<string, PermissionCode[]> = {
 };
 
 /**
+ * Atas de registro de preços (fase 08): setor de contratos e agente de contratação cadastram;
+ * gestor pede adesões; financeiro e jurídico se manifestam; a autoridade decide.
+ */
+const PR_READ: PermissionCode[] = [
+  'contracts:price_registration:read',
+  'contracts:price_registration:value_read',
+];
+const PR_REVIEW: PermissionCode[] = [...PR_READ, 'contracts:pr_request:review'];
+const PR_MAINTAIN: PermissionCode[] = [
+  ...PR_READ,
+  'contracts:price_registration:create',
+  'contracts:price_registration:update',
+  'contracts:price_registration:manage_items',
+  'contracts:price_registration:manage_parties',
+];
+/** Mesma tabela da migração 0017 (aplicada aos perfis dos órgãos existentes). */
+export const PRICE_REGISTRATION_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  contracts_office: [
+    ...PR_MAINTAIN,
+    'contracts:price_registration:export',
+    'contracts:pr_request:create',
+    'contracts:pr_request:review',
+  ],
+  procurement_agent: [...PR_MAINTAIN, 'contracts:pr_request:create'],
+  contract_manager: [...PR_REVIEW, 'contracts:pr_request:create'],
+  finance: PR_REVIEW,
+  legal: PR_REVIEW,
+  competent_authority: [...PR_REVIEW, 'contracts:pr_request:decide'],
+  tenant_admin: [
+    ...PR_READ,
+    'contracts:price_registration:configure',
+    'contracts:price_registration:export',
+  ],
+  internal_control: PR_READ,
+  viewer: PR_READ,
+  technical_inspector: ['contracts:price_registration:read'],
+  sector_inspector: ['contracts:price_registration:read'],
+  administrative_inspector: ['contracts:price_registration:read'],
+};
+
+/**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
  * dos órgãos já existentes, a 0004 acrescenta as da fase 03, a 0006 as da fase 04, a 0009 as da
- * fase 05, a 0010 as da fase 06 e a 0012 as da fase 07; mantenha-as iguais.
+ * fase 05, a 0010 as da fase 06, a 0012 as da fase 07 e a 0017 as da fase 08; mantenha-as iguais.
  */
 const BASE_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   tenant_admin: [
@@ -681,10 +788,12 @@ const BASE_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   viewer: [...CONTRACTS_READ, ...INSPECTION_READ, ...FINANCE_READ],
 };
 
+const GRANT_TABLES = [BASE_ROLE_GRANTS, CHANGES_ROLE_GRANTS, PRICE_REGISTRATION_ROLE_GRANTS];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
-  [...new Set([...Object.keys(BASE_ROLE_GRANTS), ...Object.keys(CHANGES_ROLE_GRANTS)])].map(
-    (role) => [role, [...(BASE_ROLE_GRANTS[role] ?? []), ...(CHANGES_ROLE_GRANTS[role] ?? [])]],
-  ),
+  [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [
+    role,
+    GRANT_TABLES.flatMap((table) => table[role] ?? []),
+  ]),
 );
 
 const EVERYONE: PermissionCode[] = ['core:org_unit:read', 'core:notification:read'];
@@ -760,5 +869,11 @@ export const DEFAULT_SOD_RULES = [
     secondPermission: 'contracts:change:formalize',
     mode: 'block',
     enabled: false,
+  },
+  {
+    code: 'pr_request_vs_decide',
+    firstPermission: 'contracts:pr_request:create',
+    secondPermission: 'contracts:pr_request:decide',
+    mode: 'block',
   },
 ] as const;
