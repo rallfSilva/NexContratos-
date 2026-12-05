@@ -2,6 +2,7 @@ import type { Pool, PoolClient } from 'pg';
 import { runChangeAlerts } from './change-alerts.js';
 import { runFinanceAlerts } from './finance-alerts.js';
 import { runInspectionAlerts } from './inspection-alerts.js';
+import { runPriceRegistrationAlerts } from './pr-alerts.js';
 
 /**
  * Rotina diária de alertas do NexContratos (módulo contracts.alerts).
@@ -11,6 +12,9 @@ import { runInspectionAlerts } from './inspection-alerts.js';
  *   nunca presume prorrogação: o alerta pede que se registre o termo aditivo ou se encerre.
  * - Certidões: certidões vigentes de fornecedores com contrato em execução que vencem em 15 ou 7
  *   dias, hoje, ou que venceram.
+ *
+ * - Atas de registro de preços (ver pr-alerts.ts): vigência, prazo das adesões, etapas, limite
+ *   das adesões, certidões de fornecedores registrados e contratos decorrentes divergentes.
  *
  * - Fiscalização (módulo contracts.inspection, ver inspection-alerts.ts): inspeções próximas e
  *   atrasadas, providências a vencer e vencidas e prazos de resposta esgotados.
@@ -236,7 +240,13 @@ export async function deliver(
       | 'repactuation_due'
       | 'term_limit'
       | 'rebalancing_before_end'
-      | 'unformalized_change';
+      | 'unformalized_change'
+      | 'pr_expiry'
+      | 'pr_accession_deadline'
+      | 'pr_step_overdue'
+      | 'pr_accession_limit'
+      | 'pr_supplier_certificate'
+      | 'pr_contract_mismatch';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -375,6 +385,16 @@ export async function runTenantAlerts(
       const r = await runChangeAlerts(client, tenantId, today, {
         email: settings.email,
         appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
+    }
+    // Alertas das atas de registro de preços: parte do módulo de alertas.
+    if (modules.alerts && modules.price_registration) {
+      const r = await runPriceRegistrationAlerts(client, tenantId, today, {
+        email: settings.email,
+        appUrl,
+        contractMilestones: settings.contractMilestones,
       });
       result.notifications += r.notifications;
       result.emails += r.emails;

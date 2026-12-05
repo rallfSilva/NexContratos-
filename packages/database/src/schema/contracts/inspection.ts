@@ -148,6 +148,13 @@ export const REPORT_KINDS = [
   'alteracoes_contrato',
   'alteracoes_consolidado',
   'minuta_documento',
+  // Fase 08: relatórios das atas de registro de preços.
+  'atas_relacao',
+  'atas_itens_saldos',
+  'atas_consumo',
+  'atas_adesoes',
+  'atas_procedimentos',
+  'atas_contratacoes',
 ] as const;
 
 const contractFk = (name: string, t: { tenantId: AnyPgColumn; contractId: AnyPgColumn }) =>

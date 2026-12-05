@@ -409,3 +409,155 @@ describe('alterações contratuais (fase 07)', () => {
     expect(html).not.toContain('{{');
   });
 });
+
+describe('atas de registro de preços (fase 08)', () => {
+  /** Ata vigente com item de 100 (todo do gerenciador) e 30 consumidos por um contrato. */
+  async function ata() {
+    const org = (
+      await su.query<{ id: string }>(
+        `select id from core.organizations where tenant_id = $1 and is_primary`,
+        [norte],
+      )
+    ).rows[0]!;
+    const supplier = (
+      await su.query<{ id: string }>(
+        `select supplier_id as id from contracts.contracts where id = $1`,
+        [merenda],
+      )
+    ).rows[0]!;
+    const pr = (
+      await su.query<{ id: string }>(
+        `insert into contracts.price_registrations (tenant_id, number, year, role, organization_id,
+           object, starts_on, ends_on)
+         values ($1, 'REL-1', 2026, 'gerenciador', $2, 'Material de limpeza <escolas>',
+           current_date - 30, current_date + 300) returning id`,
+        [norte, org.id],
+      )
+    ).rows[0]!;
+    const rs = (
+      await su.query<{ id: string }>(
+        `insert into contracts.price_registration_suppliers (tenant_id, price_registration_id, supplier_id)
+         values ($1, $2, $3) returning id`,
+        [norte, pr.id, supplier.id],
+      )
+    ).rows[0]!;
+    const item = (
+      await su.query<{ id: string }>(
+        `insert into contracts.price_registration_items (tenant_id, price_registration_id, number,
+           description, unit, registration_supplier_id, registered_quantity, unit_price)
+         values ($1, $2, 1, 'Detergente neutro 5 L', 'galão', $3, 100, 12.5) returning id`,
+        [norte, pr.id, rs.id],
+      )
+    ).rows[0]!;
+    const party = (
+      await su.query<{ id: string }>(
+        `insert into contracts.price_registration_parties (tenant_id, price_registration_id, kind, organization_id)
+         values ($1, $2, 'gerenciador', $3) returning id`,
+        [norte, pr.id, org.id],
+      )
+    ).rows[0]!;
+    await su.query(
+      `insert into contracts.price_registration_item_allocations
+         (tenant_id, price_registration_id, item_id, party_id, quantity)
+       values ($1, $2, $3, $4, 100)`,
+      [norte, pr.id, item.id, party.id],
+    );
+    await su.query(`update contracts.price_registrations set status = 'vigente' where id = $1`, [
+      pr.id,
+    ]);
+    const contract = (
+      await su.query<{ id: string }>(
+        `insert into contracts.contracts (tenant_id, organization_id, supplier_id, number, object,
+           year, category_id, procurement_origin, starts_on, ends_on, global_value,
+           price_registration_id)
+         values ($1, $2, $3, 'ATA-CT-1/2026', 'Detergente pela ata', 2026,
+           (select id from contracts.contract_categories where tenant_id = $1 and code = 'servico_continuo'),
+           'licitacao', current_date, current_date + 200, 375, $4) returning id`,
+        [norte, org.id, supplier.id, pr.id],
+      )
+    ).rows[0]!;
+    await su.query(
+      `insert into contracts.contract_items (tenant_id, contract_id, position, description, unit,
+         quantity, unit_price, price_registration_item_id)
+       values ($1, $2, 1, 'Detergente neutro 5 L', 'galão', 30, 12.5, $3)`,
+      [norte, contract.id, item.id],
+    );
+    await su.query(
+      `update contracts.contracts set status = 'active', approved_at = now() where id = $1`,
+      [contract.id],
+    );
+    return pr.id;
+  }
+
+  it('monta os 6 relatórios pelos livros, com valores só para quem lê valores', async () => {
+    const id = await ata();
+    let html = '';
+    const capture: ReportDeps['render'] = async (h, c2) => {
+      html = h;
+      return fakePdf(h, c2);
+    };
+    const run = async (kind: string, filters: object) => {
+      const r = await report(kind);
+      await su.query(`update contracts.inspection_reports set filters = $2::jsonb where id = $1`, [
+        r.id,
+        JSON.stringify(filters),
+      ]);
+      const out = await processReport(app.pool, deps(capture), { tenantId: norte, reportId: r.id });
+      expect(out.outcome).toBe('emitido');
+      return html;
+    };
+    const relacao = await run('atas_relacao', { priceRegistrationId: id, includeValues: true });
+    expect(relacao).toContain('REL-1/2026');
+    expect(relacao).toContain(esc('Material de limpeza <escolas>'));
+    expect(relacao).not.toContain('Material de limpeza <escolas>');
+    expect(relacao).toContain('R$ 1.250,00');
+    expect(relacao).toContain('R$ 375,00');
+    expect(relacao).toContain('Atas &gt; Relatórios &gt; Conferir código');
+
+    const saldos = await run('atas_itens_saldos', { priceRegistrationId: id });
+    expect(saldos).toContain('Detergente neutro 5 L');
+    expect(saldos).toContain('Omitidos');
+    expect(saldos).not.toContain('Preço vigente');
+
+    const consumo = await run('atas_consumo', { priceRegistrationId: id, includeValues: true });
+    expect(consumo).toContain('Consumo por item e órgão');
+    expect(consumo).toContain('Gerenciador');
+
+    expect(await run('atas_adesoes', { priceRegistrationId: id })).toContain('Nenhum procedimento');
+    expect(await run('atas_procedimentos', { priceRegistrationId: id })).toContain(
+      'Remanejamentos, revisões e cancelamentos',
+    );
+    const contratos = await run('atas_contratacoes', {
+      priceRegistrationId: id,
+      includeValues: true,
+    });
+    expect(contratos).toContain('ATA-CT-1/2026');
+    expect(contratos).toContain('Dentro da vigência da ata');
+  });
+
+  it.skipIf(!chromium)(
+    'gera o PDF real da relação de atas',
+    async () => {
+      const renderer = new PdfRenderer(chromium!, 30_000);
+      try {
+        const r = await report('atas_relacao');
+        const out = await processReport(
+          app.pool,
+          deps((h, c) => renderer.render(h, c)),
+          { tenantId: norte, reportId: r.id },
+        );
+        expect(out.outcome).toBe('emitido');
+        const key = (
+          await su.query<{ object_key: string }>(
+            'select object_key from core.files where id = $1',
+            [out.fileId],
+          )
+        ).rows[0]!.object_key;
+        expect(objects.get(`nexmind-files/${key}`)!.subarray(0, 5).toString()).toBe('%PDF-');
+      } finally {
+        await renderer.close();
+      }
+    },
+    60_000,
+  );
+});

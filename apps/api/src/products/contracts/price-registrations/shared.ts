@@ -47,6 +47,12 @@ export class PriceRegistrationAccess {
     return this.inScope(scope);
   }
 
+  /** Quem lê todas as atas do órgão (sem restrição de entidade ou unidade). */
+  async readsAll(tx: Transaction, tenant: TenantRequestContext): Promise<boolean> {
+    const scope = await this.access.scopeFor(tx, tenant.membershipId, PR_READ);
+    return scope?.unrestricted === true;
+  }
+
   async permissions(tx: Transaction, tenant: TenantRequestContext): Promise<Set<string>> {
     return new Set(await this.access.permissionCodes(tx, tenant.membershipId));
   }
