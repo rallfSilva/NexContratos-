@@ -1,9 +1,4 @@
-import type {
-  PrItemStatus,
-  PrRequestStatus,
-  PrStatus,
-  PrSupplierStatus,
-} from '@nexmind/contracts';
+import type { PrItemStatus, PrRequestStatus, PrStatus, PrSupplierStatus } from '@nexmind/contracts';
 import type { BadgeTone } from '@nexmind/ui';
 
 export const PR_STATUS_TONE: Record<PrStatus, BadgeTone> = {

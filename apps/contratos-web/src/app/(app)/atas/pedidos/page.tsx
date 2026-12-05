@@ -164,9 +164,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
                             {PR_REQUEST_STATUSES[r.status]}
                           </Badge>
                           {r.impediments > 0 ? (
-                            <p className="text-xs text-warn-fg">
-                              {r.impediments} impedimento(s)
-                            </p>
+                            <p className="text-xs text-warn-fg">{r.impediments} impedimento(s)</p>
                           ) : null}
                         </Td>
                       </tr>

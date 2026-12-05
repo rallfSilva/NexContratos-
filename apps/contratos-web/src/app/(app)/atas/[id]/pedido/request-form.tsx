@@ -216,7 +216,11 @@ export function RequestForm({
             {Array.from({ length: rows }, (_, r) => (
               <div key={r} className="grid gap-3 rounded-lg border border-line p-3 sm:grid-cols-4">
                 <FormField label={`Linha ${r + 1}: item`} name={`row${r}.itemId`}>
-                  <Select id={`row${r}.itemId`} name={`row${r}.itemId`} defaultValue={v(`row${r}.itemId`)}>
+                  <Select
+                    id={`row${r}.itemId`}
+                    name={`row${r}.itemId`}
+                    defaultValue={v(`row${r}.itemId`)}
+                  >
                     {items.map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.number}. {i.description}
@@ -265,7 +269,8 @@ export function RequestForm({
             </Button>
             {parties.length < 2 ? (
               <p className="text-sm text-warn-fg">
-                O remanejamento precisa de ao menos dois órgãos na ata (inclua na aba Participantes).
+                O remanejamento precisa de ao menos dois órgãos na ata (inclua na aba
+                Participantes).
               </p>
             ) : null}
           </div>
@@ -290,7 +295,10 @@ export function RequestForm({
                       defaultValue={v(`price:${i.id}`)}
                     />
                   </FormField>
-                  <FormField label={`Item ${i.number}: preço de mercado (R$)`} name={`market:${i.id}`}>
+                  <FormField
+                    label={`Item ${i.number}: preço de mercado (R$)`}
+                    name={`market:${i.id}`}
+                  >
                     <Input
                       id={`market:${i.id}`}
                       name={`market:${i.id}`}
@@ -301,7 +309,9 @@ export function RequestForm({
                 </div>
               ))
             )}
-            <p className="text-xs text-fg-subtle">Deixe em branco os itens que não mudam de preço.</p>
+            <p className="text-xs text-fg-subtle">
+              Deixe em branco os itens que não mudam de preço.
+            </p>
           </div>
         ) : null}
 

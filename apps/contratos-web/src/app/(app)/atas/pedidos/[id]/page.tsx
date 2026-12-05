@@ -329,7 +329,9 @@ export default async function RequestPage({
                   </a>
                   <p className="text-xs text-fg-subtle">
                     {PR_DOCUMENT_KINDS[d.kind]} · {formatDateTime(d.createdAt)}
-                    {d.status !== 'current' ? ` · ${d.status === 'cancelled' ? 'cancelado' : 'substituído'}` : ''}
+                    {d.status !== 'current'
+                      ? ` · ${d.status === 'cancelled' ? 'cancelado' : 'substituído'}`
+                      : ''}
                   </p>
                 </li>
               ))}

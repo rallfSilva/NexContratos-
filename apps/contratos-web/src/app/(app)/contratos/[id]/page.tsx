@@ -171,6 +171,12 @@ export default async function ContractPage({
                 Financeiro
               </Link>
             ) : null}
+            {can(me, 'contracts:price_registration:read') &&
+            me.modules.includes('contracts.price_registration') ? (
+              <Link href={`/contratos/${c.id}/ata`} className={buttonClass('secondary')}>
+                Ata de registro de preços
+              </Link>
+            ) : null}
             {c.can.edit ? (
               <Link href={`/contratos/${c.id}/editar`} className={buttonClass('secondary')}>
                 Editar

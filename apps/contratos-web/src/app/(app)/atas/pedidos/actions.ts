@@ -188,7 +188,7 @@ export async function addRequestDocument(_prev: FormState, fd: FormData): Promis
 /** Liga o contrato em rascunho à ata, à adesão autorizada e aos itens registrados. */
 export async function linkContract(_prev: FormState, fd: FormData): Promise<FormState> {
   const contractId = text(fd, 'contractId');
-  const prId = orNull(fd, 'priceRegistrationId');
+  const prId = text(fd, 'unlink') === '1' ? null : orNull(fd, 'priceRegistrationId');
   const items = keyed(fd, 'item').map(([contractItemId, priceRegistrationItemId]) => ({
     contractItemId,
     priceRegistrationItemId,
@@ -213,5 +213,7 @@ export async function linkContract(_prev: FormState, fd: FormData): Promise<Form
     return detail ? { ...state, message: detail } : state;
   }
   revalidatePath(`/contratos/${contractId}`);
-  redirect(withWarnings(`/contratos/${contractId}/ata?ok=${prId ? 'ligado' : 'desligado'}`, res.warnings));
+  redirect(
+    withWarnings(`/contratos/${contractId}/ata?ok=${prId ? 'ligado' : 'desligado'}`, res.warnings),
+  );
 }
