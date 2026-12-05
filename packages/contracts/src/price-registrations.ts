@@ -253,7 +253,11 @@ export type PriceRegistrationCreateInput = z.infer<typeof priceRegistrationCreat
  */
 export const priceRegistrationUpdateSchema = z.object({
   ...Object.fromEntries(
-    Object.entries(registrationFields).map(([k, v]) => [k, (v as z.ZodType).optional()]),
+    Object.entries(registrationFields).map(([k, v]) => [
+      k,
+      // sem os valores padrão do cadastro: campo ausente na edição não muda
+      (v instanceof z.ZodDefault ? (v.unwrap() as z.ZodType) : (v as z.ZodType)).optional(),
+    ]),
   ),
   reason: optionalText(4000),
 }) as unknown as z.ZodType<

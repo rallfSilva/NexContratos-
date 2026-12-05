@@ -538,9 +538,9 @@ export class PriceRegistrationsController {
       const { rows } = await prGuard(
         tx.execute<{ id: string }>(sql`
           insert into contracts.price_registration_term_entries
-            (tenant_id, price_registration_id, kind, starts_on, ends_on, effective_on,
+            (tenant_id, price_registration_id, kind, ends_on, effective_on,
              justification, reason, created_by)
-          values (${tenant.tenantId}, ${id}, 'prorrogacao', ${pr.ends_on}::date + 1, ${body.endsOn},
+          values (${tenant.tenantId}, ${id}, 'prorrogacao', ${body.endsOn},
             ${body.effectiveOn}, ${body.justification}, 'Prorrogação da vigência', ${tenant.userId})
           returning id`),
       );
