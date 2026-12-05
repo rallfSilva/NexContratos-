@@ -9,6 +9,9 @@ import {
   fillTemplate,
   templateValues,
   type ChangeReportKind,
+  PR_REPORT_NOTICE,
+  type PrReportKind,
+  buildPriceRegistrationReport,
 } from '@nexmind/database/reports';
 import {
   type DocumentInfo,
@@ -34,6 +37,7 @@ export interface ReportRequest {
     | 'consolidado'
     | FinanceReportKind
     | ChangeReportKind
+    | PrReportKind
     | 'minuta_documento';
   title: string;
   /** Obrigatório nos relatórios da fiscalização; opcional nos financeiros. */
@@ -50,6 +54,10 @@ export interface ReportRequest {
     contractIds?: string[] | null;
     instrumentId?: string | null;
     changeId?: string | null;
+    priceRegistrationId?: string | null;
+    status?: string | null;
+    registrationIds?: string[] | null;
+    includeValues?: boolean;
     templateId?: string | null;
   };
   verification_code: string;
@@ -1050,6 +1058,43 @@ async function changeReportHtml(
   };
 }
 
+// ------------------------------------------------------------------------------------------
+// Atas de registro de preços (fase 08)
+
+async function priceRegistrationReportHtml(
+  client: PoolClient,
+  r: ReportRequest,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const data = await buildPriceRegistrationReport(query(client), {
+    kind: r.kind as PrReportKind,
+    priceRegistrationId: r.filters.priceRegistrationId ?? null,
+    organizationId: r.filters.organizationId ?? null,
+    status: r.filters.status ?? null,
+    periodStart: r.period_start,
+    periodEnd: r.period_end,
+    registrationIds: r.filters.registrationIds ?? null,
+    includeValues: r.filters.includeValues === true,
+  });
+  const { head, tz } = await organizationHead(client, data.organizationId, ctx);
+  const info: DocumentInfo = {
+    title: r.title,
+    verificationCode: r.verification_code,
+    issuedAt: ctx.now,
+    issuedBy: await issuerName(client, r.created_by),
+    timezone: tz,
+    verifyPath: 'Atas > Relatórios > Conferir código',
+    disclaimer: PR_REPORT_NOTICE,
+  };
+  const body =
+    (data.facts.length ? facts(data.facts.map(([k, v]) => [k, esc(v)] as [string, string])) : '') +
+    data.sections.map((s) => section(s.title, sectionTable(s))).join('');
+  return {
+    html: documentHtml(head, info, body),
+    fileName: `${slugOf(r.title)}-${r.verification_code}.pdf`,
+  };
+}
+
 async function draftHtml(
   client: PoolClient,
   r: ReportRequest,
@@ -1112,6 +1157,7 @@ export async function buildReportHtml(
 ): Promise<{ html: string; fileName: string }> {
   if (r.kind.startsWith('financeiro_')) return financeReportHtml(client, r, ctx);
   if (r.kind.startsWith('alteracoes_')) return changeReportHtml(client, r, ctx);
+  if (r.kind.startsWith('atas_')) return priceRegistrationReportHtml(client, r, ctx);
   if (r.kind === 'minuta_documento') return draftHtml(client, r, ctx);
   const head = await contractHead(client, r.contract_id);
   const tz = head.timezone || 'America/Sao_Paulo';

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { isoDate, keys, optionalText, optionalUf } from './common.js';
-import { LEGAL_REGIMES } from './contracts-domain.js';
+import { CONTRACT_DOCUMENT_STAGES, LEGAL_REGIMES } from './contracts-domain.js';
 import type { RecordHistoryEntry } from './inspection.js';
 
 /**
@@ -1184,4 +1184,139 @@ export interface PrDerivedContract {
   liquidatedValue: string | null;
   paidValue: string | null;
   warnings: string[];
+}
+
+// ---------------------------------------------------------------------------
+// Documentos da ata e dos procedimentos (entrega 5)
+// ---------------------------------------------------------------------------
+
+export const PR_DOCUMENT_KINDS = {
+  ata_assinada: 'Ata assinada',
+  edital: 'Edital',
+  termo_referencia: 'Termo de referência',
+  proposta: 'Proposta do fornecedor',
+  publicacao: 'Publicação',
+  intencao_registro_precos: 'Intenção de registro de preços',
+  pedido_adesao: 'Pedido de adesão',
+  aceite_gerenciador: 'Anuência do gerenciador',
+  aceite_fornecedor: 'Aceite do fornecedor',
+  concordancia_orgao: 'Concordância do órgão cedente',
+  pesquisa_precos: 'Pesquisa de preços',
+  planilha_custos: 'Planilha de custos',
+  parecer_juridico: 'Parecer jurídico',
+  parecer_tecnico: 'Parecer técnico',
+  notificacao: 'Notificação do fornecedor',
+  defesa: 'Defesa do fornecedor',
+  decisao: 'Decisão',
+  termo_prorrogacao: 'Termo de prorrogação',
+  outro: 'Outro',
+} as const;
+export type PrDocumentKind = keyof typeof PR_DOCUMENT_KINDS;
+
+/**
+ * Metadados do documento (multipart, campo `dados`). `requestId` liga o documento a um
+ * procedimento da ata; publicação informa veículo e referência (sem integração com o PNCP).
+ */
+export const prDocumentInputSchema = z.object({
+  kind: z.enum(keys(PR_DOCUMENT_KINDS)),
+  title: z.string().trim().min(2, 'informe o título').max(200),
+  description: optionalText(1000),
+  documentDate: isoDate.nullable().optional(),
+  supersedesId: z.uuid().nullable().optional(),
+  reason: optionalText(500),
+  stage: z.enum(keys(CONTRACT_DOCUMENT_STAGES)).nullable().optional(),
+  requestId: z.uuid().nullable().optional(),
+  publicationVehicle: optionalText(200),
+  publicationReference: optionalText(500),
+});
+export type PrDocumentInput = z.input<typeof prDocumentInputSchema>;
+
+export const prDocumentCancelSchema = z.object({
+  reason: z.string().trim().min(5, 'informe o motivo (mínimo de 5 caracteres)').max(1000),
+});
+
+export const prDocumentListQuerySchema = z.object({
+  todas: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  requestId: z.uuid().optional(),
+});
+
+export interface PrDocument {
+  id: string;
+  priceRegistrationId: string;
+  requestId: string | null;
+  kind: PrDocumentKind;
+  title: string;
+  description: string | null;
+  documentDate: string | null;
+  version: number;
+  supersedesId: string | null;
+  status: 'current' | 'superseded' | 'cancelled';
+  statusReason: string | null;
+  stage: keyof typeof CONTRACT_DOCUMENT_STAGES | null;
+  publicationVehicle: string | null;
+  publicationReference: string | null;
+  file: { id: string; name: string; mimeType: string; sizeBytes: number; sha256: string | null };
+  createdAt: string;
+  createdBy: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Relatórios das atas (entrega 5): PDF pelo worker, com código de verificação, e XLSX na hora
+// ---------------------------------------------------------------------------
+
+export const PR_REPORT_KINDS = {
+  atas_relacao: 'Relação de atas de registro de preços',
+  atas_itens_saldos: 'Itens e saldos das atas',
+  atas_consumo: 'Consumo por item e órgão',
+  atas_adesoes: 'Adesões às atas',
+  atas_procedimentos: 'Remanejamentos, revisões de preço e cancelamentos',
+  atas_contratacoes: 'Contratações decorrentes das atas',
+} as const;
+export type PrReportKind = keyof typeof PR_REPORT_KINDS;
+
+export const prReportRequestSchema = z
+  .object({
+    kind: z.enum(keys(PR_REPORT_KINDS), { message: 'relatório inválido' }),
+    priceRegistrationId: z.uuid('ata inválida').nullable().optional(),
+    organizationId: z.uuid('entidade inválida').nullable().optional(),
+    status: z
+      .enum(['rascunho', 'vigente', 'suspensa', 'encerrada', 'cancelada'])
+      .nullable()
+      .optional(),
+    periodStart: isoDate.nullable().optional(),
+    periodEnd: isoDate.nullable().optional(),
+  })
+  .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, {
+    message: 'o fim do período não pode ser antes do início',
+    path: ['periodEnd'],
+  });
+export type PrReportRequestInput = z.infer<typeof prReportRequestSchema>;
+
+export const prReportListQuerySchema = z.object({
+  kind: z.enum(keys(PR_REPORT_KINDS)).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export interface PrReportSummary {
+  id: string;
+  kind: PrReportKind;
+  title: string;
+  status: 'pendente' | 'emitido' | 'falhou';
+  statusReason: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  filters: {
+    priceRegistrationId: string | null;
+    organizationId: string | null;
+    status: string | null;
+    includeValues: boolean;
+  };
+  verificationCode: string;
+  requestedBy: string | null;
+  createdAt: string;
+  issuedAt: string | null;
+  sizeBytes: number | null;
 }
