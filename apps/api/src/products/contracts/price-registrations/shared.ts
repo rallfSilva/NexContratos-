@@ -204,6 +204,7 @@ export async function prGuard<T>(work: Promise<T>): Promise<T> {
       c.endsWith('_transition') ||
       c.endsWith('_activation') ||
       c.endsWith('_state') ||
+      c.endsWith('_party') ||
       c.endsWith('_balance')
     ) {
       throw new ProblemException('invalidState', message);
