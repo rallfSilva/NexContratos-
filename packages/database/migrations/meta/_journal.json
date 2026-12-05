@@ -127,6 +127,13 @@
       "when": 1796493976355,
       "tag": "0017_price_registrations",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796497638488,
+      "tag": "0018_pr_accessions",
+      "breakpoints": true
     }
   ]
 }
