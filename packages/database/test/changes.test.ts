@@ -9,6 +9,7 @@ import {
   type Transaction,
 } from '../src/client.js';
 import * as s from '../src/schema/index.js';
+import { fictitiousCnpj } from '../src/seed/index.js';
 
 /** Fase 07: alterações contratuais no banco (livros, formalização, limites e isolamento). */
 const tenants = inject('tenants');
@@ -43,11 +44,13 @@ interface Fixture {
 let seq = 0;
 
 /** Contrato vigente de R$ 1.200,00 (01/01 a 31/12/2026) com um item de 12 meses a R$ 100,00. */
-async function newContract(): Promise<Fixture> {
+async function newContract(supplierId?: string): Promise<Fixture> {
   seq += 1;
   return norte(async (tx) => {
     const [org] = await tx.select().from(s.organizations).limit(1);
-    const [supplier] = await tx.select().from(s.suppliers).limit(1);
+    const [supplier] = supplierId
+      ? await tx.select().from(s.suppliers).where(eq(s.suppliers.id, supplierId))
+      : await tx.select().from(s.suppliers).limit(1);
     const [category] = await tx
       .select()
       .from(s.contractCategories)
@@ -794,6 +797,132 @@ describe('alterações contratuais (fase 07) no banco', () => {
     const st = await state(f);
     expect(st.items[0]!.quantity).toBe('15.0000');
     expect(st.values.additions).toBe('300.00');
+  });
+
+  it('diferença retroativa entra no alocável da medição para a nota complementar', async () => {
+    const f = await newContract();
+    const march = await attestedMeasurement(f, '2026-03-01', '2026-03-31', '2');
+    const allocable = () =>
+      norte(async (tx) => {
+        const { rows } = await tx.execute<{ v: string }>(
+          sql`select contracts.measurement_allocable(${NORTE}::uuid, ${march.id}::uuid)::text as v`,
+        );
+        return Number(rows[0]!.v);
+      });
+    expect(await allocable()).toBe(200);
+    const change = await requestChange(f, 'reajuste', [
+      { nature: 'preco', contractItemId: f.itemId, unitPriceAfter: '110', effectsOn: '2026-03-01' },
+    ]);
+    await decide(change.id);
+    const inst = await instrumentFor(f, [change.id], 'apostila', '2026-03-01');
+    await formalize(inst.id);
+    expect(await allocable()).toBe(220);
+  });
+
+  it('apostila de razão social muda o fornecedor e guarda o nome anterior', async () => {
+    seq += 1;
+    const supplierId = uuidv7();
+    await norte((tx) =>
+      tx.insert(s.suppliers).values({
+        id: supplierId,
+        tenantId: NORTE,
+        personType: 'pj',
+        document: fictitiousCnpj(`99008${String(seq).padStart(7, '0')}`),
+        name: '[FICTÍCIO] Nome Antigo Ltda',
+      }),
+    );
+    const f = await newContract(supplierId);
+    const change = await requestChange(f, 'apostilamento', [
+      {
+        nature: 'cadastral',
+        cadastralField: 'razao_social',
+        textBefore: '[FICTÍCIO] Nome Antigo Ltda',
+        textAfter: '  [FICTÍCIO] Nome Novo S.A.  ',
+        description: 'Alteração da razão social',
+      },
+    ]);
+    await decide(change.id);
+    const inst = await instrumentFor(f, [change.id], 'apostila');
+    const result = await formalize(inst.id);
+    expect(result).toMatchObject({ cadastralEntries: 1, valueEntries: 0 });
+    const [supplier] = await norte((tx) =>
+      tx.select().from(s.suppliers).where(eq(s.suppliers.id, supplierId)),
+    );
+    expect(supplier!.name).toBe('[FICTÍCIO] Nome Novo S.A.');
+    const entries = await norte((tx) =>
+      tx
+        .select()
+        .from(s.supplierNameEntries)
+        .where(eq(s.supplierNameEntries.supplierId, supplierId)),
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      field: 'razao_social',
+      valueBefore: '[FICTÍCIO] Nome Antigo Ltda',
+      valueAfter: '[FICTÍCIO] Nome Novo S.A.',
+      instrumentId: inst.id,
+    });
+    // o histórico é somente de inserção
+    expect(
+      await dbError(
+        norte((tx) =>
+          tx
+            .update(s.supplierNameEntries)
+            .set({ valueAfter: 'outro' })
+            .where(eq(s.supplierNameEntries.id, entries[0]!.id)),
+        ),
+      ),
+    ).toMatch(/permission denied|imutável|forbid|não pode/i);
+    // a outra prefeitura não vê o histórico
+    const other = await sul((tx) => tx.select().from(s.supplierNameEntries));
+    expect(other.find((e) => e.id === entries[0]!.id)).toBeUndefined();
+  });
+
+  it('apostila de empenho exige um empenho do próprio contrato', async () => {
+    const f = await newContract();
+    const g = await newContract();
+    const commitment = await norte(async (tx) => {
+      const [c] = await tx
+        .select()
+        .from(s.contractRecords)
+        .where(eq(s.contractRecords.id, g.contractId));
+      const [row] = await tx
+        .insert(s.commitments)
+        .values({
+          tenantId: NORTE,
+          contractId: g.contractId,
+          organizationId: c!.organizationId,
+          supplierId: c!.supplierId,
+          number: `E${seq}`,
+          year: 2026,
+          issuedOn: '2026-02-01',
+          kind: 'ordinario',
+          createdBy: ACTOR,
+        })
+        .returning();
+      return row!;
+    });
+    // sem empenho: recusado pelo CHECK
+    expect(
+      await dbError(
+        requestChange(f, 'apostilamento', [{ nature: 'cadastral', cadastralField: 'empenho' }]),
+      ),
+    ).toMatch(/contract_change_lines_cadastral_target_check/);
+    // empenho de outro contrato: recusado pelo gatilho
+    expect(
+      await dbError(
+        requestChange(f, 'apostilamento', [
+          { nature: 'cadastral', cadastralField: 'empenho', commitmentId: commitment.id },
+        ]),
+      ),
+    ).toMatch(/contrato|guard_same_contract/i);
+    // empenho do próprio contrato: formaliza e conta a linha
+    const change = await requestChange(g, 'apostilamento', [
+      { nature: 'cadastral', cadastralField: 'empenho', commitmentId: commitment.id },
+    ]);
+    await decide(change.id);
+    const inst = await instrumentFor(g, [change.id], 'apostila');
+    expect(await formalize(inst.id)).toMatchObject({ cadastralEntries: 1 });
   });
 
   it('cada órgão só vê as próprias alterações, instrumentos e livros', async () => {

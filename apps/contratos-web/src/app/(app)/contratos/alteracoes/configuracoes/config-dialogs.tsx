@@ -1,5 +1,6 @@
 'use client';
 
+import { FileField } from '@/components/file-field';
 import { FormDialog } from '@/components/form-dialog';
 import { KitInput, KitTextarea } from '@/components/kit-field';
 import type { FormState } from '@/lib/form-state';
@@ -84,6 +85,12 @@ export function IndexValueDialog({
             label="Fonte consultada"
             required
             hint="Publicação, tabela ou endereço oficial."
+          />
+          <FileField
+            id={kit.id('arquivo')}
+            label="Arquivo da fonte"
+            error={kit.err('arquivo')}
+            hint="Opcional. PDF, PNG ou JPEG de até 10 MB (cópia da publicação consultada)."
           />
           {correcting ? (
             <KitTextarea kit={kit} name="reason" label="Motivo da correção" required />

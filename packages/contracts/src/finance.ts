@@ -549,6 +549,8 @@ export interface FinanceMeasurement {
   pendingIssues: string | null;
   valuedAmount: string;
   glosaAmount: string;
+  /** Diferenças retroativas de reajuste, repactuação ou reequilíbrio sobre esta medição. */
+  retroactiveAmount: string;
   allocatedAmount: string;
   availableAmount: string;
   unvaluedItems: number;
@@ -571,8 +573,28 @@ export const financeMeasurementQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** Só medições com diferença retroativa (cobrança por nota complementar). */
+  retroactive: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   limit: z.coerce.number().int().min(1).max(500).default(200),
 });
+
+/** Diferença retroativa por medição: o que a nota complementar cobra. */
+export interface RetroactiveDifference {
+  id: string;
+  measurement: { id: string; number: number; year: number; periodStart: string; periodEnd: string };
+  instrument: { id: string; label: string };
+  itemDescription: string;
+  quantity: string;
+  previousUnitPrice: string;
+  newUnitPrice: string;
+  amount: string;
+  effectiveOn: string;
+}
+
+export const retroactiveDifferenceQuerySchema = z.object({ contractId: z.uuid() });
 
 // ---------------------------------------------------------------------------
 // Liquidações e retenções

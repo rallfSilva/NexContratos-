@@ -1,7 +1,24 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Put } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Res,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiConsumes } from '@nestjs/swagger';
 import {
   CHANGE_OPEN_STATUSES,
+  DOCUMENT_MAX_BYTES,
+  DOCUMENT_MIME_TYPES,
   adjustmentIndexInputSchema,
   adjustmentIndexUpdateSchema,
   indexValueInputSchema,
@@ -15,12 +32,14 @@ import {
   type PriceAdjustmentResult,
 } from '@nexmind/contracts';
 import { type Transaction, sql } from '@nexmind/database';
+import type { Response } from 'express';
 import { RequireModule, RequirePermission } from '../../../common/policy/access-policy.decorators';
 import { fieldError, isUniqueViolation } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody } from '../../../common/validation/zod';
 import { AuditService } from '../../../core/audit/audit.service';
 import type { TenantRequestContext } from '../../../core/auth/auth.types';
+import { FilesService } from '../../../core/files/files.service';
 import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
@@ -97,6 +116,7 @@ export class PriceAdjustmentsController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly access: ContractAccess,
+    private readonly files: FilesService,
   ) {}
 
   @Get('adjustment-indices')
@@ -225,6 +245,65 @@ export class PriceAdjustmentsController {
     });
   }
 
+  /**
+   * Guarda o arquivo da fonte consultada (PDF ou imagem da publicação do índice) antes do
+   * lançamento do valor; devolve o `fileId` para o lançamento.
+   */
+  @Post('adjustment-indices/files')
+  @RequirePermission(CHANGE_READ)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(
+    FileInterceptor('arquivo', { limits: { fileSize: DOCUMENT_MAX_BYTES + 1, files: 1 } }),
+  )
+  uploadSource(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @UploadedFile() file: Express.Multer.File | undefined,
+  ): Promise<{ fileId: string; name: string }> {
+    if (!file) fieldError('arquivo', 'anexe o arquivo da fonte');
+    return this.tenantDb.run(tenant, async (tx) => {
+      const perms = await this.access.permissions(tx, tenant);
+      if (!perms.has(ADJUST) && !perms.has(CHANGE_CONFIGURE)) {
+        throw new ProblemException('permissionDenied', undefined, { permission: ADJUST });
+      }
+      const stored = await this.files.store(
+        tx,
+        tenant,
+        {
+          buffer: file.buffer,
+          originalName: Buffer.from(file.originalname, 'latin1').toString('utf8'),
+        },
+        { allowed: DOCUMENT_MIME_TYPES, maxBytes: DOCUMENT_MAX_BYTES },
+      );
+      return { fileId: stored.id, name: stored.name };
+    });
+  }
+
+  /** Baixa o arquivo da fonte de um valor de índice. */
+  @Get('adjustment-index-values/:id/file')
+  @RequirePermission(CHANGE_READ)
+  async sourceFile(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const file = await this.tenantDb.run(tenant, async (tx) => {
+      const { rows } = await tx.execute<{ file_id: string | null }>(sql`
+        select file_id from contracts.adjustment_index_values where id = ${id}`);
+      if (!rows[0]?.file_id) {
+        throw new ProblemException('notFound', 'Este valor não tem arquivo da fonte.');
+      }
+      return this.files.open(tx, rows[0].file_id);
+    });
+    res.setHeader('content-type', file.mimeType);
+    res.setHeader('content-length', String(file.sizeBytes));
+    res.setHeader(
+      'content-disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    );
+    res.setHeader('x-content-type-options', 'nosniff');
+    return new StreamableFile(file.stream);
+  }
+
   /** Lança o valor de um mês (ou corrige o vigente, com motivo), sempre com a fonte. */
   @Post('adjustment-indices/:id/values')
   @RequirePermission(CHANGE_READ)
@@ -241,7 +320,9 @@ export class PriceAdjustmentsController {
       }
       await this.loadIndex(tx, id);
       if (body.fileId) {
-        const { rows } = await tx.execute(sql`select 1 from core.files where id = ${body.fileId}`);
+        const { rows } = await tx.execute(sql`
+          select 1 from core.files
+          where id = ${body.fileId} and deleted_at is null and status <> 'rejected'`);
         if (!rows[0]) fieldError('fileId', 'arquivo não encontrado');
       }
       const { rows } = await tx

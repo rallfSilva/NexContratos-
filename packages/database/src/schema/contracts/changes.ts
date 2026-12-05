@@ -18,9 +18,15 @@ import { auditColumns, pk, tstz } from '../core/_columns.js';
 import { files } from '../core/platform.js';
 import { memberships } from '../core/identity.js';
 import { organizationalUnits, tenants } from '../core/tenancy.js';
-import { contractDocuments, contractItems, contractRecords, contracts } from './index.js';
+import {
+  contractDocuments,
+  contractItems,
+  contractRecords,
+  contracts,
+  suppliers,
+} from './index.js';
 import { contractMeasurements, measurementItems } from './inspection.js';
-import { measurementValuations } from './finance.js';
+import { commitments, measurementValuations } from './finance.js';
 
 /**
  * Alterações contratuais (fase 07): procedimentos de alteração (aditivo, apostilamento, reajuste,
@@ -107,6 +113,8 @@ export const CHANGE_LINE_NATURES = [
   'cadastral',
 ] as const;
 export const CHANGE_DIRECTIONS = ['acrescimo', 'supressao'] as const;
+/** Dado cadastral alterado por apostila (art. 136 da Lei 14.133/2021). */
+export const CADASTRAL_FIELDS = ['razao_social', 'nome_fantasia', 'empenho', 'outro'] as const;
 /** Etapas possíveis do fluxo (lista fixa); o órgão escolhe quais valem para cada trilha. */
 export const WORKFLOW_STEP_CODES = [
   'registro',
@@ -501,6 +509,10 @@ export const contractChangeLines = contracts.table(
     approvedQuantityDelta: quantity(),
     approvedUnitPrice: unitPrice(),
     approvedTermEnds: date({ mode: 'string' }),
+    /** Alteração cadastral: o dado que muda (razão social, nome fantasia, empenho ou outro). */
+    cadastralField: text(),
+    /** Empenho vinculado por apostila (alteração cadastral do tipo `empenho`). */
+    commitmentId: uuid(),
     ...auditColumns,
   },
   (t) => [
@@ -548,6 +560,21 @@ export const contractChangeLines = contracts.table(
     check(
       'contract_change_lines_value_check',
       sql`${t.nature} <> 'valor' or (${t.direction} is not null and ${t.requestedAmount} is not null)`,
+    ),
+    foreignKey({
+      name: 'contract_change_lines_commitment_fk',
+      columns: [t.tenantId, t.commitmentId],
+      foreignColumns: [commitments.tenantId, commitments.id],
+    }),
+    check(
+      'contract_change_lines_cadastral_field_check',
+      sql`${t.cadastralField} is null or (${t.nature} = 'cadastral' and ${t.cadastralField} in (${oneOf(CADASTRAL_FIELDS)}))`,
+    ),
+    check(
+      'contract_change_lines_cadastral_target_check',
+      sql`(${t.cadastralField} is distinct from 'empenho' or ${t.commitmentId} is not null)
+        and (${t.commitmentId} is null or ${t.cadastralField} = 'empenho')
+        and (${t.cadastralField} not in ('razao_social', 'nome_fantasia') or nullif(btrim(${t.textAfter}), '') is not null)`,
     ),
     index('contract_change_lines_change_idx').on(t.tenantId, t.changeId),
     index('contract_change_lines_item_idx').on(t.tenantId, t.contractItemId),
@@ -795,6 +822,53 @@ export const retroactiveDifferences = contracts.table(
       foreignColumns: [contractItems.tenantId, contractItems.id],
     }),
     index('retroactive_differences_contract_idx').on(t.tenantId, t.contractId),
+  ],
+);
+
+/**
+ * Histórico dos nomes do fornecedor (somente inserção): razão social e nome fantasia alterados
+ * por apostila. `suppliers.name` e `suppliers.trade_name` guardam o valor vigente.
+ */
+export const supplierNameEntries = contracts.table(
+  'supplier_name_entries',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    supplierId: uuid().notNull(),
+    contractId: uuid().notNull(),
+    field: text().notNull(),
+    valueBefore: text(),
+    valueAfter: text().notNull(),
+    effectiveOn: date({ mode: 'string' }).notNull(),
+    instrumentId: uuid().notNull(),
+    changeLineId: uuid().notNull(),
+    createdAt: tstz().defaultNow().notNull(),
+    createdBy: uuid(),
+  },
+  (t) => [
+    unique('supplier_name_entries_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('supplier_name_entries_line_key').on(t.changeLineId),
+    contractFk('supplier_name_entries_contract_fk', t),
+    foreignKey({
+      name: 'supplier_name_entries_supplier_fk',
+      columns: [t.tenantId, t.supplierId],
+      foreignColumns: [suppliers.tenantId, suppliers.id],
+    }),
+    foreignKey({
+      name: 'supplier_name_entries_instrument_fk',
+      columns: [t.tenantId, t.instrumentId],
+      foreignColumns: [contractInstruments.tenantId, contractInstruments.id],
+    }),
+    foreignKey({
+      name: 'supplier_name_entries_line_fk',
+      columns: [t.tenantId, t.changeLineId],
+      foreignColumns: [contractChangeLines.tenantId, contractChangeLines.id],
+    }),
+    check(
+      'supplier_name_entries_field_check',
+      sql`${t.field} in ('razao_social', 'nome_fantasia')`,
+    ),
+    index('supplier_name_entries_supplier_idx').on(t.tenantId, t.supplierId, t.createdAt),
   ],
 );
 

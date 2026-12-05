@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
+  CADASTRAL_FIELDS,
   INSTRUMENT_KINDS,
   contractAsOfQuerySchema,
   instrumentCancelSchema,
@@ -10,6 +11,7 @@ import {
   instrumentUpdateSchema,
   termCorrectionSchema,
   valueReversalSchema,
+  type CadastralField,
   type ChangeTrack,
   type ContractAsOf,
   type ContractChangeLimits,
@@ -64,6 +66,7 @@ interface InstrumentRow extends Record<string, unknown> {
   id: string;
   contract_id: string;
   contract_number: string;
+  supplier_id: string;
   kind: InstrumentKind;
   number: number;
   status: InstrumentStatus;
@@ -83,7 +86,7 @@ interface InstrumentRow extends Record<string, unknown> {
 }
 
 const INSTRUMENT_SELECT = sql`
-  select i.id, i.contract_id, c.number as contract_number, i.kind, i.number, i.status, i.summary,
+  select i.id, i.contract_id, c.number as contract_number, c.supplier_id, i.kind, i.number, i.status, i.summary,
     i.legal_basis, i.effects_start_on::text as effects_start_on, i.signed_on::text as signed_on,
     i.publication_required, i.published_on::text as published_on, i.publication_reference,
     i.signed_document_id, i.publication_document_id, i.status_reason, i.formalized_at,
@@ -377,6 +380,24 @@ export class ContractInstrumentsController {
           'term_changed',
           `Vigência alterada de ${br(preview.before.endsOn)} para ${br(preview.after.endsOn)} (${label})`,
           { instrumentId: id },
+        );
+      }
+      for (const e of preview.cadastralEntries) {
+        if (e.field !== 'razao_social' && e.field !== 'nome_fantasia') continue;
+        await this.audit.record(tx, tenant, {
+          action: 'supplier.renamed_by_instrument',
+          entityType: 'supplier',
+          entityId: inst.supplier_id,
+          before: { [e.field]: e.before },
+          after: { [e.field]: e.after, instrumentId: id },
+        });
+        await this.timeline.record(
+          tx,
+          tenant,
+          inst.contract_id,
+          'note',
+          `${CADASTRAL_FIELDS[e.field]} alterada de "${e.before ?? '—'}" para "${e.after}" (${label})`,
+          { instrumentId: id, field: e.field },
         );
       }
       if (preview.itemEntries.some((e) => e.kind === 'preco')) {
@@ -919,6 +940,7 @@ export class ContractInstrumentsController {
         from contracts.contract_value_entries
         where source_type = 'contract_instrument' and source_id = ${inst.id}
         order by created_at, id`);
+      const cadastral = await this.cadastralEntries(tx, inst.id);
       await tx.execute(sql`rollback to savepoint instrument_preview`);
 
       const messages: string[] = [];
@@ -992,6 +1014,7 @@ export class ContractInstrumentsController {
           description: v.description,
         })),
         retroactiveAmount: rows[0]!.r.retroactiveAmount,
+        cadastralEntries: cadastral,
         limitExceeded: exceeded,
         messages,
       };
@@ -1008,10 +1031,38 @@ export class ContractInstrumentsController {
         itemEntries: [],
         valueEntries: [],
         retroactiveAmount: '0',
+        cadastralEntries: [],
         limitExceeded: false,
         messages: [],
       };
     }
+  }
+
+  /** Nomes do fornecedor gravados pelo instrumento e empenhos que ele vincula ao contrato. */
+  private async cadastralEntries(
+    tx: Transaction,
+    instrumentId: string,
+  ): Promise<InstrumentPreview['cadastralEntries']> {
+    const { rows } = await tx.execute<{
+      field: CadastralField;
+      before: string | null;
+      after: string;
+    }>(
+      sql`
+        select field, before, after from (
+          select e.field, e.value_before as before, e.value_after as after, e.created_at as at,
+            0 as position
+          from contracts.supplier_name_entries e
+          where e.instrument_id = ${instrumentId}
+          union all
+          select 'empenho', null, cm.number || '/' || cm.year, ch.created_at, l.position
+          from contracts.contract_change_lines l
+          join contracts.contract_changes ch on ch.tenant_id = l.tenant_id and ch.id = l.change_id
+          join contracts.commitments cm on cm.tenant_id = l.tenant_id and cm.id = l.commitment_id
+          where ch.instrument_id = ${instrumentId} and l.cadastral_field = 'empenho'
+        ) x order by at, position`,
+    );
+    return rows.map((r) => ({ field: r.field, before: r.before, after: r.after }));
   }
 
   /** Art. 107 (Lei 14.133): até 10 anos; art. 57, II (Lei 8.666): até 60 meses. Só alerta. */

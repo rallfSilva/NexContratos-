@@ -28,7 +28,10 @@ export async function measurementRows(
   const rows: InvoiceMeasurementRow[] = available.map((m) => ({
     measurementId: m.id,
     label: `Medição ${m.number}/${m.year} · ${formatDate(m.periodStart)} a ${formatDate(m.periodEnd)}`,
-    available: formatMoney(m.availableAmount),
+    available:
+      Number(m.retroactiveAmount) !== 0
+        ? `${formatMoney(m.availableAmount)} (inclui diferença retroativa de ${formatMoney(m.retroactiveAmount)})`
+        : formatMoney(m.availableAmount),
     amount: byId.has(m.id) ? br(byId.get(m.id)!.amount) : '',
   }));
   for (const m of current.filter((x) => !available.some((a) => a.id === x.measurementId))) {

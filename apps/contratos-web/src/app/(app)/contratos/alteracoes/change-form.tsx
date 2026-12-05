@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  CADASTRAL_FIELDS,
   CHANGE_DIRECTIONS,
   CHANGE_INITIATIVES,
   CHANGE_LINE_NATURES,
@@ -19,6 +20,11 @@ import { emptyLine, type LineDraft, NATURE_FOR_TRACK } from './line-draft';
 
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
 
+export interface Option {
+  id: string;
+  label: string;
+}
+
 export interface ItemOption {
   id: string;
   label: string;
@@ -36,6 +42,7 @@ export function ChangeForm({
   types,
   items,
   units,
+  commitments = [],
   initial,
   initialLines,
   submitLabel,
@@ -44,6 +51,7 @@ export function ChangeForm({
   hidden: Record<string, string>;
   types: ChangeType[];
   items: ItemOption[];
+  commitments?: Option[];
   units: { id: string; name: string }[];
   initial: Record<string, string>;
   initialLines: LineDraft[];
@@ -356,6 +364,7 @@ export function ChangeForm({
             index={i}
             line={l}
             items={items}
+            commitments={commitments}
             err={(f) => err(`line.${i}.${f}`) ?? (f === 'nature' ? err(`line.${i}`) : undefined)}
             onChange={(patch) => set(i, patch)}
             onRemove={() => setLines((ls) => ls.filter((_, j) => j !== i))}
@@ -376,6 +385,7 @@ function LineEditor({
   index,
   line: l,
   items,
+  commitments,
   err,
   onChange,
   onRemove,
@@ -383,6 +393,7 @@ function LineEditor({
   index: number;
   line: LineDraft;
   items: ItemOption[];
+  commitments: Option[];
   err: (field: string) => string | undefined;
   onChange: (patch: Partial<LineDraft>) => void;
   onRemove: () => void;
@@ -551,7 +562,63 @@ function LineEditor({
           type: 'date',
           hint: 'Em branco: início do instrumento.',
         })}
-        {l.nature === 'clausula' || l.nature === 'cadastral' || l.nature === 'qualitativa' ? (
+        {l.nature === 'cadastral' ? (
+          <FormField
+            label="Dado cadastral"
+            name={id('cadastralField')}
+            error={err('cadastralField')}
+            required
+          >
+            <Select
+              id={id('cadastralField')}
+              value={l.cadastralField}
+              onChange={(e) => onChange({ cadastralField: e.target.value, commitmentId: '' })}
+              {...invalid(id('cadastralField'), err('cadastralField'))}
+            >
+              <option value="">Escolha…</option>
+              {Object.entries(CADASTRAL_FIELDS).map(([k, lb]) => (
+                <option key={k} value={k}>
+                  {lb}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
+        {l.nature === 'cadastral' && l.cadastralField === 'empenho' ? (
+          <FormField
+            label="Empenho"
+            name={id('commitmentId')}
+            error={err('commitmentId')}
+            required
+            {...(commitments.length === 0
+              ? { hint: 'Nenhum empenho deste contrato registrado no financeiro.' }
+              : {})}
+          >
+            <Select
+              id={id('commitmentId')}
+              value={l.commitmentId}
+              onChange={(e) => onChange({ commitmentId: e.target.value })}
+              {...invalid(id('commitmentId'), err('commitmentId'))}
+            >
+              <option value="">Escolha…</option>
+              {commitments.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        ) : null}
+        {l.nature === 'cadastral' &&
+        (l.cadastralField === 'razao_social' || l.cadastralField === 'nome_fantasia') ? (
+          <>
+            {input('textBefore', 'Nome atual')}
+            {input('textAfter', 'Novo nome', { required: true })}
+          </>
+        ) : null}
+        {l.nature === 'clausula' ||
+        l.nature === 'qualitativa' ||
+        (l.nature === 'cadastral' && l.cadastralField === 'outro') ? (
           <>
             {textarea('textBefore', 'Redação atual')}
             {textarea('textAfter', 'Nova redação', l.nature === 'clausula')}
