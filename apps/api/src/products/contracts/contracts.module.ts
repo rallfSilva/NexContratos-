@@ -5,6 +5,10 @@ import { PriceAdjustmentsController } from './changes/adjustments.controller';
 import { ChangeDocumentsController } from './changes/change-documents.controller';
 import { CostSheetsController } from './changes/cost-sheets.controller';
 import { Module } from '@nestjs/common';
+import { PriceRegistrationStructureController } from './price-registrations/price-registration-structure.controller';
+import { PriceRegistrationSettingsController } from './price-registrations/price-registration-settings.controller';
+import { PriceRegistrationsController } from './price-registrations/price-registrations.controller';
+import { PriceRegistrationAccess } from './price-registrations/shared';
 import { AccessModule } from '../../core/access/access.module';
 import { CoreModule } from '../../core/core.module';
 import { TenancyModule } from '../../core/tenancy/tenancy.module';
@@ -81,6 +85,9 @@ import { SuppliersController } from './suppliers.controller';
     ChangeSettingsController,
     PriceAdjustmentsController,
     CostSheetsController,
+    PriceRegistrationsController,
+    PriceRegistrationStructureController,
+    PriceRegistrationSettingsController,
     ChangeDocumentsController,
   ],
   providers: [
@@ -89,6 +96,7 @@ import { SuppliersController } from './suppliers.controller';
     ContractsExtensions,
     SupplierRegistryService,
     IdempotencyService,
+    PriceRegistrationAccess,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService],
 })

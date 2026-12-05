@@ -276,7 +276,6 @@ export const priceRegistrationExtensionSchema = z.object({
     .trim()
     .min(20, 'demonstre que o preço continua vantajoso (mínimo de 20 caracteres)')
     .max(8000),
-  renewQuantities: z.boolean().default(false),
 });
 export type PriceRegistrationExtensionInput = z.infer<typeof priceRegistrationExtensionSchema>;
 
