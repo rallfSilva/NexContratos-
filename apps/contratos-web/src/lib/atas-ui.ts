@@ -1,4 +1,9 @@
-import type { PrItemStatus, PrStatus, PrSupplierStatus } from '@nexmind/contracts';
+import type {
+  PrItemStatus,
+  PrRequestStatus,
+  PrStatus,
+  PrSupplierStatus,
+} from '@nexmind/contracts';
 import type { BadgeTone } from '@nexmind/ui';
 
 export const PR_STATUS_TONE: Record<PrStatus, BadgeTone> = {
@@ -44,3 +49,17 @@ export function prEndsLabel(days: number | null): string | null {
   if (days === 0) return 'termina hoje';
   return `faltam ${days} dia${days === 1 ? '' : 's'}`;
 }
+
+export const PR_REQUEST_STATUS_TONE: Record<PrRequestStatus, BadgeTone> = {
+  rascunho: 'neutral',
+  em_instrucao: 'info',
+  aguardando_gerenciador: 'warn',
+  aguardando_fornecedor: 'warn',
+  aguardando_decisao: 'warn',
+  autorizada: 'ok',
+  recusada: 'critical',
+  contratada: 'ok',
+  expirada: 'neutral',
+  cancelada: 'neutral',
+  encerrada: 'info',
+};

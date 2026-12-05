@@ -559,6 +559,12 @@ describe('remanejamento, revisão, cancelamento e contratação decorrente (API)
       }),
       200,
     );
+    const link = (await t.get(CONTRATOS, `/v1/contracts/${c.id}/price-registration`)).body;
+    expect(link).toMatchObject({
+      priceRegistration: { id: a.id, status: 'vigente' },
+      requestId: null,
+      items: [{ contractItemId: c.items[0], priceRegistrationItemId: a.itemId }],
+    });
     ok(await t.post(PREFEITO, `/v1/contracts/${c.id}/approve`, {}));
     expect(await available(a.itemId, a.manager)).toBe('40.0000');
     // contrato aprovado: o vínculo não muda mais

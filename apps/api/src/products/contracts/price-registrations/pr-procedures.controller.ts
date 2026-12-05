@@ -5,8 +5,10 @@ import {
   contractPriceRegistrationSchema,
   priceRevisionCreateSchema,
   reallocationCreateSchema,
+  type ContractPriceRegistrationLink,
   type ContractPriceRegistrationResult,
   type PrDerivedContract,
+  type PrStatus,
   type PrWriteResult,
 } from '@nexmind/contracts';
 import { type SQL, type Transaction, sql } from '@nexmind/database';
@@ -377,6 +379,52 @@ export class PriceRegistrationProceduresController {
    * Liga o contrato em rascunho à ata e aos itens dela (ou desfaz o vínculo com
    * `priceRegistrationId: null`). O consumo do saldo acontece na aprovação do contrato.
    */
+  /** Vínculo atual do contrato com a ata e os itens ligados. */
+  @Get('contracts/:id/price-registration')
+  @RequirePermission(PR_READ)
+  contractLink(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ContractPriceRegistrationLink> {
+    return this.tenantDb.run(tenant, async (tx) => {
+      await this.contracts.findVisible(tx, tenant, id);
+      const { rows } = await tx.execute<{
+        pr_id: string | null;
+        number: string | null;
+        year: number | null;
+        status: string | null;
+        request_id: string | null;
+      }>(sql`
+        select pr.id as pr_id, pr.number, pr.year, pr.status,
+          c.price_registration_request_id as request_id
+        from contracts.contracts c
+        left join contracts.price_registrations pr
+          on pr.tenant_id = c.tenant_id and pr.id = c.price_registration_id
+        where c.id = ${id}`);
+      const r = rows[0]!;
+      const { rows: items } = await tx.execute<{ contract_item_id: string; pr_item_id: string }>(sql`
+        select id as contract_item_id, price_registration_item_id as pr_item_id
+        from contracts.contract_items
+        where contract_id = ${id} and price_registration_item_id is not null
+        order by position`);
+      return {
+        priceRegistration: r.pr_id
+          ? {
+              id: r.pr_id,
+              number: r.number!,
+              year: r.year!,
+              status: r.status as PrStatus,
+            }
+          : null,
+        requestId: r.request_id,
+        items: items.map((i) => ({
+          contractItemId: i.contract_item_id,
+          priceRegistrationItemId: i.pr_item_id,
+        })),
+      };
+    });
+  }
+
   @Put('contracts/:id/price-registration')
   @RequirePermission(CONTRACT_UPDATE)
   linkContract(
