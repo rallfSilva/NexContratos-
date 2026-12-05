@@ -120,6 +120,13 @@
       "when": 1796473582218,
       "tag": "0016_phase07_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796493976355,
+      "tag": "0017_price_registrations",
+      "breakpoints": true
     }
   ]
 }

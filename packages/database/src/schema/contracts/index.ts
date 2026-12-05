@@ -286,6 +286,10 @@ export const contractRecords = contracts.table(
     validityRegime: text(),
     termNotes: text(),
     extensionPossibility: text().notNull().default('a_avaliar'),
+    /** Fase 08: ata de registro de preços de que o contrato decorre (FK na migração 0017). */
+    priceRegistrationId: uuid(),
+    /** Fase 08: adesão autorizada que originou o contrato (aderente). */
+    priceRegistrationRequestId: uuid(),
     /** Controle de concorrência otimista: o gatilho incrementa a cada UPDATE. */
     version: integer().notNull().default(1),
     ...auditColumns,
@@ -403,6 +407,8 @@ export const contractItems = contracts.table(
     specification: text(),
     brandModel: text(),
     notes: text(),
+    /** Fase 08: item da ata de registro de preços (FK na migração 0017). */
+    priceRegistrationItemId: uuid(),
     /** Total do item, arredondado a centavos pelo próprio banco. */
     total: numeric({ precision: 18, scale: 2 })
       .notNull()
