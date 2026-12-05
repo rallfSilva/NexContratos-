@@ -54,7 +54,11 @@ const LOCKED_AFTER_DRAFT = [
 function registrationBody(fd: FormData): Record<string, unknown> {
   const body: Record<string, unknown> = {
     number: text(fd, 'number').trim(),
-    year: text(fd, 'year').trim() || text(fd, 'startsOn').slice(0, 4),
+    // sem ano, vale o do início da vigência; sem os dois, o erro aparece no início da vigência
+    year:
+      text(fd, 'year').trim() ||
+      text(fd, 'startsOn').slice(0, 4) ||
+      String(new Date().getFullYear()),
     organizationId: text(fd, 'organizationId'),
     managingUnitId: orNull(fd, 'managingUnitId'),
     object: text(fd, 'object'),
