@@ -19,7 +19,7 @@ import { Flash } from '@/components/flash';
 import { Warnings } from '@/components/finance-notes';
 import { Problem } from '@/components/problem';
 import { api } from '@/lib/api';
-import { PR_REQUEST_STATUS_TONE } from '@/lib/atas-ui';
+import { PR_REQUEST_STATUS_TONE, todayLocal } from '@/lib/atas-ui';
 import { formatDay, formatMoney, formatQuantity } from '@/lib/contracts-ui';
 import { warningList } from '@/lib/finance-ui';
 import { formatDateTime } from '@/lib/format';
@@ -66,7 +66,7 @@ export default async function RequestPage({
       `/v1/price-registrations/${r.priceRegistration.id}/documents?todas=true&requestId=${r.id}`,
     ),
   );
-  const today = new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+  const today = todayLocal();
   const ok = query.ok
     ? (OK[query.ok] ??
       (query.ok in PR_REQUEST_ACTIONS

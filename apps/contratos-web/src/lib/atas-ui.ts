@@ -58,3 +58,8 @@ export const PR_REQUEST_STATUS_TONE: Record<PrRequestStatus, BadgeTone> = {
   cancelada: 'neutral',
   encerrada: 'info',
 };
+
+/** Data de hoje no fuso de Brasília (UTC−4 cobre Roraima e Amazonas), em "AAAA-MM-DD". */
+export function todayLocal(): string {
+  return new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+}

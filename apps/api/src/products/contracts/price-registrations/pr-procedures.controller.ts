@@ -402,7 +402,10 @@ export class PriceRegistrationProceduresController {
           on pr.tenant_id = c.tenant_id and pr.id = c.price_registration_id
         where c.id = ${id}`);
       const r = rows[0]!;
-      const { rows: items } = await tx.execute<{ contract_item_id: string; pr_item_id: string }>(sql`
+      const { rows: items } = await tx.execute<{
+        contract_item_id: string;
+        pr_item_id: string;
+      }>(sql`
         select id as contract_item_id, price_registration_item_id as pr_item_id
         from contracts.contract_items
         where contract_id = ${id} and price_registration_item_id is not null

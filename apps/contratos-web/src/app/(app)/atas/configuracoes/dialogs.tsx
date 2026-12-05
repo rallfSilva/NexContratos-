@@ -1,11 +1,16 @@
 'use client';
 
-import { AGENCY_SPHERES } from '@nexmind/contracts';
-import { DatePicker } from '@nexmind/ui/next';
+import {
+  AGENCY_SPHERES,
+  PR_REQUEST_TRACKS,
+  PR_WORKFLOW_STEPS,
+  type PrWorkflowTemplate,
+} from '@nexmind/contracts';
+import { DatePicker, Input } from '@nexmind/ui/next';
 import { FormField } from '@/components/form-bits';
 import { FormDialog } from '@/components/form-dialog';
-import { KitInput, KitSelect, KitTextarea } from '@/components/kit-field';
-import { createAgency, createRule } from './actions';
+import { KitInput, KitReason, KitSelect, KitTextarea } from '@/components/kit-field';
+import { createAgency, createRule, updateWorkflowSteps } from './actions';
 
 /** Cadastro de órgão externo (gerenciador de ata de outro ente ou órgão aderente). */
 export function AgencyDialog() {
@@ -121,6 +126,54 @@ export function RuleDialog() {
           <div className="sm:col-span-2">
             <KitTextarea kit={kit} name="exceptions" label="Exceções" />
           </div>
+        </div>
+      )}
+    </FormDialog>
+  );
+}
+
+/** Prazos (em dias) e obrigatoriedade de cada etapa do fluxo, com motivo. */
+export function WorkflowDialog({ workflow }: { workflow: PrWorkflowTemplate }) {
+  const hidden: Record<string, string> = { id: workflow.id, count: String(workflow.steps.length) };
+  workflow.steps.forEach((s, i) => {
+    hidden[`step${i}.code`] = s.stepCode;
+    hidden[`step${i}.role`] = s.roleCode ?? '';
+  });
+  return (
+    <FormDialog
+      action={updateWorkflowSteps}
+      title={`Prazos do fluxo: ${PR_REQUEST_TRACKS[workflow.track]}`}
+      description="Prazo de cada etapa em dias e se ela é obrigatória. Vale para os pedidos novos."
+      triggerLabel="Editar prazos"
+      triggerVariant="ghost"
+      submitLabel="Salvar fluxo"
+      hidden={hidden}
+    >
+      {(kit) => (
+        <div className="space-y-3">
+          {workflow.steps.map((s, i) => (
+            <div key={s.position} className="grid items-end gap-3 sm:grid-cols-3">
+              <p className="text-sm font-medium text-fg sm:col-span-1">
+                {i + 1}. {PR_WORKFLOW_STEPS[s.stepCode]}
+              </p>
+              <FormField label="Prazo (dias)" name={kit.id(`step${i}.dueDays`)}>
+                <Input
+                  id={kit.id(`step${i}.dueDays`)}
+                  name={`step${i}.dueDays`}
+                  inputMode="numeric"
+                  defaultValue={kit.v(
+                    `step${i}.dueDays`,
+                    s.dueDays === null ? '' : String(s.dueDays),
+                  )}
+                />
+              </FormField>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name={`step${i}.required`} defaultChecked={s.required} />
+                Obrigatória
+              </label>
+            </div>
+          ))}
+          <KitReason kit={kit} />
         </div>
       )}
     </FormDialog>

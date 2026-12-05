@@ -16,7 +16,7 @@ import { formatDay } from '@/lib/contracts-ui';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
 import { toggleAgency, toggleRule } from './actions';
-import { AgencyDialog, RuleDialog } from './dialogs';
+import { AgencyDialog, RuleDialog, WorkflowDialog } from './dialogs';
 
 export const metadata = { title: 'Configurações das atas · NexContratos' };
 
@@ -25,6 +25,7 @@ const OK: Record<string, string> = {
   'orgao-situacao': 'Situação do órgão externo alterada.',
   regra: 'Regra cadastrada.',
   'regra-situacao': 'Situação da regra alterada.',
+  fluxo: 'Fluxo alterado.',
 };
 
 export default async function RegistrationSettingsPage({
@@ -199,6 +200,7 @@ export default async function RegistrationSettingsPage({
                   <div key={w.id} className="rounded-lg border border-line p-4 text-sm">
                     <p className="font-medium text-fg">{PR_REQUEST_TRACKS[w.track]}</p>
                     <p className="text-xs text-fg-subtle">{w.name}</p>
+                    {canRules ? <WorkflowDialog workflow={w} /> : null}
                     <ol className="mt-2 list-decimal space-y-0.5 pl-5 text-fg-muted">
                       {w.steps.map((s) => (
                         <li key={s.position}>

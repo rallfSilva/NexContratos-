@@ -9,6 +9,7 @@ import { Breadcrumb } from '@nexmind/ui/next';
 import { notFound } from 'next/navigation';
 import { Denied, Problem } from '@/components/problem';
 import { api } from '@/lib/api';
+import { todayLocal } from '@/lib/atas-ui';
 import { formatQuantity } from '@/lib/contracts-ui';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
@@ -87,7 +88,7 @@ export default async function NewRequestPage({
           .map((o) => ({ value: `org:${o.id}`, label: o.name })),
       ]
     : [];
-  const today = new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+  const today = todayLocal();
 
   return (
     <>

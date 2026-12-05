@@ -86,3 +86,23 @@ export async function toggleRule(_prev: FormState, fd: FormData): Promise<FormSt
   }
   return done('regra-situacao');
 }
+
+/** Prazos e obrigatoriedade das etapas de um fluxo (a ordem e as etapas não mudam aqui). */
+export async function updateWorkflowSteps(_prev: FormState, fd: FormData): Promise<FormState> {
+  const count = Math.min(20, Number.parseInt(text(fd, 'count') || '0', 10));
+  const steps = Array.from({ length: count }, (_, i) => ({
+    stepCode: text(fd, `step${i}.code`),
+    roleCode: orNull(fd, `step${i}.role`),
+    dueDays: orNull(fd, `step${i}.dueDays`),
+    required: checked(fd, `step${i}.required`),
+  }));
+  try {
+    await api(`/v1/price-registration-workflows/${enc(text(fd, 'id'))}/steps`, {
+      method: 'PUT',
+      body: JSON.stringify({ steps, reason: text(fd, 'reason') }),
+    });
+  } catch (error) {
+    return stateFromError(error, formValues(fd));
+  }
+  return done('fluxo');
+}
