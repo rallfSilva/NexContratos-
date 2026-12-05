@@ -17,13 +17,13 @@ test('menu agrupado, módulo futuro sem dados e breadcrumb', async ({ page }) =>
   await expect(nav.getByText('Gestão contratual')).toBeVisible();
 
   await nav
-    .getByRole('link', { name: /Atas de registro/ })
+    .getByRole('link', { name: /Ordens de serviço/ })
     .first()
     .click();
-  await expect(page).toHaveURL(/\/modulos\/atas$/);
+  await expect(page).toHaveURL(/\/modulos\/ordens-servico$/);
   await expect(page.getByRole('heading', { name: 'Módulo em desenvolvimento' })).toBeVisible();
   await expect(
-    page.getByRole('navigation', { name: 'Você está em' }).getByText('Atas de registro de preços'),
+    page.getByRole('navigation', { name: 'Você está em' }).getByText('Ordens de serviço'),
   ).toBeVisible();
 
   await page.goto('/modulos/nao-existe');
