@@ -127,6 +127,14 @@ export default async function IndexPage({
                     <Td className="text-right tabular-nums">{v.indexNumber ?? '—'}</Td>
                     <Td className="text-xs">
                       {v.sourceReference}
+                      {v.fileId ? (
+                        <a
+                          href={`/contratos/alteracoes/configuracoes/indices/valores/${v.id}/arquivo`}
+                          className="block text-primary hover:underline"
+                        >
+                          Baixar o arquivo da fonte
+                        </a>
+                      ) : null}
                       {v.reason ? (
                         <span className="block no-underline">Correção: {v.reason}</span>
                       ) : null}

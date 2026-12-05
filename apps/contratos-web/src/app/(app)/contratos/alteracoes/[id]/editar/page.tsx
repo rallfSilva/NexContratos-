@@ -54,6 +54,7 @@ export default async function EditChangePage({ params }: { params: Promise<{ id:
             types={options.types}
             items={options.items}
             units={options.units}
+            commitments={options.commitments}
             initial={{
               changeTypeId: ch.type.id,
               plannedInstrument: ch.plannedInstrument,

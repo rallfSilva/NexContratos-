@@ -89,6 +89,8 @@ interface LineDraft {
   description?: string;
   effectsOn?: string;
   requestedAmount?: string;
+  cadastralField?: string;
+  commitmentId?: string;
 }
 
 const blank = (v: string | undefined) => (v ?? '').trim() || null;
@@ -125,6 +127,12 @@ function linesFromJson(raw: string): ChangeLineInput[] {
         description: blank(l.description),
         effectsOn: blank(l.effectsOn),
         requestedAmount: decimal(l.requestedAmount),
+        cadastralField:
+          l.nature === 'cadastral'
+            ? ((blank(l.cadastralField) as ChangeLineInput['cadastralField']) ?? null)
+            : null,
+        commitmentId:
+          l.nature === 'cadastral' && l.cadastralField === 'empenho' ? blank(l.commitmentId) : null,
       };
     });
 }
