@@ -1,0 +1,765 @@
+import { z } from 'zod';
+import { isoDate, keys, optionalText, optionalUf } from './common.js';
+import { LEGAL_REGIMES } from './contracts-domain.js';
+import type { RecordHistoryEntry } from './inspection.js';
+
+/**
+ * Atas de registro de preços (fase 08). O órgão gerencia a ata, participa da ata de outro órgão
+ * ou adere a ela. Vigência, preço e quantidades saem de livros somente de inserção; os saldos são
+ * calculados pelo banco e nunca ficam negativos.
+ */
+
+// ---------------------------------------------------------------------------
+// Rótulos
+// ---------------------------------------------------------------------------
+
+export const AGENCY_SPHERES = {
+  federal: 'Federal',
+  estadual: 'Estadual',
+  distrital: 'Distrital',
+  municipal: 'Municipal',
+} as const;
+export type AgencySphere = keyof typeof AGENCY_SPHERES;
+
+export const PR_ROLES = {
+  gerenciador: 'Órgão gerenciador',
+  participante: 'Órgão participante',
+  aderente: 'Órgão aderente (não participante)',
+} as const;
+export type PrRole = keyof typeof PR_ROLES;
+
+export const PR_STATUSES = {
+  rascunho: 'Rascunho',
+  vigente: 'Vigente',
+  suspensa: 'Suspensa',
+  encerrada: 'Encerrada',
+  cancelada: 'Cancelada',
+} as const;
+export type PrStatus = keyof typeof PR_STATUSES;
+
+/** Mudanças de situação permitidas (o banco confere de novo). */
+export const PR_STATUS_TRANSITIONS: Record<PrStatus, PrStatus[]> = {
+  rascunho: ['vigente', 'cancelada'],
+  vigente: ['suspensa', 'encerrada', 'cancelada'],
+  suspensa: ['vigente', 'encerrada', 'cancelada'],
+  encerrada: [],
+  cancelada: [],
+};
+
+export const PR_PROCUREMENT_ORIGINS = {
+  licitacao: 'Licitação',
+  contratacao_direta: 'Contratação direta',
+} as const;
+export type PrProcurementOrigin = keyof typeof PR_PROCUREMENT_ORIGINS;
+
+export const PR_PARTY_KINDS = {
+  gerenciador: 'Gerenciador',
+  participante: 'Participante',
+  nao_participante: 'Não participante (aderente)',
+} as const;
+export type PrPartyKind = keyof typeof PR_PARTY_KINDS;
+
+export const PR_SUPPLIER_POSITIONS = {
+  titular: 'Titular',
+  reserva: 'Cadastro de reserva',
+} as const;
+export type PrSupplierPosition = keyof typeof PR_SUPPLIER_POSITIONS;
+
+export const PR_RESERVE_KINDS = {
+  igualou_preco: 'Aceitou o preço do primeiro colocado',
+  manteve_proposta: 'Manteve a própria proposta',
+} as const;
+export type PrReserveKind = keyof typeof PR_RESERVE_KINDS;
+
+export const PR_SUPPLIER_STATUSES = {
+  ativo: 'Ativo',
+  suspenso: 'Suspenso',
+  liberado: 'Liberado do compromisso',
+  cancelado: 'Registro cancelado',
+} as const;
+export type PrSupplierStatus = keyof typeof PR_SUPPLIER_STATUSES;
+
+export const PR_ITEM_STATUSES = {
+  ativo: 'Ativo',
+  suspenso: 'Suspenso',
+  cancelado: 'Cancelado',
+} as const;
+export type PrItemStatus = keyof typeof PR_ITEM_STATUSES;
+
+export const PR_QUANTITY_ENTRY_KINDS = {
+  registro: 'Registro',
+  remanejamento_entrada: 'Remanejamento recebido',
+  remanejamento_saida: 'Remanejamento cedido',
+  reserva: 'Reserva de adesão',
+  liberacao: 'Liberação de reserva',
+  consumo: 'Contratação',
+  estorno: 'Estorno de contratação',
+  cancelamento: 'Cancelamento',
+  correcao: 'Correção',
+} as const;
+export type PrQuantityEntryKind = keyof typeof PR_QUANTITY_ENTRY_KINDS;
+
+export const PR_TERM_ENTRY_KINDS = {
+  original: 'Vigência original',
+  prorrogacao: 'Prorrogação',
+  correcao: 'Correção',
+} as const;
+export type PrTermEntryKind = keyof typeof PR_TERM_ENTRY_KINDS;
+
+export const PR_PRICE_ENTRY_KINDS = {
+  original: 'Preço registrado',
+  revisao: 'Revisão',
+  correcao: 'Correção',
+} as const;
+export type PrPriceEntryKind = keyof typeof PR_PRICE_ENTRY_KINDS;
+
+export const PR_REQUEST_TRACKS = {
+  adesao_recebida: 'Adesão recebida',
+  adesao_solicitada: 'Adesão solicitada',
+  remanejamento: 'Remanejamento',
+  revisao_preco: 'Revisão de preço',
+  cancelamento: 'Cancelamento de registro',
+} as const;
+export type PrRequestTrack = keyof typeof PR_REQUEST_TRACKS;
+
+/** Etapas possíveis dos procedimentos das atas (mesma lista fixa dos fluxos da fase 07). */
+export const PR_WORKFLOW_STEPS = {
+  registro: 'Registro do pedido',
+  analise_documental: 'Análise documental',
+  consulta_gerenciador: 'Consulta ao órgão gerenciador',
+  aceite_fornecedor: 'Aceite do fornecedor',
+  concordancia_orgao: 'Concordância do órgão que cede',
+  negociacao: 'Negociação com o fornecedor',
+  notificacao_defesa: 'Notificação e defesa do fornecedor',
+  analise_gestor: 'Análise do gestor',
+  manifestacao_tecnica: 'Manifestação técnica',
+  analise_financeira: 'Análise financeira e orçamentária',
+  analise_juridica: 'Análise jurídica',
+  decisao: 'Decisão da autoridade competente',
+  publicacao: 'Publicação',
+  encerramento: 'Encerramento',
+} as const;
+export type PrWorkflowStep = keyof typeof PR_WORKFLOW_STEPS;
+
+// ---------------------------------------------------------------------------
+// Entradas
+// ---------------------------------------------------------------------------
+
+const quantity = z
+  .string()
+  .trim()
+  .regex(/^\d{1,14}(\.\d{1,4})?$/, 'quantidade inválida (use ponto como separador decimal)')
+  .refine((v) => Number(v) > 0, 'a quantidade deve ser maior que zero');
+const unitPrice = z
+  .string()
+  .trim()
+  .regex(/^\d{1,14}(\.\d{1,4})?$/, 'preço inválido (use ponto como separador decimal)');
+const percent = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d{1,4})?$/, 'percentual inválido');
+const multiple = z
+  .string()
+  .trim()
+  .regex(/^\d{1,3}(\.\d{1,4})?$/, 'múltiplo inválido');
+const optionalDate = isoDate.nullable().optional();
+const optionalUuid = z.uuid().nullable().optional();
+const reason = z.string().trim().min(10, 'informe o motivo (mínimo de 10 caracteres)').max(4000);
+
+const cnpj = z
+  .string()
+  .trim()
+  .transform((v) => v.replace(/\D/g, ''))
+  .refine((v) => /^\d{14}$/.test(v), 'CNPJ inválido (14 dígitos)');
+
+export const externalAgencyInputSchema = z
+  .object({
+    name: z.string().trim().min(3, 'informe o nome do órgão').max(300),
+    cnpj,
+    sphere: z.enum(keys(AGENCY_SPHERES), { message: 'esfera inválida' }),
+    uf: optionalUf,
+    city: optionalText(100),
+    ibgeCode: optionalText(7),
+    unitCode: optionalText(30),
+    email: optionalText(200),
+    phone: optionalText(30),
+    notes: optionalText(2000),
+  })
+  .refine((v) => v.sphere === 'federal' || !!v.uf, {
+    message: 'informe a UF do órgão estadual, distrital ou municipal',
+    path: ['uf'],
+  });
+export type ExternalAgencyInput = z.infer<typeof externalAgencyInputSchema>;
+
+export const externalAgencyUpdateSchema = z.object({
+  name: z.string().trim().min(3).max(300).optional(),
+  uf: optionalUf,
+  city: optionalText(100),
+  ibgeCode: optionalText(7),
+  unitCode: optionalText(30),
+  email: optionalText(200),
+  phone: optionalText(30),
+  notes: optionalText(2000),
+  active: z.boolean().optional(),
+});
+export type ExternalAgencyUpdate = z.infer<typeof externalAgencyUpdateSchema>;
+
+/** Dados gerais da ata (etapa 1 do cadastro). */
+const registrationFields = {
+  number: z.string().trim().min(1, 'informe o número da ata').max(40),
+  year: z.coerce.number().int().min(2000).max(2200),
+  organizationId: z.uuid('entidade inválida'),
+  managingUnitId: optionalUuid,
+  managerAgencyId: optionalUuid,
+  processNumber: optionalText(60),
+  object: z.string().trim().min(10, 'descreva o objeto (mínimo de 10 caracteres)').max(4000),
+  procurementOrigin: z.enum(keys(PR_PROCUREMENT_ORIGINS)).default('licitacao'),
+  biddingModality: optionalText(60),
+  biddingNumber: optionalText(40),
+  biddingYear: z.coerce.number().int().min(2000).max(2200).nullable().optional(),
+  judgmentCriterion: optionalText(60),
+  legalRegime: z
+    .enum(keys(LEGAL_REGIMES), { message: 'regime jurídico inválido' })
+    .default('lei_14133'),
+  regulation: optionalText(200),
+  irpNumber: optionalText(40),
+  irpStartsOn: optionalDate,
+  irpEndsOn: optionalDate,
+  signedOn: optionalDate,
+  pncpPublishedOn: optionalDate,
+  startsOn: isoDate,
+  endsOn: isoDate,
+  allowsAccession: z.boolean().default(true),
+  pncpControlNumber: optionalText(60),
+  pncpUrl: optionalText(500),
+  notes: optionalText(4000),
+};
+
+export const priceRegistrationCreateSchema = z
+  .object({ role: z.enum(keys(PR_ROLES), { message: 'papel inválido' }), ...registrationFields })
+  .refine((v) => v.endsOn >= v.startsOn, {
+    message: 'o fim da vigência deve ser posterior ao início',
+    path: ['endsOn'],
+  })
+  .refine((v) => (v.role === 'gerenciador') === !v.managerAgencyId, {
+    message: 'informe o órgão gerenciador externo quando o órgão participa ou adere',
+    path: ['managerAgencyId'],
+  });
+export type PriceRegistrationCreateInput = z.infer<typeof priceRegistrationCreateSchema>;
+
+/**
+ * Edição da ata. No rascunho, tudo; depois da entrada em vigor, a vigência só muda por
+ * prorrogação e o papel não muda (o banco confere).
+ */
+export const priceRegistrationUpdateSchema = z.object({
+  ...Object.fromEntries(
+    Object.entries(registrationFields).map(([k, v]) => [k, (v as z.ZodType).optional()]),
+  ),
+  reason: optionalText(4000),
+}) as unknown as z.ZodType<
+  Partial<Omit<PriceRegistrationCreateInput, 'role'>> & { reason?: string | null }
+>;
+export type PriceRegistrationUpdateInput = z.infer<typeof priceRegistrationUpdateSchema>;
+
+export const priceRegistrationStatusSchema = z.object({
+  status: z.enum(keys(PR_STATUSES), { message: 'situação inválida' }),
+  reason,
+});
+export type PriceRegistrationStatusInput = z.infer<typeof priceRegistrationStatusSchema>;
+
+/** Prorrogação (art. 84): só estende, com prova de que o preço segue vantajoso. */
+export const priceRegistrationExtensionSchema = z.object({
+  endsOn: isoDate,
+  effectiveOn: isoDate,
+  justification: z
+    .string()
+    .trim()
+    .min(20, 'demonstre que o preço continua vantajoso (mínimo de 20 caracteres)')
+    .max(8000),
+  renewQuantities: z.boolean().default(false),
+});
+export type PriceRegistrationExtensionInput = z.infer<typeof priceRegistrationExtensionSchema>;
+
+export const prPartyInputSchema = z
+  .object({
+    kind: z.enum(keys(PR_PARTY_KINDS), { message: 'tipo de parte inválido' }),
+    organizationId: optionalUuid,
+    managingUnitId: optionalUuid,
+    externalAgencyId: optionalUuid,
+    joinedOn: optionalDate,
+    notes: optionalText(2000),
+  })
+  .refine((v) => !!v.organizationId !== !!v.externalAgencyId, {
+    message: 'informe a entidade do órgão ou um órgão externo (um dos dois)',
+    path: ['organizationId'],
+  });
+export type PrPartyInput = z.infer<typeof prPartyInputSchema>;
+
+export const prPartyUpdateSchema = z.object({
+  managingUnitId: optionalUuid,
+  joinedOn: optionalDate,
+  notes: optionalText(2000),
+  active: z.boolean().optional(),
+});
+export type PrPartyUpdate = z.infer<typeof prPartyUpdateSchema>;
+
+export const prSupplierInputSchema = z
+  .object({
+    supplierId: z.uuid('fornecedor inválido'),
+    position: z.enum(keys(PR_SUPPLIER_POSITIONS)).default('titular'),
+    classification: z.coerce.number().int().min(1).max(999).default(1),
+    reserveKind: z.enum(keys(PR_RESERVE_KINDS)).nullable().optional(),
+    signedOn: optionalDate,
+    notes: optionalText(2000),
+  })
+  .refine((v) => (v.position === 'reserva') === !!v.reserveKind, {
+    message: 'o cadastro de reserva informa se aceitou o preço do primeiro ou manteve a proposta',
+    path: ['reserveKind'],
+  });
+export type PrSupplierInput = z.infer<typeof prSupplierInputSchema>;
+
+export const prSupplierUpdateSchema = z
+  .object({
+    classification: z.coerce.number().int().min(1).max(999).optional(),
+    signedOn: optionalDate,
+    notes: optionalText(2000),
+    status: z.enum(keys(PR_SUPPLIER_STATUSES)).optional(),
+    statusReason: optionalText(4000),
+  })
+  .refine((v) => !v.status || v.status === 'ativo' || !!v.statusReason, {
+    message: 'informe o motivo da mudança de situação',
+    path: ['statusReason'],
+  });
+export type PrSupplierUpdate = z.infer<typeof prSupplierUpdateSchema>;
+
+const allocationInput = z.object({ partyId: z.uuid('parte inválida'), quantity });
+
+const itemFields = {
+  number: z.coerce.number().int().min(1, 'número do item inválido').max(99999),
+  lot: optionalText(40),
+  catalogCode: optionalText(40),
+  description: z.string().trim().min(3, 'descreva o item').max(4000),
+  unit: z.string().trim().min(1, 'informe a unidade').max(40),
+  brand: optionalText(120),
+  model: optionalText(120),
+  specification: optionalText(8000),
+  registrationSupplierId: z.uuid('fornecedor registrado inválido'),
+  region: optionalText(120),
+  registeredQuantity: quantity,
+  unitPrice,
+  notes: optionalText(2000),
+};
+
+export const prItemInputSchema = z.object({
+  ...itemFields,
+  /** Distribuição entre gerenciador e participantes (substitui a atual quando enviada). */
+  allocations: z.array(allocationInput).max(500).optional(),
+});
+export type PrItemInput = z.infer<typeof prItemInputSchema>;
+
+/**
+ * Edição do item. No rascunho, tudo; depois da entrada em vigor, só descrição, marca e
+ * observações, e a situação (com motivo). Quantidade e preço mudam pelos livros.
+ */
+export const prItemUpdateSchema = z
+  .object({
+    ...Object.fromEntries(
+      Object.entries(itemFields).map(([k, v]) => [k, (v as z.ZodType).optional()]),
+    ),
+    allocations: z.array(allocationInput).max(500).optional(),
+    status: z.enum(keys(PR_ITEM_STATUSES)).optional(),
+    statusReason: optionalText(4000),
+  })
+  .refine(
+    (v) =>
+      !(v as { status?: string }).status ||
+      (v as { status?: string }).status === 'ativo' ||
+      !!(v as { statusReason?: string | null }).statusReason,
+    { message: 'informe o motivo da mudança de situação', path: ['statusReason'] },
+  ) as unknown as z.ZodType<
+  Partial<PrItemInput> & { status?: PrItemStatus; statusReason?: string | null }
+>;
+export type PrItemUpdate = z.infer<typeof prItemUpdateSchema>;
+
+/** Importação de itens: CSV (texto) ou XLSX (base64), com prévia antes de gravar. */
+export const prItemImportSchema = z
+  .object({
+    format: z.enum(['csv', 'xlsx']),
+    content: z.string().min(1, 'envie o arquivo').max(8_000_000, 'arquivo grande demais'),
+    /** `true` só valida e devolve a prévia; `false` grava tudo ou nada. */
+    dryRun: z.boolean().default(true),
+  })
+  .strict();
+export type PrItemImportInput = z.infer<typeof prItemImportSchema>;
+
+export const PR_IMPORT_COLUMNS = [
+  'numero',
+  'lote',
+  'codigo_catalogo',
+  'descricao',
+  'unidade',
+  'marca',
+  'modelo',
+  'especificacao',
+  'cnpj_fornecedor',
+  'regiao',
+  'quantidade',
+  'preco_unitario',
+] as const;
+
+const optionalQueryUuid = z
+  .uuid()
+  .optional()
+  .or(z.literal('').transform(() => undefined));
+
+export const priceRegistrationListQuerySchema = z.object({
+  organizationId: optionalQueryUuid,
+  supplierId: optionalQueryUuid,
+  role: z
+    .enum(keys(PR_ROLES))
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  status: z
+    .enum(keys(PR_STATUSES))
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  /** Atas vigentes que terminam nos próximos N dias. */
+  expiringInDays: z.coerce.number().int().min(1).max(365).optional(),
+  year: z.coerce.number().int().min(2000).max(2200).optional(),
+  q: z.string().trim().max(200).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(200).default(50),
+});
+export type PriceRegistrationListQuery = z.infer<typeof priceRegistrationListQuerySchema>;
+
+export const prRuleInputSchema = z
+  .object({
+    code: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9_]{2,60}$/, 'código inválido (letras minúsculas, números e _)'),
+    name: z.string().trim().min(3).max(200),
+    regulation: optionalText(200),
+    legalBasis: z.string().trim().min(5, 'informe o fundamento normativo').max(2000),
+    validFrom: isoDate,
+    validTo: optionalDate,
+    perAgencyLimitPct: percent.nullable().optional(),
+    totalLimitMultiple: multiple.nullable().optional(),
+    accessionContractDays: z.coerce.number().int().min(1).max(3650).nullable().optional(),
+    renewsQuantitiesOnExtension: z.boolean().default(false),
+    federalBlockedFromSubnational: z.boolean().default(true),
+    municipalRequiresBidding: z.boolean().default(true),
+    additionsConsumeBalance: z.boolean().default(false),
+    exceptions: optionalText(4000),
+  })
+  .refine((v) => !v.validTo || v.validTo >= v.validFrom, {
+    message: 'o fim da vigência da regra deve ser posterior ao início',
+    path: ['validTo'],
+  });
+export type PrRuleInput = z.infer<typeof prRuleInputSchema>;
+
+export const prRuleUpdateSchema = z.object({
+  name: z.string().trim().min(3).max(200).optional(),
+  legalBasis: z.string().trim().min(5).max(2000).optional(),
+  validTo: optionalDate,
+  perAgencyLimitPct: percent.nullable().optional(),
+  totalLimitMultiple: multiple.nullable().optional(),
+  accessionContractDays: z.coerce.number().int().min(1).max(3650).nullable().optional(),
+  renewsQuantitiesOnExtension: z.boolean().optional(),
+  federalBlockedFromSubnational: z.boolean().optional(),
+  municipalRequiresBidding: z.boolean().optional(),
+  additionsConsumeBalance: z.boolean().optional(),
+  exceptions: optionalText(4000),
+  active: z.boolean().optional(),
+  reason,
+});
+export type PrRuleUpdate = z.infer<typeof prRuleUpdateSchema>;
+
+export const prWorkflowStepsUpdateSchema = z.object({
+  steps: z
+    .array(
+      z.object({
+        stepCode: z.enum(keys(PR_WORKFLOW_STEPS), { message: 'etapa inválida' }),
+        roleCode: optionalText(60),
+        dueDays: z.coerce.number().int().min(1).max(365).nullable().optional(),
+        required: z.boolean().default(true),
+      }),
+    )
+    .min(2, 'o fluxo precisa de ao menos duas etapas')
+    .max(20),
+  reason,
+});
+export type PrWorkflowStepsUpdate = z.infer<typeof prWorkflowStepsUpdateSchema>;
+
+// ---------------------------------------------------------------------------
+// Saídas
+// ---------------------------------------------------------------------------
+
+export interface ExternalAgency {
+  id: string;
+  name: string;
+  cnpj: string;
+  sphere: AgencySphere;
+  uf: string | null;
+  city: string | null;
+  ibgeCode: string | null;
+  unitCode: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  active: boolean;
+}
+
+export interface PriceRegistrationSummary {
+  id: string;
+  number: string;
+  year: number;
+  role: PrRole;
+  status: PrStatus;
+  object: string;
+  organization: { id: string; name: string };
+  managerName: string;
+  startsOn: string;
+  endsOn: string;
+  daysToEnd: number | null;
+  itemCount: number;
+  supplierNames: string[];
+  /** Valores só para quem tem `contracts:price_registration:value_read`. */
+  registeredValue: string | null;
+  availableValue: string | null;
+  consumedValue: string | null;
+  allowsAccession: boolean;
+}
+
+export interface PriceRegistrationListResult {
+  items: PriceRegistrationSummary[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface PriceRegistrationOverview {
+  byStatus: { status: PrStatus; total: number }[];
+  byRole: { role: PrRole; total: number }[];
+  expiring: { in30: number; in60: number; in90: number };
+  values: { registered: string; consumed: string; available: string } | null;
+  openRequests: number;
+}
+
+export interface PrParty {
+  id: string;
+  kind: PrPartyKind;
+  name: string;
+  organizationId: string | null;
+  externalAgencyId: string | null;
+  managingUnitId: string | null;
+  sphere: AgencySphere | null;
+  uf: string | null;
+  joinedOn: string | null;
+  notes: string | null;
+  active: boolean;
+}
+
+export interface PrSupplier {
+  id: string;
+  supplierId: string;
+  name: string;
+  document: string;
+  position: PrSupplierPosition;
+  classification: number;
+  reserveKind: PrReserveKind | null;
+  status: PrSupplierStatus;
+  statusReason: string | null;
+  signedOn: string | null;
+  notes: string | null;
+}
+
+export interface PrItemBalance {
+  distributed: string;
+  accessionUsed: string;
+  reserved: string;
+  consumed: string;
+  cancelled: string;
+  available: string;
+}
+
+export interface PrItem {
+  id: string;
+  number: number;
+  lot: string | null;
+  catalogCode: string | null;
+  description: string;
+  unit: string;
+  brand: string | null;
+  model: string | null;
+  specification: string | null;
+  registrationSupplierId: string;
+  supplierName: string;
+  region: string | null;
+  registeredQuantity: string;
+  unitPrice: string | null;
+  status: PrItemStatus;
+  statusReason: string | null;
+  notes: string | null;
+  dataOrigin: 'digitado' | 'importado';
+  allocations: { partyId: string; quantity: string }[];
+  balance: PrItemBalance;
+}
+
+export interface PrPartyBalance {
+  itemId: string;
+  partyId: string;
+  distributed: string;
+  reserved: string;
+  consumed: string;
+  cancelled: string;
+  available: string;
+}
+
+export interface PrTermEntry {
+  id: string;
+  kind: PrTermEntryKind;
+  startsOn: string | null;
+  endsOn: string;
+  effectiveOn: string;
+  justification: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface PrQuantityEntry {
+  id: string;
+  itemId: string;
+  itemNumber: number;
+  partyId: string;
+  partyName: string;
+  kind: PrQuantityEntryKind;
+  quantity: string;
+  effectiveOn: string;
+  requestId: string | null;
+  contractId: string | null;
+  contractNumber: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface PrPriceEntry {
+  id: string;
+  itemId: string;
+  itemNumber: number;
+  kind: PrPriceEntryKind;
+  unitPrice: string;
+  effectiveOn: string;
+  requestId: string | null;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface PriceRegistrationDetail {
+  id: string;
+  number: string;
+  year: number;
+  role: PrRole;
+  status: PrStatus;
+  statusReason: string | null;
+  organization: { id: string; name: string };
+  managingUnitId: string | null;
+  managerAgency: { id: string; name: string; sphere: AgencySphere; uf: string | null } | null;
+  processNumber: string | null;
+  object: string;
+  procurementOrigin: PrProcurementOrigin;
+  biddingModality: string | null;
+  biddingNumber: string | null;
+  biddingYear: number | null;
+  judgmentCriterion: string | null;
+  legalRegime: string;
+  regulation: string | null;
+  irpNumber: string | null;
+  irpStartsOn: string | null;
+  irpEndsOn: string | null;
+  signedOn: string | null;
+  pncpPublishedOn: string | null;
+  startsOn: string;
+  endsOn: string;
+  allowsAccession: boolean;
+  pncpControlNumber: string | null;
+  pncpUrl: string | null;
+  notes: string | null;
+  activatedAt: string | null;
+  /** Fim máximo da vigência com a prorrogação (art. 84), quando a Lei 14.133 se aplica. */
+  maxEndsOn: string | null;
+  showValues: boolean;
+  parties: PrParty[];
+  suppliers: PrSupplier[];
+  items: PrItem[];
+  terms: PrTermEntry[];
+  history: RecordHistoryEntry[];
+  /** Pendências para entrar em vigor (vazio quando pode). */
+  activationIssues: string[];
+  permissions: {
+    update: boolean;
+    manageItems: boolean;
+    manageParties: boolean;
+  };
+}
+
+export interface PrItemImportRow {
+  line: number;
+  number: number | null;
+  description: string | null;
+  unit: string | null;
+  supplierDocument: string | null;
+  registeredQuantity: string | null;
+  unitPrice: string | null;
+  errors: string[];
+}
+
+export interface PrItemImportResult {
+  dryRun: boolean;
+  total: number;
+  valid: number;
+  invalid: number;
+  rows: PrItemImportRow[];
+  /** Quantos itens foram gravados (0 na prévia ou quando houve erro). */
+  imported: number;
+}
+
+export interface PrRule {
+  id: string;
+  code: string;
+  name: string;
+  regulation: string | null;
+  legalBasis: string;
+  validFrom: string;
+  validTo: string | null;
+  perAgencyLimitPct: string | null;
+  totalLimitMultiple: string | null;
+  accessionContractDays: number | null;
+  renewsQuantitiesOnExtension: boolean;
+  federalBlockedFromSubnational: boolean;
+  municipalRequiresBidding: boolean;
+  additionsConsumeBalance: boolean;
+  exceptions: string | null;
+  isSystem: boolean;
+  active: boolean;
+}
+
+export interface PrWorkflowTemplate {
+  id: string;
+  track: PrRequestTrack;
+  name: string;
+  isDefault: boolean;
+  active: boolean;
+  steps: {
+    position: number;
+    stepCode: PrWorkflowStep;
+    roleCode: string | null;
+    dueDays: number | null;
+    required: boolean;
+  }[];
+}
+
+export interface PrWriteResult {
+  id: string;
+  warnings: string[];
+}
