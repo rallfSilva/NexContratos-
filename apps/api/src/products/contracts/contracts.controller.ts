@@ -63,6 +63,7 @@ import {
   type ContractRow,
   toContractSummary,
 } from './shared';
+import { prGuard } from './price-registrations/shared';
 
 type ContractInput = z.output<typeof contractInputSchema>;
 type ContractUpdate = z.output<typeof contractUpdateSchema>;
@@ -647,12 +648,15 @@ export class ContractsController {
       if (c.created_by) {
         await this.sod.assertDifferentUsers(tx, 'request_vs_approve', tenant.userId, c.created_by);
       }
-      // O gatilho track_contract_status grava o histórico e o valor original no livro.
-      await tx.execute(sql`
-        update contracts.contracts set status = 'active', approved_by = ${tenant.userId},
-          approved_at = now(), signed_on = coalesce(signed_on, current_date),
-          updated_by = ${tenant.userId}
-        where id = ${id}`);
+      // O gatilho track_contract_status grava o histórico e o valor original no livro; o
+      // track_contract_registration consome o saldo da ata (recusa sem saldo vira 409/422).
+      await prGuard(
+        tx.execute(sql`
+          update contracts.contracts set status = 'active', approved_by = ${tenant.userId},
+            approved_at = now(), signed_on = coalesce(signed_on, current_date),
+            updated_by = ${tenant.userId}
+          where id = ${id}`),
+      );
       await this.audit.record(tx, tenant, {
         action: 'contract.approved',
         entityType: 'contract',

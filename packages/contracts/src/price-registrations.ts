@@ -817,6 +817,8 @@ export const PR_REQUEST_ACTIONS = {
   enviar_decisao: 'Enviar para decisão',
   decidir: 'Decidir',
   prorrogar_prazo: 'Prorrogar prazo para contratar',
+  registrar_notificacao: 'Registrar notificação do fornecedor',
+  registrar_defesa: 'Registrar defesa do fornecedor',
   cancelar: 'Cancelar',
   encerrar: 'Encerrar',
 } as const;
@@ -893,10 +895,16 @@ export const prRequestActionSchema = z.discriminatedUnion('action', [
   /** Aceite prévio do gerenciador ou do fornecedor (art. 86, § 2º, III). */
   z.object({
     action: z.literal('registrar_aceite'),
-    party: z.enum(['gerenciador', 'fornecedor']),
+    /** `orgao_cedente`: concordância prévia de quem cede no remanejamento (art. 30, § 4º). */
+    party: z.enum(['gerenciador', 'fornecedor', 'orgao_cedente']),
+    /** Parte que concorda (remanejamento com mais de um órgão cedente). */
+    partyId: optionalUuid,
     on: isoDate,
     text: actionText,
   }),
+  /** Cancelamento do registro: notificação e defesa do fornecedor (contraditório). */
+  z.object({ action: z.literal('registrar_notificacao'), on: isoDate, text: actionText }),
+  z.object({ action: z.literal('registrar_defesa'), on: isoDate, text: actionText }),
   z.object({ action: z.literal('enviar_decisao'), text: actionText }),
   z.object({
     action: z.literal('decidir'),
@@ -910,11 +918,16 @@ export const prRequestActionSchema = z.discriminatedUnion('action', [
           approvedQuantity: z
             .string()
             .trim()
-            .regex(/^\d{1,14}(\.\d{1,4})?$/),
+            .regex(/^\d{1,14}(\.\d{1,4})?$/)
+            .optional(),
+          /** Revisão de preço: preço aprovado do item. */
+          approvedUnitPrice: unitPrice.optional(),
         }),
       )
       .max(500)
       .optional(),
+    /** Revisão de preço: a partir de quando o preço novo vale (contratações futuras). */
+    effectiveOn: isoDate.optional(),
     /** Fundamentação para autorizar apesar de impedimento aparente (limite ou quem pode aderir). */
     overrideReason: z.string().trim().min(20).max(8000).optional(),
   }),
@@ -993,6 +1006,16 @@ export interface PrRequestLine {
     totalUsed: string;
   };
   notes: string | null;
+  /** Remanejamento: quem cede e quando concordou. */
+  fromParty: { id: string; name: string; kind: PrPartyKind } | null;
+  fromPartyConsentOn: string | null;
+  /** Destino da linha (remanejamento). */
+  toParty: { id: string; name: string; kind: PrPartyKind } | null;
+  /** Revisão de preço: preço vigente, pedido, de mercado e aprovado. */
+  currentUnitPrice: string | null;
+  requestedUnitPrice: string | null;
+  marketUnitPrice: string | null;
+  approvedUnitPrice: string | null;
 }
 
 export interface PrRequestStep {
@@ -1023,6 +1046,12 @@ export interface PrRequestDetail extends PrRequestSummary {
   decidedAt: string | null;
   authorizedOn: string | null;
   rule: { code: string; name: string; accessionContractDays: number | null } | null;
+  /** Revisão de preço e cancelamento: fornecedor alcançado. */
+  registrationSupplier: { id: string; name: string; status: string } | null;
+  cancellationReason: PrCancellationReason | null;
+  noticeOn: string | null;
+  defenseOn: string | null;
+  keepWithoutNewContracts: boolean;
   workflow: { stepCode: PrWorkflowStep; roleCode: string | null; required: boolean }[];
   lines: PrRequestLine[];
   steps: PrRequestStep[];
@@ -1038,4 +1067,121 @@ export interface PrAccessionLimit {
   perAgencyLimit: string | null;
   totalLimit: string | null;
   totalAvailable: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Remanejamento, revisão de preço, cancelamento e contratação decorrente (entrega 4)
+// ---------------------------------------------------------------------------
+
+export const PR_CANCELLATION_REASONS = {
+  descumprimento_condicoes: 'Descumprimento das condições da ata',
+  nao_retirada_nota: 'Não retirada da nota de empenho ou instrumento',
+  preco_superior_mercado: 'Preço superior ao de mercado sem redução',
+  sancao: 'Sanção que impede licitar ou contratar',
+  caso_fortuito: 'Caso fortuito ou força maior',
+  interesse_publico: 'Razões de interesse público',
+  pedido_fornecedor: 'Pedido do fornecedor (fato superveniente)',
+  outro: 'Outro motivo',
+} as const;
+export type PrCancellationReason = keyof typeof PR_CANCELLATION_REASONS;
+
+const requestTexts = {
+  description: longText(10, 'descreva o pedido (mínimo de 10 caracteres)'),
+  justification: longText(10, 'justifique o pedido (mínimo de 10 caracteres)'),
+  legalBasis: optionalText(500),
+  requestedOn: isoDate,
+};
+
+/** Remanejamento entre gerenciador e participantes, ou para não participante (art. 30). */
+export const reallocationCreateSchema = z.object({
+  ...requestTexts,
+  lines: z
+    .array(
+      z
+        .object({
+          itemId: z.uuid('item inválido'),
+          fromPartyId: z.uuid('órgão que cede inválido'),
+          partyId: z.uuid('órgão que recebe inválido'),
+          requestedQuantity: quantity,
+          notes: optionalText(2000),
+        })
+        .refine((l) => l.fromPartyId !== l.partyId, {
+          message: 'quem cede e quem recebe precisam ser órgãos diferentes',
+          path: ['partyId'],
+        }),
+    )
+    .min(1, 'informe ao menos um item')
+    .max(500),
+});
+export type ReallocationCreateInput = z.infer<typeof reallocationCreateSchema>;
+
+/**
+ * Revisão de preço (Decreto 11.462/2023, arts. 25 a 27): redução quando o preço registrado
+ * fica acima do mercado (exige o aceite do fornecedor), ou aumento a pedido do fornecedor por
+ * fato superveniente, com planilha de custos. A direção sai do preço pedido contra o atual.
+ */
+export const priceRevisionCreateSchema = z.object({
+  ...requestTexts,
+  registrationSupplierId: z.uuid('fornecedor registrado inválido'),
+  lines: z
+    .array(
+      z.object({
+        itemId: z.uuid('item inválido'),
+        requestedUnitPrice: unitPrice,
+        marketUnitPrice: unitPrice.nullable().optional(),
+        notes: optionalText(2000),
+      }),
+    )
+    .min(1, 'informe ao menos um item')
+    .max(500)
+    .refine((l) => new Set(l.map((x) => x.itemId)).size === l.length, 'item repetido no pedido'),
+});
+export type PriceRevisionCreateInput = z.infer<typeof priceRevisionCreateSchema>;
+
+/**
+ * Cancelamento do registro do fornecedor (arts. 28 e 29), com contraditório. Sem itens, alcança
+ * todos os itens do fornecedor. `keepWithoutNewContracts` mantém o registro sem novas
+ * contratações enquanto durar a sanção (art. 28, § 1º).
+ */
+export const cancellationCreateSchema = z.object({
+  ...requestTexts,
+  registrationSupplierId: z.uuid('fornecedor registrado inválido'),
+  cancellationReason: z.enum(keys(PR_CANCELLATION_REASONS), { message: 'hipótese inválida' }),
+  keepWithoutNewContracts: z.boolean().default(false),
+  itemIds: z.array(z.uuid()).max(500).default([]),
+});
+export type CancellationCreateInput = z.infer<typeof cancellationCreateSchema>;
+
+/** Vínculo do contrato (em rascunho) com a ata e os itens dela. */
+export const contractPriceRegistrationSchema = z.object({
+  priceRegistrationId: z.uuid('ata inválida').nullable(),
+  /** Adesão autorizada que dá origem ao contrato (obrigatória para não participante). */
+  requestId: optionalUuid,
+  items: z
+    .array(z.object({ contractItemId: z.uuid(), priceRegistrationItemId: z.uuid() }))
+    .max(500)
+    .default([]),
+});
+export type ContractPriceRegistrationInput = z.infer<typeof contractPriceRegistrationSchema>;
+
+export interface ContractPriceRegistrationResult {
+  contractId: string;
+  warnings: string[];
+}
+
+export interface PrDerivedContract {
+  id: string;
+  number: string;
+  status: string;
+  organizationName: string;
+  supplierName: string;
+  signedOn: string | null;
+  startsOn: string;
+  requestId: string | null;
+  partyName: string | null;
+  contractedValue: string | null;
+  committedValue: string | null;
+  liquidatedValue: string | null;
+  paidValue: string | null;
+  warnings: string[];
 }

@@ -1,6 +1,7 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import {
+  PR_CANCELLATION_REASONS,
   PR_REQUEST_OPEN,
   PR_REQUEST_STATUSES,
   accessionCreateSchema,
@@ -9,6 +10,7 @@ import {
   prRequestUpdateSchema,
   type AccessionCreateInput,
   type PrAccessionLimit,
+  type PrCancellationReason,
   type PrImpediment,
   type PrPartyKind,
   type PrRequestAction,
@@ -43,6 +45,16 @@ import {
   type LockedRegistration,
   prGuard,
 } from './shared';
+import {
+  ACCESSION_TRACKS,
+  brDate,
+  fmt,
+  insertStep,
+  requestImpediments,
+  requestRule,
+  templateSteps,
+  units,
+} from './request-shared';
 
 interface RequestRow extends Record<string, unknown> {
   id: string;
@@ -78,6 +90,13 @@ interface RequestRow extends Record<string, unknown> {
   decided_at: Date | null;
   authorized_on: string | null;
   expires_on: string | null;
+  registration_supplier_id: string | null;
+  supplier_name: string | null;
+  supplier_status: string | null;
+  cancellation_reason: PrCancellationReason | null;
+  notice_on: string | null;
+  defense_on: string | null;
+  keep_without_new_contracts: boolean;
   created_at: Date;
   created_by: string | null;
 }
@@ -100,13 +119,18 @@ const REQUEST_SELECT = sql`
       and r.status in (${OPEN_SQL})) as overdue,
     r.impediments, r.override_reason, r.decision, r.decision_basis, r.decided_at,
     r.authorized_on::text as authorized_on, r.expires_on::text as expires_on,
-    r.created_at, r.created_by
+    r.registration_supplier_id, s.name as supplier_name, rs.status as supplier_status,
+    r.cancellation_reason, r.notice_on::text as notice_on, r.defense_on::text as defense_on,
+    r.keep_without_new_contracts, r.created_at, r.created_by
   from contracts.price_registration_requests r
   join contracts.price_registrations pr on pr.tenant_id = r.tenant_id and pr.id = r.price_registration_id
   join core.tenants t on t.id = r.tenant_id
   left join contracts.price_registration_parties p on p.tenant_id = r.tenant_id and p.id = r.party_id
   left join core.organizations o on o.tenant_id = p.tenant_id and o.id = p.organization_id
-  left join contracts.external_agencies ea on ea.tenant_id = p.tenant_id and ea.id = p.external_agency_id`;
+  left join contracts.external_agencies ea on ea.tenant_id = p.tenant_id and ea.id = p.external_agency_id
+  left join contracts.price_registration_suppliers rs
+    on rs.tenant_id = r.tenant_id and rs.id = r.registration_supplier_id
+  left join contracts.suppliers s on s.tenant_id = rs.tenant_id and s.id = rs.supplier_id`;
 
 const toSummary = (r: RequestRow): PrRequestSummary => ({
   id: r.id,
@@ -120,7 +144,7 @@ const toSummary = (r: RequestRow): PrRequestSummary => ({
     year: r.pr_year,
     object: r.pr_object,
   },
-  partyName: r.party_name,
+  partyName: r.party_name ?? r.supplier_name,
   description: r.description,
   requestedOn: r.requested_on,
   currentStep: r.current_step,
@@ -138,23 +162,7 @@ const STEP_STATUS: Partial<Record<PrWorkflowStep, PrRequestStatus>> = {
   decisao: 'aguardando_decisao',
 };
 
-const ACCESSION_TRACKS: PrRequestTrack[] = ['adesao_recebida', 'adesao_solicitada'];
-
-interface Rule extends Record<string, unknown> {
-  id: string;
-  code: string;
-  name: string;
-  per_agency_limit_pct: string | null;
-  total_limit_multiple: string | null;
-  accession_contract_days: number | null;
-  federal_blocked_from_subnational: boolean;
-  municipal_requires_bidding: boolean;
-}
-
-/** Quantidades em décimos de milésimo (inteiros), sem erro de ponto flutuante. */
-const units = (v: string | number | null | undefined) => Math.round(Number(v ?? 0) * 10_000);
-const fromUnits = (n: number) => (n / 10_000).toFixed(4);
-const fmt = (v: string | number) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+type DecideInput = Extract<PrRequestActionInput, { action: 'decidir' }>;
 
 /**
  * Procedimentos das atas (fase 08, entrega 3): adesão recebida (o órgão gerencia a ata e outro
@@ -326,7 +334,7 @@ export class PriceRegistrationRequestsController {
         select id from contracts.change_workflow_templates
         where track = ${track} and is_default and active`);
       const workflowId = flows[0]?.id ?? null;
-      const steps = workflowId ? await this.templateSteps(tx, workflowId) : [];
+      const steps = workflowId ? await templateSteps(tx, workflowId) : [];
       const today = await todayLocal(tx);
       const { rows } = await prGuard(
         tx.execute<{ id: string; number: number; year: number }>(sql`
@@ -346,11 +354,11 @@ export class PriceRegistrationRequestsController {
       );
       const req = rows[0]!;
       await this.insertLines(tx, tenant, id, req.id, partyId, body.lines);
-      const impediments = await this.impediments(tx, tenant.tenantId, req.id);
+      const impediments = await requestImpediments(tx, tenant.tenantId, req.id);
       await tx.execute(sql`
         update contracts.price_registration_requests
         set impediments = ${JSON.stringify(impediments)}::jsonb where id = ${req.id}`);
-      await this.step(tx, tenant, id, req.id, {
+      await insertStep(tx, tenant, id, req.id, {
         action: 'situacao',
         stepCode: steps[0]?.stepCode ?? 'registro',
         toStatus: 'em_instrucao',
@@ -415,7 +423,7 @@ export class PriceRegistrationRequestsController {
         );
         await this.insertLines(tx, tenant, r.price_registration_id, id, r.party_id!, body.lines);
       }
-      const impediments = await this.impediments(tx, tenant.tenantId, id);
+      const impediments = await requestImpediments(tx, tenant.tenantId, id);
       await tx.execute(sql`
         update contracts.price_registration_requests
         set impediments = ${JSON.stringify(impediments)}::jsonb where id = ${id}`);
@@ -482,18 +490,17 @@ export class PriceRegistrationRequestsController {
 
     switch (body.action) {
       case 'encaminhar': {
-        if (!open || r.status === 'aguardando_decisao') notOpen();
-        const steps = r.workflow_template_id
-          ? await this.templateSteps(tx, r.workflow_template_id)
-          : [];
+        // de "aguardando decisão", encaminhar devolve o pedido à instrução
+        if (!open) notOpen();
+        const steps = r.workflow_template_id ? await templateSteps(tx, r.workflow_template_id) : [];
         const target = steps.find((s) => s.stepCode === body.stepCode);
         if (!target) fieldError('stepCode', 'a etapa não faz parte do fluxo deste procedimento');
         if (body.stepCode === 'decisao') fieldError('stepCode', 'use "enviar para decisão"');
         const status = STEP_STATUS[body.stepCode] ?? 'em_instrucao';
         await set(sql`current_step = ${body.stepCode}, status = ${status},
           step_due_on = ${target.dueDays ? addDays(today, target.dueDays) : null}`);
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
-          action: 'encaminhamento',
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
+          action: r.status === 'aguardando_decisao' ? 'devolucao' : 'encaminhamento',
           stepCode: body.stepCode,
           fromStatus: r.status,
           toStatus: status,
@@ -505,7 +512,7 @@ export class PriceRegistrationRequestsController {
       }
       case 'manifestar': {
         if (!open) notOpen();
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
           action: 'manifestacao',
           stepCode: r.current_step,
           opinionKind: body.opinionKind,
@@ -519,13 +526,35 @@ export class PriceRegistrationRequestsController {
         if (body.party === 'gerenciador' && r.track !== 'adesao_solicitada') {
           fieldError('party', 'o aceite do gerenciador é da adesão solicitada a outro órgão');
         }
+        if (body.party === 'fornecedor' && r.track === 'cancelamento') {
+          fieldError('party', 'no cancelamento o fornecedor é notificado e se defende');
+        }
+        if (body.party === 'orgao_cedente') {
+          if (r.track !== 'remanejamento') {
+            fieldError('party', 'a concordância do órgão cedente é do remanejamento');
+          }
+          const { rows } = await tx.execute<{ id: string }>(sql`
+            update contracts.price_registration_request_lines
+            set from_party_consent_on = ${body.on}, updated_by = ${tenant.userId}
+            where request_id = ${r.id}
+              ${body.partyId ? sql`and from_party_id = ${body.partyId}` : sql``}
+            returning id`);
+          if (rows.length === 0) fieldError('partyId', 'o órgão não cede quantidade neste pedido');
+          await insertStep(tx, tenant, r.price_registration_id, r.id, {
+            action: 'manifestacao',
+            stepCode: r.current_step,
+            opinionKind: 'orgao_cedente',
+            text: body.text,
+          });
+          return [];
+        }
         const column =
           body.party === 'gerenciador' ? sql`manager_consent_on` : sql`supplier_consent_on`;
         const waiting =
           (body.party === 'gerenciador' && r.status === 'aguardando_gerenciador') ||
           (body.party === 'fornecedor' && r.status === 'aguardando_fornecedor');
         await set(sql`${column} = ${body.on}${waiting ? sql`, status = 'em_instrucao'` : sql``}`);
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
           action: 'manifestacao',
           stepCode: r.current_step,
           opinionKind: body.party,
@@ -535,24 +564,39 @@ export class PriceRegistrationRequestsController {
         });
         return [];
       }
+      case 'registrar_notificacao':
+      case 'registrar_defesa': {
+        if (!open) notOpen();
+        if (r.track !== 'cancelamento') {
+          fieldError('action', 'notificação e defesa são do cancelamento do registro');
+        }
+        if (body.on > today) fieldError('on', 'a data não pode ser futura');
+        if (body.action === 'registrar_defesa') {
+          if (!r.notice_on) fieldError('on', 'registre antes a notificação do fornecedor');
+          if (body.on < r.notice_on) fieldError('on', 'a defesa não vem antes da notificação');
+          await set(sql`defense_on = ${body.on}`);
+        } else {
+          await set(sql`notice_on = ${body.on}`);
+        }
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
+          action: body.action === 'registrar_defesa' ? 'manifestacao' : 'despacho',
+          stepCode: r.current_step,
+          opinionKind: body.action === 'registrar_defesa' ? 'fornecedor' : undefined,
+          text:
+            body.action === 'registrar_defesa'
+              ? `Defesa do fornecedor em ${brDate(body.on)}: ${body.text}`
+              : `Fornecedor notificado em ${brDate(body.on)}: ${body.text}`,
+        });
+        return [];
+      }
       case 'enviar_decisao': {
         if (!open || r.status === 'aguardando_decisao') notOpen();
-        const warnings: string[] = [];
-        if (!r.supplier_consent_on) {
-          warnings.push('Falta o aceite do fornecedor: a adesão não pode ser autorizada sem ele.');
-        }
-        if (r.track === 'adesao_solicitada' && !r.manager_consent_on) {
-          warnings.push(
-            'Falta a anuência do gerenciador: a adesão não pode ser autorizada sem ela.',
-          );
-        }
-        const steps = r.workflow_template_id
-          ? await this.templateSteps(tx, r.workflow_template_id)
-          : [];
+        const warnings = await this.pendingRequirements(tx, r);
+        const steps = r.workflow_template_id ? await templateSteps(tx, r.workflow_template_id) : [];
         const target = steps.find((s) => s.stepCode === 'decisao');
         await set(sql`status = 'aguardando_decisao', current_step = 'decisao',
           step_due_on = ${target?.dueDays ? addDays(today, target.dueDays) : null}`);
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
           action: 'encaminhamento',
           stepCode: 'decisao',
           fromStatus: r.status,
@@ -565,7 +609,12 @@ export class PriceRegistrationRequestsController {
       case 'decidir':
         return this.decide(tx, tenant, r, body, today);
       case 'prorrogar_prazo': {
-        if (!['autorizada', 'contratada'].includes(r.status)) notOpen();
+        if (
+          !ACCESSION_TRACKS.includes(r.track) ||
+          !['autorizada', 'contratada'].includes(r.status)
+        ) {
+          notOpen();
+        }
         const { rows } = await tx.execute<{ ends_on: string }>(sql`
           select ends_on::text as ends_on from contracts.price_registrations where id = ${r.price_registration_id}`);
         if (r.expires_on && body.expiresOn <= r.expires_on) {
@@ -575,7 +624,7 @@ export class PriceRegistrationRequestsController {
           fieldError('expiresOn', 'o prazo para contratar não passa do fim da vigência da ata');
         }
         await set(sql`expires_on = ${body.expiresOn}`);
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
           action: 'despacho',
           stepCode: r.current_step,
           text: `Prazo para contratar prorrogado até ${body.expiresOn}: ${body.text}`,
@@ -583,7 +632,8 @@ export class PriceRegistrationRequestsController {
         return [];
       }
       case 'cancelar': {
-        if (!open && r.status !== 'autorizada') notOpen();
+        // fora da adesão, a autorização já produziu efeito no livro: não se cancela
+        if (!open && !(ACCESSION_TRACKS.includes(r.track) && r.status === 'autorizada')) notOpen();
         if (r.status === 'autorizada') {
           await tx.execute(sql`select contracts.release_accession_reserve(
             ${tenant.tenantId}::uuid, ${r.id}::uuid, ${'Adesão cancelada: reserva liberada'},
@@ -591,7 +641,7 @@ export class PriceRegistrationRequestsController {
         }
         await set(sql`status = 'cancelada', status_reason = ${body.text}, current_step = null,
           step_due_on = null`);
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
           action: 'situacao',
           fromStatus: r.status,
           toStatus: 'cancelada',
@@ -606,7 +656,7 @@ export class PriceRegistrationRequestsController {
           ${today}::date, ${tenant.userId}::uuid)`);
         await set(sql`status = 'encerrada', status_reason = ${body.text}, current_step = null,
           step_due_on = null`);
-        await this.step(tx, tenant, r.price_registration_id, r.id, {
+        await insertStep(tx, tenant, r.price_registration_id, r.id, {
           action: 'situacao',
           fromStatus: r.status,
           toStatus: 'encerrada',
@@ -618,15 +668,69 @@ export class PriceRegistrationRequestsController {
   }
 
   /**
-   * Decisão da autoridade. Autorizar exige o aceite do fornecedor (e do gerenciador, na adesão
-   * solicitada) e, havendo impedimento aparente, fundamentação. Os itens ficam travados durante o
-   * cálculo: duas adesões simultâneas não passam juntas do limite.
+   * O que falta para autorizar, por trilha. Ao enviar para decisão vira aviso; na decisão, as
+   * exigências legais viram erro.
+   */
+  private async pendingRequirements(tx: Transaction, r: RequestRow): Promise<string[]> {
+    const list: string[] = [];
+    if (ACCESSION_TRACKS.includes(r.track)) {
+      if (!r.supplier_consent_on) {
+        list.push('Falta o aceite do fornecedor: a adesão não pode ser autorizada sem ele.');
+      }
+      if (r.track === 'adesao_solicitada' && !r.manager_consent_on) {
+        list.push('Falta a anuência do gerenciador: a adesão não pode ser autorizada sem ela.');
+      }
+    } else if (r.track === 'remanejamento') {
+      const { rows } = await tx.execute<{ no_consent: number; to_adherent: number }>(sql`
+        select count(*) filter (where l.from_party_consent_on is null)::int as no_consent,
+          count(*) filter (where p.kind = 'nao_participante')::int as to_adherent
+        from contracts.price_registration_request_lines l
+        join contracts.price_registration_parties p on p.tenant_id = l.tenant_id and p.id = l.party_id
+        where l.request_id = ${r.id}`);
+      if (rows[0]!.no_consent > 0) {
+        list.push(
+          'Falta a concordância prévia do órgão que cede a quantidade (Decreto 11.462/2023, art. 30, § 4º).',
+        );
+      }
+      if (rows[0]!.to_adherent > 0 && !r.supplier_consent_on) {
+        list.push(
+          'Remanejamento para não participante: falta o aceite do fornecedor (art. 30, § 5º).',
+        );
+      }
+    } else if (r.track === 'revisao_preco') {
+      const { rows } = await tx.execute<{ reductions: number; no_market: number }>(sql`
+        select count(*) filter (where l.requested_unit_price
+            < contracts.pr_item_price_on(l.tenant_id, l.item_id, (now() at time zone 'America/Sao_Paulo')::date))::int as reductions,
+          count(*) filter (where l.market_unit_price is null)::int as no_market
+        from contracts.price_registration_request_lines l where l.request_id = ${r.id}`);
+      if (rows[0]!.reductions > 0 && !r.supplier_consent_on) {
+        list.push(
+          'Redução de preço sem o aceite do fornecedor: sem ele, o fornecedor é liberado do compromisso (Decreto 11.462/2023, art. 26).',
+        );
+      }
+      if (rows[0]!.no_market > 0) {
+        list.push('Há item sem preço de mercado pesquisado: a revisão precisa dele (art. 25).');
+      }
+    } else if (r.track === 'cancelamento') {
+      if (!r.notice_on && r.cancellation_reason !== 'pedido_fornecedor') {
+        list.push('O fornecedor ainda não foi notificado: o cancelamento exige contraditório.');
+      } else if (r.notice_on && !r.defense_on) {
+        list.push('Não há defesa registrada: confira se o prazo de defesa já terminou.');
+      }
+    }
+    return list;
+  }
+
+  /**
+   * Decisão da autoridade. Recusar fecha o pedido; autorizar segue a trilha: adesão reserva a
+   * quantidade, remanejamento move a quantidade entre as partes, revisão grava o preço novo e
+   * cancelamento tira o saldo e muda a situação do fornecedor e dos itens.
    */
   private async decide(
     tx: Transaction,
     tenant: TenantRequestContext,
     r: RequestRow,
-    body: Extract<PrRequestActionInput, { action: 'decidir' }>,
+    body: DecideInput,
     today: string,
   ): Promise<string[]> {
     if (r.status !== 'aguardando_decisao') {
@@ -642,7 +746,7 @@ export class PriceRegistrationRequestsController {
           decided_at = now(), decided_by = ${tenant.userId}, current_step = null, step_due_on = null,
           version = version + 1, updated_by = ${tenant.userId}
         where id = ${r.id}`);
-      await this.step(tx, tenant, r.price_registration_id, r.id, {
+      await insertStep(tx, tenant, r.price_registration_id, r.id, {
         action: 'decisao',
         stepCode: 'decisao',
         fromStatus: r.status,
@@ -651,54 +755,39 @@ export class PriceRegistrationRequestsController {
       });
       return [];
     }
-    if (!r.supplier_consent_on) {
-      throw new ProblemException(
-        'invalidState',
-        'A adesão só é autorizada depois do aceite do fornecedor (Decreto 11.462/2023, art. 31, § 1º).',
-      );
+    if (r.track !== 'revisao_preco') {
+      if (body.effectiveOn) fieldError('effectiveOn', 'a data de vigência é da revisão de preço');
+      if (body.lines?.some((l) => l.approvedUnitPrice !== undefined)) {
+        fieldError('lines', 'preço aprovado é da revisão de preço');
+      }
     }
-    if (r.track === 'adesao_solicitada' && !r.manager_consent_on) {
+    if (r.track === 'revisao_preco') return this.authorizeRevision(tx, tenant, r, body, today);
+    if (r.track === 'cancelamento') return this.authorizeCancellation(tx, tenant, r, body, today);
+    const blocking = await this.pendingRequirements(tx, r);
+    if (blocking.length > 0) {
       throw new ProblemException(
         'invalidState',
-        'A adesão só é autorizada com a anuência prévia do órgão gerenciador (art. 86, § 2º, III).',
+        r.track === 'remanejamento'
+          ? blocking[0]!
+          : !r.supplier_consent_on
+            ? 'A adesão só é autorizada depois do aceite do fornecedor (Decreto 11.462/2023, art. 31, § 1º).'
+            : 'A adesão só é autorizada com a anuência prévia do órgão gerenciador (art. 86, § 2º, III).',
       );
     }
     const { rows: lines } = await tx.execute<{
       id: string;
       item_id: string;
+      party_id: string | null;
+      from_party_id: string | null;
       requested_quantity: string;
     }>(sql`
-      select id, item_id, requested_quantity::text from contracts.price_registration_request_lines
-      where request_id = ${r.id} order by item_id`);
+      select id, item_id, party_id, from_party_id, requested_quantity::text
+      from contracts.price_registration_request_lines
+      where request_id = ${r.id} order by position`);
     // trava os itens em ordem fixa antes de calcular os limites
-    await tx.execute(sql`
-      select 1 from contracts.price_registration_items
-      where id in (select item_id from contracts.price_registration_request_lines where request_id = ${r.id})
-      order by id for update`);
-    const approved = new Map(lines.map((l) => [l.id, l.requested_quantity]));
-    if (body.decision === 'autorizado_parcialmente') {
-      if (!body.lines?.length) fieldError('lines', 'informe a quantidade autorizada de cada item');
-      for (const l of body.lines) {
-        const requested = approved.get(l.lineId);
-        if (requested === undefined) fieldError('lines', 'linha que não é deste pedido');
-        if (units(l.approvedQuantity) > units(requested)) {
-          fieldError('lines', 'a quantidade autorizada não passa da pedida');
-        }
-        approved.set(l.lineId, l.approvedQuantity);
-      }
-      if ([...approved.values()].every((q) => units(q) === 0)) {
-        fieldError('lines', 'autorize ao menos um item ou recuse o pedido');
-      }
-    } else if (body.lines?.length) {
-      fieldError('lines', 'quantidades por item são da autorização parcial');
-    }
-    for (const l of lines) {
-      await tx.execute(sql`
-        update contracts.price_registration_request_lines
-        set approved_quantity = ${approved.get(l.id)!}, updated_by = ${tenant.userId}
-        where id = ${l.id}`);
-    }
-    const impediments = await this.impediments(tx, tenant.tenantId, r.id, true);
+    await this.lockItems(tx, r.id);
+    const approved = await this.approvedQuantities(tx, tenant, lines, body);
+    const impediments = await requestImpediments(tx, tenant.tenantId, r.id, true);
     if (impediments.length > 0 && !body.overrideReason) {
       throw new ProblemException(
         'invalidState',
@@ -706,7 +795,30 @@ export class PriceRegistrationRequestsController {
         { errors: impediments.map((i) => ({ field: 'overrideReason', message: i.message })) },
       );
     }
-    const rule = await this.rule(tx, tenant.tenantId, r.price_registration_id, r.requested_on);
+    if (r.track === 'remanejamento') {
+      for (const l of lines) {
+        const qty = approved.get(l.id)!;
+        if (units(qty) === 0) continue;
+        const reason = `Remanejamento ${r.number}/${r.year} autorizado`;
+        for (const [kind, party] of [
+          ['remanejamento_saida', l.from_party_id],
+          ['remanejamento_entrada', l.party_id],
+        ] as const) {
+          await prGuard(
+            tx.execute(sql`
+              insert into contracts.price_registration_quantity_entries
+                (tenant_id, price_registration_id, item_id, party_id, kind, quantity, effective_on,
+                 request_id, request_line_id, reason, idempotency_key, created_by)
+              values (${tenant.tenantId}, ${r.price_registration_id}, ${l.item_id}, ${party},
+                ${kind}, ${qty}, ${today}, ${r.id}, ${l.id}, ${reason}, ${`${kind}:${l.id}`},
+                ${tenant.userId})`),
+          );
+        }
+      }
+      await this.markAuthorized(tx, tenant, r, body, today, null, impediments);
+      return ['Quantidades remanejadas entre os órgãos.'];
+    }
+    const rule = await requestRule(tx, tenant.tenantId, r.price_registration_id, r.requested_on);
     const { rows: pr } = await tx.execute<{ ends_on: string }>(sql`
       select ends_on::text as ends_on from contracts.price_registrations where id = ${r.price_registration_id}`);
     const days = rule?.accession_contract_days ?? 90;
@@ -724,6 +836,62 @@ export class PriceRegistrationRequestsController {
             ${`Adesão ${r.number}/${r.year} autorizada`}, ${`reserva:${l.id}`}, ${tenant.userId})`),
       );
     }
+    await this.markAuthorized(tx, tenant, r, body, today, expiresOn, impediments);
+    return [`Reserva feita. Prazo para contratar: até ${brDate(expiresOn)}.`];
+  }
+
+  private async lockItems(tx: Transaction, requestId: string) {
+    await tx.execute(sql`
+      select 1 from contracts.price_registration_items
+      where id in (select item_id from contracts.price_registration_request_lines where request_id = ${requestId})
+      order by id for update`);
+  }
+
+  /** Quantidade autorizada de cada linha: a pedida, ou a informada na autorização parcial. */
+  private async approvedQuantities(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    lines: { id: string; requested_quantity: string }[],
+    body: DecideInput,
+  ): Promise<Map<string, string>> {
+    const approved = new Map(lines.map((l) => [l.id, l.requested_quantity]));
+    if (body.decision === 'autorizado_parcialmente') {
+      if (!body.lines?.length) fieldError('lines', 'informe a quantidade autorizada de cada item');
+      for (const l of body.lines) {
+        const requested = approved.get(l.lineId);
+        if (requested === undefined) fieldError('lines', 'linha que não é deste pedido');
+        if (l.approvedQuantity === undefined) {
+          fieldError('lines', 'informe a quantidade autorizada de cada item');
+        }
+        if (units(l.approvedQuantity) > units(requested)) {
+          fieldError('lines', 'a quantidade autorizada não passa da pedida');
+        }
+        approved.set(l.lineId, l.approvedQuantity);
+      }
+      if ([...approved.values()].every((q) => units(q) === 0)) {
+        fieldError('lines', 'autorize ao menos um item ou recuse o pedido');
+      }
+    } else if (body.lines?.length) {
+      fieldError('lines', 'quantidades por item são da autorização parcial');
+    }
+    for (const l of lines) {
+      await tx.execute(sql`
+        update contracts.price_registration_request_lines
+        set approved_quantity = ${approved.get(l.id)!}, updated_by = ${tenant.userId}
+        where id = ${l.id}`);
+    }
+    return approved;
+  }
+
+  private async markAuthorized(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    r: RequestRow,
+    body: DecideInput,
+    today: string,
+    expiresOn: string | null,
+    impediments: PrImpediment[] = [],
+  ) {
     await tx.execute(sql`
       update contracts.price_registration_requests
       set status = 'autorizada', decision = ${body.decision}, decision_basis = ${body.text},
@@ -733,7 +901,7 @@ export class PriceRegistrationRequestsController {
         expires_on = ${expiresOn}, current_step = null, step_due_on = null,
         version = version + 1, updated_by = ${tenant.userId}
       where id = ${r.id}`);
-    await this.step(tx, tenant, r.price_registration_id, r.id, {
+    await insertStep(tx, tenant, r.price_registration_id, r.id, {
       action: 'decisao',
       stepCode: 'decisao',
       fromStatus: r.status,
@@ -742,141 +910,179 @@ export class PriceRegistrationRequestsController {
         ? `${body.text}\n\nFundamentação: ${body.overrideReason}`
         : body.text,
     });
-    return [
-      `Reserva feita. Prazo para contratar: até ${expiresOn.split('-').reverse().join('/')}.`,
-    ];
   }
 
   /**
-   * Impedimentos aparentes do pedido de adesão: sem regra vigente, limite por órgão, limite total
-   * e quem pode aderir. `useApproved` calcula com a quantidade autorizada (na decisão).
+   * Revisão de preço: grava o preço aprovado no livro de preços a partir de `effectiveOn`
+   * (hoje ou depois). Contratos já assinados não mudam (art. 27, § 3º, do Decreto 11.462/2023
+   * remete o reequilíbrio deles ao próprio contrato). Redução exige o aceite do fornecedor;
+   * aumento não passa do preço de mercado.
    */
-  private async impediments(
+  private async authorizeRevision(
     tx: Transaction,
-    tenantId: string,
-    requestId: string,
-    useApproved = false,
-  ): Promise<PrImpediment[]> {
-    const { rows: base } = await tx.execute<{
-      price_registration_id: string;
-      requested_on: string;
-      party_id: string;
-      track: PrRequestTrack;
-      role: string;
-      procurement_origin: string;
-      adherent_sphere: string | null;
-      manager_sphere: string | null;
-    }>(sql`
-      select r.price_registration_id, r.requested_on::text as requested_on, r.party_id, r.track,
-        pr.role, pr.procurement_origin,
-        coalesce(ea.sphere, case when p.organization_id is not null then t.sphere end) as adherent_sphere,
-        case when pr.role = 'gerenciador' then t.sphere else mea.sphere end as manager_sphere
-      from contracts.price_registration_requests r
-      join contracts.price_registrations pr on pr.tenant_id = r.tenant_id and pr.id = r.price_registration_id
-      join core.tenants t on t.id = r.tenant_id
-      join contracts.price_registration_parties p on p.tenant_id = r.tenant_id and p.id = r.party_id
-      left join contracts.external_agencies ea on ea.tenant_id = p.tenant_id and ea.id = p.external_agency_id
-      left join contracts.external_agencies mea on mea.tenant_id = pr.tenant_id and mea.id = pr.manager_agency_id
-      where r.id = ${requestId}`);
-    const b = base[0]!;
-    if (!ACCESSION_TRACKS.includes(b.track)) return [];
-    const rule = await this.rule(tx, tenantId, b.price_registration_id, b.requested_on);
-    if (!rule) {
-      return [
-        {
-          code: 'sem_regra',
-          message:
-            'Sem regra de adesão vigente para o regulamento e a data do pedido: exige análise.',
-        },
-      ];
+    tenant: TenantRequestContext,
+    r: RequestRow,
+    body: DecideInput,
+    today: string,
+  ): Promise<string[]> {
+    if (body.overrideReason) fieldError('overrideReason', 'a revisão de preço não tem impedimento');
+    if (body.lines?.some((l) => l.approvedQuantity !== undefined)) {
+      fieldError('lines', 'a revisão de preço não muda quantidades');
     }
-    const list: PrImpediment[] = [];
-    if (
-      rule.federal_blocked_from_subnational &&
-      b.adherent_sphere === 'federal' &&
-      b.manager_sphere !== 'federal'
-    ) {
-      list.push({
-        code: 'esfera_federal',
-        message:
-          'Órgão federal não adere a ata de órgão estadual, distrital ou municipal (art. 86, § 8º).',
-      });
+    const effectiveOn = body.effectiveOn ?? today;
+    const { rows: pr } = await tx.execute<{ ends_on: string }>(sql`
+      select ends_on::text as ends_on from contracts.price_registrations where id = ${r.price_registration_id}`);
+    if (effectiveOn < today) {
+      fieldError('effectiveOn', 'o preço revisto vale para contratações futuras: hoje ou depois');
     }
-    if (
-      rule.municipal_requires_bidding &&
-      b.adherent_sphere === 'municipal' &&
-      b.manager_sphere === 'municipal' &&
-      b.procurement_origin !== 'licitacao'
-    ) {
-      list.push({
-        code: 'municipal_sem_licitacao',
-        message:
-          'Município só adere a ata de outro município quando ela vem de licitação (art. 86, § 3º, II).',
-      });
+    if (effectiveOn > pr[0]!.ends_on) {
+      fieldError('effectiveOn', 'a data passa do fim da vigência da ata');
     }
-    const { rows } = await tx.execute<{
+    await this.lockItems(tx, r.id);
+    const { rows: lines } = await tx.execute<{
+      id: string;
+      item_id: string;
       number: number;
-      quantity: string;
-      registered_quantity: string;
-      party_used: string;
-      total_used: string;
+      requested_unit_price: string;
+      market_unit_price: string | null;
+      current_price: string;
     }>(sql`
-      select i.number,
-        ${useApproved ? sql`coalesce(l.approved_quantity, 0)` : sql`coalesce(l.requested_quantity, 0)`}::text as quantity,
-        i.registered_quantity::text as registered_quantity,
-        coalesce((select pb.distributed + pb.reserved from contracts.price_registration_party_balances pb
-          where pb.item_id = i.id and pb.party_id = ${b.party_id}), 0)::text as party_used,
-        ib.accession_used::text as total_used
+      select l.id, l.item_id, i.number, l.requested_unit_price::text,
+        l.market_unit_price::text,
+        contracts.pr_item_price_on(l.tenant_id, l.item_id, ${effectiveOn}::date)::text as current_price
       from contracts.price_registration_request_lines l
       join contracts.price_registration_items i on i.tenant_id = l.tenant_id and i.id = l.item_id
-      join contracts.price_registration_item_balances ib on ib.tenant_id = i.tenant_id and ib.item_id = i.id
-      where l.request_id = ${requestId}
-      order by i.number`);
-    for (const x of rows) {
-      const q = units(x.quantity);
-      if (q === 0) continue;
-      if (rule.per_agency_limit_pct !== null) {
-        const limit = Math.round(
-          (units(x.registered_quantity) * Number(rule.per_agency_limit_pct)) / 100,
+      where l.request_id = ${r.id} order by l.position`);
+    const approved = new Map(lines.map((l) => [l.id, l.requested_unit_price]));
+    if (body.decision === 'autorizado_parcialmente') {
+      if (!body.lines?.length) fieldError('lines', 'informe o preço aprovado de cada item');
+      for (const l of body.lines) {
+        if (!approved.has(l.lineId)) fieldError('lines', 'linha que não é deste pedido');
+        if (l.approvedUnitPrice === undefined) {
+          fieldError('lines', 'informe o preço aprovado de cada item');
+        }
+        approved.set(l.lineId, l.approvedUnitPrice);
+      }
+    } else if (body.lines?.length) {
+      fieldError('lines', 'preços por item são da autorização parcial');
+    }
+    const warnings: string[] = [];
+    let changed = 0;
+    for (const l of lines) {
+      const price = approved.get(l.id)!;
+      if (units(price) < units(l.current_price) && !r.supplier_consent_on) {
+        throw new ProblemException(
+          'invalidState',
+          `Item ${l.number}: redução de preço exige o aceite do fornecedor; sem ele, o fornecedor é liberado do compromisso (Decreto 11.462/2023, art. 26).`,
         );
-        const after = units(x.party_used) + q;
-        if (after > limit) {
-          list.push({
-            code: 'limite_orgao',
-            itemNumber: x.number,
-            message: `Item ${x.number}: o órgão chegaria a ${fmt(fromUnits(after))}, acima do limite de ${fmt(fromUnits(limit))} (${fmt(rule.per_agency_limit_pct)}% da quantidade registrada, art. 86, § 4º).`,
-          });
+      }
+      if (units(price) > units(l.current_price)) {
+        if (l.market_unit_price === null) {
+          fieldError('lines', `item ${l.number}: aumento exige o preço de mercado pesquisado`);
+        }
+        if (units(price) > units(l.market_unit_price)) {
+          fieldError('lines', `item ${l.number}: o preço aprovado não passa do preço de mercado`);
         }
       }
-      if (rule.total_limit_multiple !== null) {
-        const limit = Math.round(units(x.registered_quantity) * Number(rule.total_limit_multiple));
-        const after = units(x.total_used) + q;
-        if (after > limit) {
-          list.push({
-            code: 'limite_total',
-            itemNumber: x.number,
-            message: `Item ${x.number}: as adesões somariam ${fmt(fromUnits(after))}, acima do limite total de ${fmt(fromUnits(limit))} (${fmt(rule.total_limit_multiple)} vezes a quantidade registrada, art. 86, § 5º).`,
-          });
+      await tx.execute(sql`
+        update contracts.price_registration_request_lines
+        set approved_unit_price = ${price}, updated_by = ${tenant.userId}
+        where id = ${l.id}`);
+      if (units(price) === units(l.current_price)) continue;
+      changed += 1;
+      await prGuard(
+        tx.execute(sql`
+          insert into contracts.price_registration_price_entries
+            (tenant_id, price_registration_id, item_id, kind, unit_price, effective_on,
+             request_id, reason, created_by)
+          values (${tenant.tenantId}, ${r.price_registration_id}, ${l.item_id}, 'revisao', ${price},
+            ${effectiveOn}, ${r.id}, ${`Revisão ${r.number}/${r.year}: de ${fmt(l.current_price)} para ${fmt(price)}`},
+            ${tenant.userId})`),
+      );
+    }
+    if (changed === 0) fieldError('lines', 'nenhum preço muda: recuse o pedido');
+    await this.markAuthorized(tx, tenant, r, body, today, null);
+    warnings.push(
+      `Preço revisto a partir de ${brDate(effectiveOn)}. Contratos já assinados não mudam.`,
+    );
+    return warnings;
+  }
+
+  /**
+   * Cancelamento do registro do fornecedor (arts. 28 e 29 do Decreto 11.462/2023): exige a
+   * notificação (salvo pedido do próprio fornecedor). Tira o saldo disponível dos itens e muda a
+   * situação deles e do fornecedor; com `keep_without_new_contracts`, suspende em vez de cancelar.
+   */
+  private async authorizeCancellation(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    r: RequestRow,
+    body: DecideInput,
+    today: string,
+  ): Promise<string[]> {
+    if (body.decision === 'autorizado_parcialmente' || body.lines?.length) {
+      fieldError('decision', 'o cancelamento é autorizado ou recusado por inteiro');
+    }
+    if (body.overrideReason) fieldError('overrideReason', 'o cancelamento não tem impedimento');
+    if (!r.notice_on && r.cancellation_reason !== 'pedido_fornecedor') {
+      throw new ProblemException(
+        'invalidState',
+        'Notifique o fornecedor antes de decidir: o cancelamento exige contraditório e ampla defesa.',
+      );
+    }
+    const warnings: string[] = [];
+    if (r.notice_on && !r.defense_on) {
+      warnings.push('Decidido sem defesa registrada do fornecedor.');
+    }
+    await this.lockItems(tx, r.id);
+    const { rows: lines } = await tx.execute<{ id: string; item_id: string }>(sql`
+      select id, item_id from contracts.price_registration_request_lines
+      where request_id = ${r.id} order by position`);
+    const reason = `Cancelamento ${r.number}/${r.year}: ${PR_CANCELLATION_REASONS[r.cancellation_reason ?? 'outro']}`;
+    const suspend = r.keep_without_new_contracts;
+    let removed = 0;
+    if (!suspend) {
+      for (const l of lines) {
+        const { rows: balances } = await tx.execute<{ party_id: string; available: string }>(sql`
+          select party_id, available::text from contracts.price_registration_party_balances
+          where item_id = ${l.item_id} and available > 0 order by party_id`);
+        for (const b of balances) {
+          removed += 1;
+          await prGuard(
+            tx.execute(sql`
+              insert into contracts.price_registration_quantity_entries
+                (tenant_id, price_registration_id, item_id, party_id, kind, quantity, effective_on,
+                 request_id, request_line_id, reason, idempotency_key, created_by)
+              values (${tenant.tenantId}, ${r.price_registration_id}, ${l.item_id}, ${b.party_id},
+                'cancelamento', ${b.available}, ${today}, ${r.id}, ${l.id}, ${reason},
+                ${`cancelamento:${l.id}:${b.party_id}`}, ${tenant.userId})`),
+          );
         }
       }
     }
-    return list;
-  }
-
-  private async rule(
-    tx: Transaction,
-    tenantId: string,
-    registrationId: string,
-    on: string,
-  ): Promise<Rule | null> {
-    const { rows } = await tx.execute<Rule>(sql`
-      select r.id, r.code, r.name, r.per_agency_limit_pct::text as per_agency_limit_pct,
-        r.total_limit_multiple::text as total_limit_multiple, r.accession_contract_days,
-        r.federal_blocked_from_subnational, r.municipal_requires_bidding
-      from contracts.price_registrations pr,
-        lateral contracts.pr_rule_for(${tenantId}::uuid, pr.regulation, ${on}::date) r
-      where pr.id = ${registrationId}`);
-    return rows[0] ?? null;
+    const itemStatus = suspend ? 'suspenso' : 'cancelado';
+    await tx.execute(sql`
+      update contracts.price_registration_items
+      set status = ${itemStatus}, status_reason = ${reason}, updated_by = ${tenant.userId}
+      where id in (select item_id from contracts.price_registration_request_lines where request_id = ${r.id})`);
+    // o fornecedor muda de situação quando todos os itens dele foram alcançados
+    const { rows: left } = await tx.execute<{ n: number }>(sql`
+      select count(*)::int as n from contracts.price_registration_items
+      where registration_supplier_id = ${r.registration_supplier_id} and status = 'ativo'`);
+    if (left[0]!.n === 0) {
+      await tx.execute(sql`
+        update contracts.price_registration_suppliers
+        set status = ${suspend ? 'suspenso' : 'cancelado'}, status_reason = ${reason},
+          updated_by = ${tenant.userId}
+        where id = ${r.registration_supplier_id}`);
+    }
+    await this.markAuthorized(tx, tenant, r, body, today, null);
+    warnings.push(
+      suspend
+        ? 'Registro mantido sem novas contratações: itens suspensos.'
+        : `Registro cancelado: ${lines.length} item(ns) cancelado(s)${removed > 0 ? ' e saldo disponível retirado' : ''}.`,
+    );
+    return warnings;
   }
 
   /** Parte não participante de quem adere à ata do órgão (criada no primeiro pedido). */
@@ -955,45 +1161,6 @@ export class PriceRegistrationRequestsController {
     }
   }
 
-  private async templateSteps(tx: Transaction, templateId: string) {
-    const { rows } = await tx.execute<{
-      stepCode: PrWorkflowStep;
-      roleCode: string | null;
-      dueDays: number | null;
-      required: boolean;
-    }>(sql`
-      select step_code as "stepCode", role_code as "roleCode", due_days as "dueDays", required
-      from contracts.change_workflow_steps where template_id = ${templateId} order by position`);
-    return rows;
-  }
-
-  private async step(
-    tx: Transaction,
-    tenant: TenantRequestContext,
-    registrationId: string,
-    requestId: string,
-    s: {
-      action: string;
-      stepCode?: PrWorkflowStep | null;
-      opinionKind?: string;
-      fromStatus?: PrRequestStatus;
-      toStatus?: PrRequestStatus;
-      roleCode?: string | null;
-      dueOn?: string | null;
-      text: string;
-    },
-  ) {
-    await prGuard(
-      tx.execute(sql`
-        insert into contracts.price_registration_request_steps
-          (tenant_id, price_registration_id, request_id, step_code, action, opinion_kind,
-           from_status, to_status, assigned_role_code, due_on, text, created_by)
-        values (${tenant.tenantId}, ${registrationId}, ${requestId}, ${s.stepCode ?? null}, ${s.action},
-          ${s.opinionKind ?? null}, ${s.fromStatus ?? null}, ${s.toStatus ?? null},
-          ${s.roleCode ?? null}, ${s.dueOn ?? null}, ${s.text}, ${tenant.userId})`),
-    );
-  }
-
   private async loadVisible(
     tx: Transaction,
     tenant: TenantRequestContext,
@@ -1041,17 +1208,40 @@ export class PriceRegistrationRequestsController {
       total_used: string;
       party_used: string;
       notes: string | null;
+      from_party_id: string | null;
+      from_party_name: string | null;
+      from_party_kind: PrPartyKind | null;
+      from_party_consent_on: string | null;
+      to_party_id: string | null;
+      to_party_name: string | null;
+      to_party_kind: PrPartyKind | null;
+      current_unit_price: string;
+      requested_unit_price: string | null;
+      market_unit_price: string | null;
+      approved_unit_price: string | null;
     }>(sql`
       select l.id, l.position, l.item_id, i.number, i.description, i.unit,
         l.requested_quantity::text, l.approved_quantity::text,
         al.registered_quantity::text, al.per_agency_limit::text, al.total_limit::text,
         al.accession_used::text as total_used,
         coalesce((select pb.distributed + pb.reserved from contracts.price_registration_party_balances pb
-          where pb.item_id = i.id and pb.party_id = ${r.party_id}), 0)::text as party_used,
-        l.notes
+          where pb.item_id = i.id and pb.party_id = coalesce(l.party_id, ${r.party_id})), 0)::text as party_used,
+        l.notes,
+        fp.id as from_party_id, coalesce(fo.name, fea.name) as from_party_name, fp.kind as from_party_kind,
+        l.from_party_consent_on::text as from_party_consent_on,
+        tp.id as to_party_id, coalesce(tor.name, tea.name) as to_party_name, tp.kind as to_party_kind,
+        contracts.pr_item_price_on(i.tenant_id, i.id, (now() at time zone 'America/Sao_Paulo')::date)::text
+          as current_unit_price,
+        l.requested_unit_price::text, l.market_unit_price::text, l.approved_unit_price::text
       from contracts.price_registration_request_lines l
       join contracts.price_registration_items i on i.tenant_id = l.tenant_id and i.id = l.item_id
       join contracts.price_registration_accession_limits al on al.tenant_id = i.tenant_id and al.item_id = i.id
+      left join contracts.price_registration_parties fp on fp.tenant_id = l.tenant_id and fp.id = l.from_party_id
+      left join core.organizations fo on fo.tenant_id = fp.tenant_id and fo.id = fp.organization_id
+      left join contracts.external_agencies fea on fea.tenant_id = fp.tenant_id and fea.id = fp.external_agency_id
+      left join contracts.price_registration_parties tp on tp.tenant_id = l.tenant_id and tp.id = l.party_id
+      left join core.organizations tor on tor.tenant_id = tp.tenant_id and tor.id = tp.organization_id
+      left join contracts.external_agencies tea on tea.tenant_id = tp.tenant_id and tea.id = tp.external_agency_id
       where l.request_id = ${r.id}
       order by l.position`);
     const { rows: reserve } = await tx.execute<{ item_id: string; open_quantity: string }>(sql`
@@ -1075,25 +1265,32 @@ export class PriceRegistrationRequestsController {
       left join core.users u on u.id = s.created_by
       where s.request_id = ${r.id}
       order by s.created_at, s.id`);
-    const workflow = r.workflow_template_id
-      ? await this.templateSteps(tx, r.workflow_template_id)
-      : [];
-    const rule = await this.rule(tx, tenant.tenantId, r.price_registration_id, r.requested_on);
+    const workflow = r.workflow_template_id ? await templateSteps(tx, r.workflow_template_id) : [];
+    const rule = await requestRule(tx, tenant.tenantId, r.price_registration_id, r.requested_on);
     const perms = await this.access.permissions(tx, tenant);
     const actions: PrRequestAction[] = [];
     const open = PR_REQUEST_OPEN.includes(r.status);
+    const accession = ACCESSION_TRACKS.includes(r.track);
     if (perms.has(PR_REQUEST_CREATE)) {
+      if (open) actions.push('encaminhar');
       if (open && r.status !== 'aguardando_decisao') {
-        actions.push('encaminhar', 'registrar_aceite', 'enviar_decisao');
+        if (r.track !== 'cancelamento') actions.push('registrar_aceite');
+        actions.push('enviar_decisao');
       }
-      if (open || r.status === 'autorizada') actions.push('cancelar');
+      if (open && r.track === 'cancelamento') {
+        actions.push('registrar_notificacao');
+        if (r.notice_on) actions.push('registrar_defesa');
+      }
+      if (open || (accession && r.status === 'autorizada')) actions.push('cancelar');
       if (r.status === 'contratada') actions.push('encerrar');
     }
     if (perms.has(PR_REQUEST_REVIEW) && open) actions.push('manifestar');
     if (perms.has(PR_REQUEST_DECIDE)) {
       if (r.status === 'aguardando_decisao' && r.created_by !== tenant.userId)
         actions.push('decidir');
-      if (['autorizada', 'contratada'].includes(r.status)) actions.push('prorrogar_prazo');
+      if (accession && ['autorizada', 'contratada'].includes(r.status)) {
+        actions.push('prorrogar_prazo');
+      }
     }
     return {
       ...toSummary(r),
@@ -1121,6 +1318,13 @@ export class PriceRegistrationRequestsController {
       rule: rule
         ? { code: rule.code, name: rule.name, accessionContractDays: rule.accession_contract_days }
         : null,
+      registrationSupplier: r.registration_supplier_id
+        ? { id: r.registration_supplier_id, name: r.supplier_name!, status: r.supplier_status! }
+        : null,
+      cancellationReason: r.cancellation_reason,
+      noticeOn: r.notice_on,
+      defenseOn: r.defense_on,
+      keepWithoutNewContracts: r.keep_without_new_contracts,
       workflow: workflow.map((w) => ({
         stepCode: w.stepCode,
         roleCode: w.roleCode,
@@ -1141,6 +1345,17 @@ export class PriceRegistrationRequestsController {
           totalUsed: l.total_used,
         },
         notes: l.notes,
+        fromParty: l.from_party_id
+          ? { id: l.from_party_id, name: l.from_party_name!, kind: l.from_party_kind! }
+          : null,
+        fromPartyConsentOn: l.from_party_consent_on,
+        toParty: l.to_party_id
+          ? { id: l.to_party_id, name: l.to_party_name!, kind: l.to_party_kind! }
+          : null,
+        currentUnitPrice: l.current_unit_price,
+        requestedUnitPrice: l.requested_unit_price,
+        marketUnitPrice: l.market_unit_price,
+        approvedUnitPrice: l.approved_unit_price,
       })),
       steps: steps.map((s) => ({
         id: s.id,
