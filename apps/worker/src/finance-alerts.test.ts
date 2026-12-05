@@ -109,6 +109,8 @@ describe('alertas do financeiro', () => {
     const first = await runTenantAlerts(app.pool, norte, { appUrl: 'https://contratos.example' });
     expect(first.notifications).toBeGreaterThan(0);
     expect(first.purgedIdempotencyKeys).toBeGreaterThanOrEqual(1);
+    // a rotina diária também expira as adesões vencidas das atas (fase 08)
+    expect(first.expiredAccessions).toBe(0);
 
     expect((await deliveries('invoice_pending')).map((d) => d.entity_id)).toContain(stalled);
     expect((await deliveries('invoice_pending')).map((d) => d.user_id)).toContain(fin.id);

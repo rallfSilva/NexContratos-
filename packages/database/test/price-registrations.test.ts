@@ -815,3 +815,72 @@ describe('atas de registro de preços', () => {
     ).toMatch(/violates|row-level security|foreign key/i);
   });
 });
+
+describe('adesões no banco (fase 08, entrega 3)', () => {
+  it('a adesão vencida libera a reserva não usada e a regra vigente dá os limites', async () => {
+    const ata = await activeAta();
+    const adh = await accession(ata);
+    await norte(async (tx) => {
+      await tx.insert(s.priceRegistrationQuantityEntries).values(
+        quantityEntry(ata, {
+          partyId: adh.partyId,
+          kind: 'reserva',
+          quantity: '30',
+          requestId: adh.requestId,
+        }),
+      );
+      await tx
+        .update(s.priceRegistrationRequests)
+        .set({
+          status: 'autorizada',
+          decision: 'autorizado',
+          authorizedOn: '2026-03-05',
+          expiresOn: '2026-06-03',
+          decidedBy: ACTOR,
+          decidedAt: new Date(),
+        })
+        .where(eq(s.priceRegistrationRequests.id, adh.requestId));
+    });
+    // contrato de 10 pela adesão: sobram 20 reservados
+    const contractId = await derivedContract(ata, '10', adh.requestId);
+    await setContractStatus(contractId, 'active');
+    const { rows: open } = await norte((tx) =>
+      tx.execute<{ open_quantity: string }>(
+        sql`select open_quantity::text from contracts.pr_request_open_reserve(${NORTE}::uuid, ${adh.requestId}::uuid)`,
+      ),
+    );
+    expect(Number(open[0]!.open_quantity)).toBe(20);
+    // antes do prazo nada expira; depois, a sobra é liberada e a adesão contratada se encerra
+    const run = async (today: string) => {
+      const { rows } = await norte((tx) =>
+        tx.execute<{ n: number }>(
+          sql`select contracts.expire_price_registration_accessions(${NORTE}::uuid, ${today}::date) as n`,
+        ),
+      );
+      return rows[0]!.n;
+    };
+    expect(await run('2026-06-03')).toBe(0);
+    expect(await run('2026-06-04')).toBe(1);
+    const b = await partyBalance(ata, adh.partyId);
+    expect(Number(b.reserved)).toBe(10);
+    expect(Number(b.consumed)).toBe(10);
+    expect(Number(b.available)).toBe(0);
+    const [req] = await norte((tx) =>
+      tx
+        .select()
+        .from(s.priceRegistrationRequests)
+        .where(eq(s.priceRegistrationRequests.id, adh.requestId)),
+    );
+    expect(req!.status).toBe('encerrada');
+    expect(await run('2026-06-05')).toBe(0);
+
+    const { rows: limits } = await norte((tx) =>
+      tx.execute<{ per_agency_limit: string; total_limit: string; accession_used: string }>(
+        sql`select per_agency_limit::text, total_limit::text, accession_used::text
+            from contracts.price_registration_accession_limits where item_id = ${ata.itemId}`,
+      ),
+    );
+    expect(limits[0]).toMatchObject({ per_agency_limit: '50.0000', total_limit: '200.0000' });
+    expect(Number(limits[0]!.accession_used)).toBe(10);
+  });
+});
