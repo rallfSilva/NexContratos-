@@ -1,5 +1,6 @@
 import { formatMoney } from './contracts-ui';
 import {
+  CADASTRAL_FIELDS,
   CHANGE_LINE_NATURES,
   type ChangeLine,
   type ChangeStatus,
@@ -90,6 +91,16 @@ export function lineSummary(l: ChangeLine): string {
       return l.clauseReference
         ? `Alteração de cláusula (${l.clauseReference})`
         : 'Alteração de cláusula';
+    case 'cadastral':
+      if (l.cadastralField === 'empenho') {
+        return l.commitment
+          ? `Vinculação do empenho ${l.commitment.number}/${l.commitment.year}`
+          : CADASTRAL_FIELDS.empenho;
+      }
+      if (l.cadastralField === 'razao_social' || l.cadastralField === 'nome_fantasia') {
+        return `${CADASTRAL_FIELDS[l.cadastralField]}: ${l.textAfter ?? '—'}`;
+      }
+      return l.cadastralField ? CADASTRAL_FIELDS[l.cadastralField] : CHANGE_LINE_NATURES.cadastral;
     default:
       return CHANGE_LINE_NATURES[l.nature];
   }

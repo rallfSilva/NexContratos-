@@ -91,7 +91,19 @@ export async function addIndexValue(_prev: FormState, fd: FormData): Promise<For
   const id = text(fd, 'indexId');
   const rate = text(fd, 'monthlyRate').trim();
   const number = text(fd, 'indexNumber').trim();
+  const values = formValues(fd);
+  delete values.arquivo;
   try {
+    const file = fd.get('arquivo');
+    let fileId: string | null = null;
+    if (file instanceof File && file.size > 0) {
+      const multipart = new FormData();
+      multipart.set('arquivo', file, file.name);
+      ({ fileId } = await api<{ fileId: string }>('/v1/adjustment-indices/files', {
+        method: 'POST',
+        body: multipart,
+      }));
+    }
     await api(`/v1/adjustment-indices/${enc(id)}/values`, {
       method: 'POST',
       body: JSON.stringify({
@@ -101,10 +113,78 @@ export async function addIndexValue(_prev: FormState, fd: FormData): Promise<For
         sourceReference: text(fd, 'sourceReference'),
         supersedesId: orNull(fd, 'supersedesId'),
         reason: orNull(fd, 'reason'),
+        fileId,
+      }),
+    });
+  } catch (error) {
+    return stateFromError(error, values);
+  }
+  redirect(`${BASE}/indices/${id}?ok=${text(fd, 'supersedesId') ? 'corrigido' : 'valor'}`);
+}
+
+// ------------------------------------------------------------- tipos, limites e fluxos
+
+/** "25,5" → "25.5" (percentual digitado em português). */
+const pctDecimal = (v: string) => v.trim().replace(/\./g, '').replace(',', '.');
+
+/** Tipo de alteração: nome, instrumento padrão, fundamento e situação, sempre com motivo. */
+export async function updateChangeType(_prev: FormState, fd: FormData): Promise<FormState> {
+  const id = text(fd, 'id');
+  try {
+    await api(`/v1/contract-change-types/${enc(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        name: text(fd, 'name'),
+        defaultInstrument: text(fd, 'defaultInstrument'),
+        legalBasis: orNull(fd, 'legalBasis'),
+        active: checked(fd, 'active'),
+        reason: text(fd, 'reason'),
       }),
     });
   } catch (error) {
     return stateFromError(error, formValues(fd));
   }
-  redirect(`${BASE}/indices/${id}?ok=${text(fd, 'supersedesId') ? 'corrigido' : 'valor'}`);
+  revalidatePath(BASE);
+  redirect(`${BASE}?aba=tipos&ok=tipo`);
+}
+
+/** Limites de acréscimo e supressão do regime, com motivo. */
+export async function updateLimitRule(_prev: FormState, fd: FormData): Promise<FormState> {
+  const id = text(fd, 'id');
+  try {
+    await api(`/v1/change-limit-rules/${enc(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        additionsPct: pctDecimal(text(fd, 'additionsPct')),
+        suppressionsPct: pctDecimal(text(fd, 'suppressionsPct')),
+        legalBasis: orNull(fd, 'legalBasis'),
+        reason: text(fd, 'reason'),
+      }),
+    });
+  } catch (error) {
+    return stateFromError(error, formValues(fd));
+  }
+  revalidatePath(BASE);
+  redirect(`${BASE}?aba=limites&ok=limite`);
+}
+
+/** Etapas do fluxo (JSON do editor), com motivo; a API confere a ordem e os perfis. */
+export async function updateWorkflowSteps(_prev: FormState, fd: FormData): Promise<FormState> {
+  const id = text(fd, 'id');
+  let steps: unknown = [];
+  try {
+    steps = JSON.parse(text(fd, 'steps') || '[]');
+  } catch {
+    steps = [];
+  }
+  try {
+    await api(`/v1/change-workflows/${enc(id)}/steps`, {
+      method: 'PUT',
+      body: JSON.stringify({ steps, reason: text(fd, 'reason') }),
+    });
+  } catch (error) {
+    return stateFromError(error, formValues(fd));
+  }
+  revalidatePath(BASE);
+  redirect(`${BASE}?aba=fluxos&ok=fluxo`);
 }

@@ -74,6 +74,7 @@ export default async function NewChangePage({
           types={options.types}
           items={options.items}
           units={options.units}
+          commitments={options.commitments}
           initial={{ requestedOn: todayIso() }}
           initialLines={[emptyLine()]}
           submitLabel="Registrar pedido"

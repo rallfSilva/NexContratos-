@@ -16,6 +16,8 @@ export interface LineDraft {
   description: string;
   effectsOn: string;
   requestedAmount: string;
+  cadastralField: string;
+  commitmentId: string;
 }
 
 export const emptyLine = (nature: ChangeLineNature = 'quantitativa'): LineDraft => ({
@@ -33,6 +35,8 @@ export const emptyLine = (nature: ChangeLineNature = 'quantitativa'): LineDraft 
   description: '',
   effectsOn: '',
   requestedAmount: '',
+  cadastralField: '',
+  commitmentId: '',
 });
 
 /** Nature padrão da primeira linha conforme a trilha do tipo escolhido. */
@@ -60,6 +64,8 @@ export const draftFromLine = (l: {
   description: string | null;
   effectsOn: string | null;
   requestedAmount: string | null;
+  cadastralField?: string | null;
+  commitment?: { id: string } | null;
 }): LineDraft => {
   const br = (v: string | null) => (v ?? '').replace('-', '').replace('.', ',');
   return {
@@ -77,5 +83,7 @@ export const draftFromLine = (l: {
     description: l.description ?? '',
     effectsOn: l.effectsOn ?? '',
     requestedAmount: br(l.requestedAmount),
+    cadastralField: l.cadastralField ?? '',
+    commitmentId: l.commitment?.id ?? '',
   };
 };

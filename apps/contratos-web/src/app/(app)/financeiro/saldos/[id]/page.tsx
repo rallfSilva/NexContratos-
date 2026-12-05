@@ -1,4 +1,4 @@
-import type { ContractFinance } from '@nexmind/contracts';
+import type { ContractFinance, RetroactiveDifference } from '@nexmind/contracts';
 import { buttonClass, Card, CardHeader, PageHeader, Stat, Table, Td, Th } from '@nexmind/ui';
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
@@ -31,10 +31,16 @@ const ROWS: [keyof ContractFinance['balance'], string, string?][] = [
 
 export default async function ContractBalancePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const result = await load(() =>
-    api<ContractFinance>(`/v1/contracts/${encodeURIComponent(id)}/finance`),
-  );
+  const [result, retro] = await Promise.all([
+    load(() => api<ContractFinance>(`/v1/contracts/${encodeURIComponent(id)}/finance`)),
+    load(() =>
+      api<{ items: RetroactiveDifference[]; totalAmount: string }>(
+        `/v1/finance/retroactive-differences?contractId=${encodeURIComponent(id)}`,
+      ),
+    ),
+  ]);
   if (result.error) return <Problem error={result.error} />;
+  const diffs = retro.data?.items ?? [];
   const f = result.data;
   const b = f.balance;
   const q = `contrato=${f.contract.id}`;
@@ -105,6 +111,56 @@ export default async function ContractBalancePage({ params }: { params: Promise<
           </ul>
         </Card>
       </div>
+      {diffs.length > 0 ? (
+        <Card className="mt-6">
+          <CardHeader
+            title="Diferenças retroativas"
+            description={`Reajuste, repactuação ou reequilíbrio com efeitos anteriores à formalização: ${formatMoney(retro.data!.totalAmount)} a cobrar por nota complementar da mesma medição.`}
+            action={
+              <Link href={`/financeiro/notas/nova?${q}`} className={buttonClass('secondary')}>
+                Registrar nota complementar
+              </Link>
+            }
+          />
+          <Table>
+            <thead>
+              <tr>
+                <Th>Medição</Th>
+                <Th>Instrumento</Th>
+                <Th>Item</Th>
+                <Th className="text-right">Preço anterior → novo</Th>
+                <Th className="text-right">Diferença</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {diffs.map((d) => (
+                <tr key={d.id}>
+                  <Td>
+                    {d.measurement.number}/{d.measurement.year}
+                    <span className="block text-xs text-fg-muted">
+                      {formatDate(d.measurement.periodStart)} a{' '}
+                      {formatDate(d.measurement.periodEnd)}
+                    </span>
+                  </Td>
+                  <Td>
+                    <Link
+                      href={`/contratos/instrumentos/${d.instrument.id}`}
+                      className="text-primary hover:underline"
+                    >
+                      {d.instrument.label}
+                    </Link>
+                  </Td>
+                  <Td>{d.itemDescription}</Td>
+                  <Td className="text-right tabular-nums">
+                    {formatMoney(d.previousUnitPrice)} → {formatMoney(d.newUnitPrice)}
+                  </Td>
+                  <Td className="text-right tabular-nums">{formatMoney(d.amount)}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </Card>
+      ) : null}
       <Card className="mt-6">
         <CardHeader
           title="Por exercício"

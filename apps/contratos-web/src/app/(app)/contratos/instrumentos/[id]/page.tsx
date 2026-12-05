@@ -1,4 +1,5 @@
 import {
+  CADASTRAL_FIELDS,
   CHANGE_STATUSES,
   INSTRUMENT_KINDS,
   INSTRUMENT_STATUSES,
@@ -132,7 +133,11 @@ function Preview({ p }: { p: InstrumentPreview }) {
           <DetailItem label="Retroativo estimado" value={money(p.retroactiveAmount)} />
         ) : null}
       </dl>
-      {p.termEntries.length + p.itemEntries.length + p.valueEntries.length > 0 ? (
+      {p.termEntries.length +
+        p.itemEntries.length +
+        p.valueEntries.length +
+        p.cadastralEntries.length >
+      0 ? (
         <Table>
           <caption className="sr-only">Lançamentos simulados</caption>
           <thead>
@@ -177,6 +182,19 @@ function Preview({ p }: { p: InstrumentPreview }) {
                 </Td>
                 <Td>{formatDay(e.effectiveOn)}</Td>
                 <Td className="text-right tabular-nums">{money(e.amount)}</Td>
+              </tr>
+            ))}
+            {p.cadastralEntries.map((e, i) => (
+              <tr key={`c${i}`}>
+                <Td>Cadastro</Td>
+                <Td>
+                  {CADASTRAL_FIELDS[e.field]}
+                  <span className="block text-xs text-fg-muted">
+                    {e.before ? `${e.before} → ${e.after}` : e.after}
+                  </span>
+                </Td>
+                <Td>—</Td>
+                <Td className="text-right">—</Td>
               </tr>
             ))}
           </tbody>

@@ -3,8 +3,11 @@ import {
   CHANGE_TEMPLATE_KINDS,
   CHANGE_TRACKS,
   type ChangeDocumentTemplate,
+  type ChangeLimitRule,
   type ChangeType,
   INSTRUMENT_KINDS,
+  LEGAL_REGIMES,
+  LIMIT_SCOPES,
   WORKFLOW_STEPS,
   type WorkflowTemplate,
 } from '@nexmind/contracts';
@@ -21,26 +24,35 @@ import {
 } from '@nexmind/ui';
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
+import { Flash } from '@/components/flash';
 import { Denied, Problem } from '@/components/problem';
 import { api } from '@/lib/api';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
-import { createIndex } from './actions';
+import { createIndex, updateChangeType, updateLimitRule, updateWorkflowSteps } from './actions';
 import { IndexCreateDialog } from './config-dialogs';
+import { LimitEditDialog, TypeEditDialog, WorkflowEditDialog } from './settings-dialogs';
 
 export const metadata = { title: 'Configurações das alterações · NexContratos' };
 
 const TABS = {
   tipos: 'Tipos de alteração',
   fluxos: 'Fluxos',
+  limites: 'Limites',
   modelos: 'Modelos de documento',
   indices: 'Índices de reajuste',
 } as const;
 type Tab = keyof typeof TABS;
 
+const OK: Record<string, string> = {
+  tipo: 'Tipo de alteração atualizado.',
+  limite: 'Limite atualizado.',
+  fluxo: 'Fluxo atualizado.',
+};
+
 const month = (iso: string | null) => (iso ? iso.slice(0, 7).split('-').reverse().join('/') : '—');
 
-async function TypesTab() {
+async function TypesTab({ configure }: { configure: boolean }) {
   const r = await load(() => api<{ items: ChangeType[] }>('/v1/contract-change-types'));
   if (r.error) return <Problem error={r.error} />;
   return (
@@ -57,6 +69,7 @@ async function TypesTab() {
             <Th>Instrumento padrão</Th>
             <Th>Fundamento</Th>
             <Th>Situação</Th>
+            {configure ? <Th className="sr-only">Ações</Th> : null}
           </tr>
         </thead>
         <tbody>
@@ -72,6 +85,11 @@ async function TypesTab() {
               <Td>
                 <Badge tone={t.active ? 'ok' : 'neutral'}>{t.active ? 'Ativo' : 'Inativo'}</Badge>
               </Td>
+              {configure ? (
+                <Td className="text-right">
+                  <TypeEditDialog action={updateChangeType} type={t} />
+                </Td>
+              ) : null}
             </tr>
           ))}
         </tbody>
@@ -80,9 +98,17 @@ async function TypesTab() {
   );
 }
 
-async function FlowsTab() {
-  const r = await load(() => api<{ items: WorkflowTemplate[] }>('/v1/change-workflows'));
+async function FlowsTab({ configure }: { configure: boolean }) {
+  const [r, roles] = await Promise.all([
+    load(() => api<{ items: WorkflowTemplate[] }>('/v1/change-workflows')),
+    configure
+      ? load(() => api<{ items: { code: string; name: string }[] }>('/v1/roles'))
+      : Promise.resolve(null),
+  ]);
   if (r.error) return <Problem error={r.error} />;
+  const roleOptions = (roles?.data?.items ?? []).map((x) => ({ code: x.code, name: x.name }));
+  const roleName = (code: string | null) =>
+    code ? (roleOptions.find((x) => x.code === code)?.name ?? code) : null;
   return (
     <div className="grid gap-6 md:grid-cols-2">
       {r.data.items.map((w) => (
@@ -90,6 +116,16 @@ async function FlowsTab() {
           <CardHeader
             title={`${CHANGE_TRACKS[w.track]}${w.isDefault ? '' : ` · ${w.name}`}`}
             description={w.isDefault ? 'Fluxo padrão da trilha' : w.name}
+            action={
+              configure ? (
+                <WorkflowEditDialog
+                  action={updateWorkflowSteps}
+                  template={w}
+                  roles={roleOptions}
+                  title={CHANGE_TRACKS[w.track]}
+                />
+              ) : undefined
+            }
           />
           <ol className="space-y-1 p-5 text-sm">
             {w.steps.map((s) => (
@@ -97,6 +133,7 @@ async function FlowsTab() {
                 {s.position}. {WORKFLOW_STEPS[s.stepCode]}
                 <span className="text-fg-muted">
                   {s.required ? '' : ' (opcional)'}
+                  {roleName(s.roleCode) ? ` · ${roleName(s.roleCode)}` : ''}
                   {s.dueDays ? ` · prazo de ${s.dueDays} dias` : ''}
                 </span>
               </li>
@@ -105,6 +142,52 @@ async function FlowsTab() {
         </Card>
       ))}
     </div>
+  );
+}
+
+async function LimitsTab({ configure }: { configure: boolean }) {
+  const r = await load(() => api<{ items: ChangeLimitRule[] }>('/v1/change-limit-rules'));
+  if (r.error) return <Problem error={r.error} />;
+  const regime = (code: string) => LEGAL_REGIMES[code as keyof typeof LEGAL_REGIMES] ?? code;
+  return (
+    <Card>
+      <CardHeader
+        title="Limites de acréscimo e supressão"
+        description="Percentuais sobre o valor inicial atualizado do contrato, por regime jurídico (art. 125 da Lei 14.133/2021). Mudanças exigem motivo e ficam na auditoria."
+      />
+      <Table>
+        <thead>
+          <tr>
+            <Th>Regime</Th>
+            <Th>Base</Th>
+            <Th className="text-right">Acréscimos</Th>
+            <Th className="text-right">Supressões</Th>
+            <Th>Fundamento</Th>
+            {configure ? <Th className="sr-only">Ações</Th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {r.data.items.map((l) => (
+            <tr key={l.id}>
+              <Td>{regime(l.legalRegime)}</Td>
+              <Td>{LIMIT_SCOPES[l.scope]}</Td>
+              <Td className="text-right tabular-nums">
+                {String(Number(l.additionsPct)).replace('.', ',')}%
+              </Td>
+              <Td className="text-right tabular-nums">
+                {String(Number(l.suppressionsPct)).replace('.', ',')}%
+              </Td>
+              <Td className="text-xs">{l.legalBasis ?? '—'}</Td>
+              {configure ? (
+                <Td className="text-right">
+                  <LimitEditDialog action={updateLimitRule} rule={l} />
+                </Td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </Card>
   );
 }
 
@@ -225,7 +308,7 @@ async function IndicesTab({ configure }: { configure: boolean }) {
 export default async function ChangeSettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ aba?: string }>;
+  searchParams: Promise<{ aba?: string; ok?: string }>;
 }) {
   const p = await searchParams;
   const me = await getMe();
@@ -242,8 +325,9 @@ export default async function ChangeSettingsPage({
       />
       <PageHeader
         title="Configurações das alterações"
-        description="Tipos, fluxos, modelos de documento e índices usados pela central."
+        description="Tipos, fluxos, limites, modelos de documento e índices usados pela central."
       />
+      <Flash message={p.ok ? (OK[p.ok] ?? null) : null} />
       <nav
         aria-label="Seções das configurações"
         className="mb-5 overflow-x-auto border-b border-line"
@@ -266,8 +350,9 @@ export default async function ChangeSettingsPage({
           ))}
         </ul>
       </nav>
-      {tab === 'tipos' ? <TypesTab /> : null}
-      {tab === 'fluxos' ? <FlowsTab /> : null}
+      {tab === 'tipos' ? <TypesTab configure={configure} /> : null}
+      {tab === 'fluxos' ? <FlowsTab configure={configure} /> : null}
+      {tab === 'limites' ? <LimitsTab configure={configure} /> : null}
       {tab === 'modelos' ? <TemplatesTab configure={configure} /> : null}
       {tab === 'indices' ? <IndicesTab configure={configure} /> : null}
     </>

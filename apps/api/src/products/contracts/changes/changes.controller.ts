@@ -150,6 +150,8 @@ const LINE_COLUMNS: [keyof ChangeLineInput, string][] = [
   ['description', 'description'],
   ['effectsOn', 'effects_on'],
   ['requestedAmount', 'requested_amount'],
+  ['cadastralField', 'cadastral_field'],
+  ['commitmentId', 'commitment_id'],
 ];
 
 /** Campos editáveis do procedimento enquanto aberto. */
@@ -1008,6 +1010,12 @@ export class ContractChangesController {
         select 1 from contracts.contract_items where id = ${itemId} and contract_id = ${contractId}`);
       if (!rows[0]) fieldError('lines', 'item deste contrato não encontrado');
     }
+    const commitments = [...new Set(lines.map((l) => l.commitmentId).filter(Boolean))] as string[];
+    for (const commitmentId of commitments) {
+      const { rows } = await tx.execute(sql`
+        select 1 from contracts.commitments where id = ${commitmentId} and contract_id = ${contractId}`);
+      if (!rows[0]) fieldError('lines', 'empenho deste contrato não encontrado');
+    }
   }
 
   private async insertLines(
@@ -1143,7 +1151,8 @@ export class ContractChangesController {
         l.approved_amount::text as approved_amount,
         l.approved_quantity_delta::text as approved_quantity_delta,
         l.approved_unit_price::text as approved_unit_price,
-        l.approved_term_ends::text as approved_term_ends,
+        l.approved_term_ends::text as approved_term_ends, l.cadastral_field, l.commitment_id,
+        cm.number as commitment_number, cm.year as commitment_year,
         case
           when l.nature in ('quantitativa', 'qualitativa') and l.quantity_delta is not null then
             round(l.quantity_delta * coalesce(
@@ -1156,6 +1165,7 @@ export class ContractChangesController {
         end as estimated_amount
       from contracts.contract_change_lines l
       left join contracts.contract_items ci on ci.tenant_id = l.tenant_id and ci.id = l.contract_item_id
+      left join contracts.commitments cm on cm.tenant_id = l.tenant_id and cm.id = l.commitment_id
       where l.change_id = ${id}
       order by l.position`);
     const lines: ChangeLine[] = lineRows.map((l) => ({
@@ -1191,6 +1201,14 @@ export class ContractChangesController {
       approvedQuantityDelta: l.approved_quantity_delta as string | null,
       approvedUnitPrice: l.approved_unit_price as string | null,
       approvedTermEnds: l.approved_term_ends as string | null,
+      cadastralField: l.cadastral_field as ChangeLine['cadastralField'],
+      commitment: l.commitment_id
+        ? {
+            id: l.commitment_id as string,
+            number: l.commitment_number as string,
+            year: l.commitment_year as number,
+          }
+        : null,
       estimatedAmount: l.estimated_amount as string | null,
     }));
 
