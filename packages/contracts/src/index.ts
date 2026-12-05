@@ -13,3 +13,4 @@ export * from './measurements.js';
 export * from './reports.js';
 export * from './finance.js';
 export * from './changes.js';
+export * from './price-registrations.js';
