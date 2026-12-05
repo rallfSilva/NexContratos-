@@ -1169,6 +1169,13 @@ export interface ContractPriceRegistrationResult {
   warnings: string[];
 }
 
+/** Vínculo atual do contrato com a ata (tela de contratação decorrente). */
+export interface ContractPriceRegistrationLink {
+  priceRegistration: { id: string; number: string; year: number; status: PrStatus } | null;
+  requestId: string | null;
+  items: { contractItemId: string; priceRegistrationItemId: string }[];
+}
+
 export interface PrDerivedContract {
   id: string;
   number: string;

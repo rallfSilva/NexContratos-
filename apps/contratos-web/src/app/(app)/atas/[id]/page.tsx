@@ -21,6 +21,9 @@ import {
   type PriceRegistrationDetail,
   type PrPartyBalance,
   type PrQuantityEntry,
+  type PrRequestListResult,
+  PR_REQUEST_STATUSES,
+  PR_REQUEST_TRACKS,
   type SupplierList,
 } from '@nexmind/contracts';
 import {
@@ -44,6 +47,7 @@ import { ReasonAction } from '@/components/reason-action';
 import { api } from '@/lib/api';
 import {
   PR_ITEM_STATUS_TONE,
+  PR_REQUEST_STATUS_TONE,
   PR_STATUS_ACTIONS,
   PR_STATUS_TONE,
   PR_SUPPLIER_STATUS_TONE,
@@ -78,6 +82,7 @@ const TABS = {
   participantes: 'Participantes',
   fornecedores: 'Fornecedores',
   itens: 'Itens e saldos',
+  pedidos: 'Pedidos',
   contratacoes: 'Contratações',
   documentos: 'Documentos',
   historico: 'Histórico',
@@ -234,6 +239,9 @@ export default async function RegistrationPage({
       {tab === 'participantes' ? <PartiesTab pr={pr} /> : null}
       {tab === 'fornecedores' ? <SuppliersTab pr={pr} /> : null}
       {tab === 'itens' ? <ItemsTab pr={pr} /> : null}
+      {tab === 'pedidos' ? (
+        <RequestsTab pr={pr} canCreate={can(me, 'contracts:pr_request:create')} />
+      ) : null}
       {tab === 'contratacoes' ? <ContractsTab pr={pr} /> : null}
       {tab === 'documentos' ? <DocumentsTab pr={pr} me={me} /> : null}
       {tab === 'historico' ? (
@@ -839,6 +847,98 @@ async function ItemsTab({ pr }: { pr: PriceRegistrationDetail }) {
         )}
       </Card>
     </div>
+  );
+}
+
+// ------------------------------------------------------------------------- pedidos
+type Gate = (pr: PriceRegistrationDetail) => boolean;
+const NEW_REQUESTS: { tipo: string; label: string; when: Gate }[] = [
+  {
+    tipo: 'adesao',
+    label: 'Pedir adesão',
+    when: (pr) => pr.role !== 'participante' && pr.allowsAccession,
+  },
+  { tipo: 'remanejamento', label: 'Remanejamento', when: (pr) => pr.role === 'gerenciador' },
+  { tipo: 'revisao', label: 'Revisão de preço', when: (pr) => pr.role === 'gerenciador' },
+  {
+    tipo: 'cancelamento',
+    label: 'Cancelamento de registro',
+    when: (pr) => pr.role === 'gerenciador',
+  },
+];
+
+async function RequestsTab({ pr, canCreate }: { pr: PriceRegistrationDetail; canCreate: boolean }) {
+  const result = await load(() =>
+    api<PrRequestListResult>(`/v1/pr-requests?priceRegistrationId=${pr.id}&pageSize=200`),
+  );
+  const open = pr.status === 'vigente';
+  const actions = canCreate && open ? NEW_REQUESTS.filter((n) => n.when(pr)) : [];
+  return (
+    <Card>
+      <CardHeader
+        title="Pedidos da ata"
+        description="Adesões, remanejamentos, revisões de preço e cancelamentos."
+        {...(actions.length
+          ? {
+              action: (
+                <div className="flex flex-wrap gap-2">
+                  {actions.map((a) => (
+                    <Link
+                      key={a.tipo}
+                      href={`/atas/${pr.id}/pedido?tipo=${a.tipo}`}
+                      className={buttonClass('secondary')}
+                    >
+                      {a.label}
+                    </Link>
+                  ))}
+                </div>
+              ),
+            }
+          : {})}
+      />
+      {result.error ? (
+        <Problem error={result.error} />
+      ) : result.data.items.length === 0 ? (
+        <EmptyState
+          title="Nenhum pedido"
+          {...(open ? {} : { description: 'Pedidos só se abrem com a ata vigente.' })}
+        />
+      ) : (
+        <Table data-testid="registration-requests">
+          <caption className="sr-only">Pedidos da ata</caption>
+          <thead>
+            <tr>
+              <Th>Pedido</Th>
+              <Th>Órgão</Th>
+              <Th>Data</Th>
+              <Th>Situação</Th>
+            </tr>
+          </thead>
+          <tbody>
+            {result.data.items.map((r) => (
+              <tr key={r.id}>
+                <Td>
+                  <Link
+                    href={`/atas/pedidos/${r.id}`}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {PR_REQUEST_TRACKS[r.track]} {r.number}/{r.year}
+                  </Link>
+                  <p className="line-clamp-1 text-xs text-fg-subtle">{r.description}</p>
+                </Td>
+                <Td>{r.partyName ?? '—'}</Td>
+                <Td className="tabular-nums">{formatDay(r.requestedOn)}</Td>
+                <Td>
+                  <Badge tone={PR_REQUEST_STATUS_TONE[r.status]}>
+                    {PR_REQUEST_STATUSES[r.status]}
+                  </Badge>
+                </Td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </Card>
   );
 }
 

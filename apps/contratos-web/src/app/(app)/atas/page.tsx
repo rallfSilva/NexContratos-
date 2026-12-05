@@ -79,11 +79,24 @@ export default async function RegistrationsPage({
         title="Atas de registro de preços"
         description="Atas que o órgão gerencia, das quais participa ou às quais aderiu, com saldos por item e por órgão."
         action={
-          can(me, 'contracts:price_registration:create') ? (
-            <Link href="/atas/novo" className={buttonClass('primary')}>
-              Nova ata
+          <div className="flex flex-wrap gap-2">
+            <Link href="/atas/pedidos" className={buttonClass('secondary')}>
+              Pedidos
             </Link>
-          ) : null
+            {can(me, 'contracts:price_registration:export') ? (
+              <Link href="/atas/relatorios" className={buttonClass('secondary')}>
+                Relatórios
+              </Link>
+            ) : null}
+            <Link href="/atas/configuracoes" className={buttonClass('secondary')}>
+              Configurações
+            </Link>
+            {can(me, 'contracts:price_registration:create') ? (
+              <Link href="/atas/novo" className={buttonClass('primary')}>
+                Nova ata
+              </Link>
+            ) : null}
+          </div>
         }
       />
       <Flash message={params.ok === 'excluida' ? 'Rascunho da ata excluído.' : null} />
@@ -277,6 +290,7 @@ function Panel({ data }: { data: PriceRegistrationOverview }) {
           value={data.openRequests}
           hint="Adesões, remanejamentos, revisões e cancelamentos"
           icon="tasks"
+          href="/atas/pedidos"
         />
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
