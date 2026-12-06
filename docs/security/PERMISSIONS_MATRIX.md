@@ -212,6 +212,20 @@ A migração `0020` aplica estas permissões aos perfis padrão dos órgãos exi
 
 Documento **sigiloso** só é visto por quem recebeu concessão nominal (pessoa, perfil ou unidade); `contracts:document:restricted` não alcança o sigiloso.
 
+## 3.7 Permissões da fase 10 (fluxo genérico, módulo `contracts.workflows`)
+
+A migração `0023` cria o módulo de plano `contracts.workflows` (decisão D9), liga o módulo onde a gestão documental já está e aplica estas permissões aos perfis padrão. **Decidir uma etapa não tem permissão própria**: exige estar designado na tarefa (a pessoa, alguém do perfil ou alguém da unidade, que assume a tarefa antes) e respeitar a segregação de funções.
+
+| Permissão                     | O que libera                                                              | Perfis padrão                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts:workflow:read`     | Consultar modelos, processos e as próprias tarefas                        | todos os perfis de negócio e consulta                                                                                                                                  |
+| `contracts:workflow:design`   | Criar modelos e publicar versões                                          | tenant_admin, contracts_office                                                                                                                                         |
+| `contracts:workflow:start`    | Iniciar análise de documento ou processo avulso                           | tenant_admin, contracts_office, contract_manager, procurement_agent, finance, legal, competent_authority, internal_control, fiscais técnico, setorial e administrativo |
+| `contracts:workflow:assign` ✎ | Encaminhar, suspender, retomar, prorrogar e atender complementação alheia | tenant_admin, contracts_office                                                                                                                                         |
+| `contracts:workflow:cancel` ✎ | Cancelar processo                                                         | tenant_admin, contracts_office                                                                                                                                         |
+
+Quem está com a tarefa também pode encaminhá-la; quem iniciou atende o pedido de complementação.
+
 ## 4. Segregação de funções (validada no servidor)
 
 Regras padrão, ativas por padrão e configuráveis por órgão em `sod_rules`. A validação compara o **usuário** que praticou o primeiro ato com quem tenta o segundo, no mesmo registro.
@@ -224,6 +238,7 @@ Regras padrão, ativas por padrão e configuráveis por órgão em `sod_rules`. 
 | `invoice_register_vs_settle`     | Registrar nota fiscal                                  | Liquidar a mesma nota                                                      |
 | `role_assign_self`               | —                                                      | Atribuir perfil a si mesmo                                                 |
 | `admin_vs_business`              | Ter `tenant_admin`                                     | Ter perfil de aprovação no mesmo órgão (alerta configurável, não bloqueio) |
+| `workflow_start_vs_decide`       | Iniciar processo do fluxo genérico                     | Aprovar ou rejeitar etapa de aprovação ou autorização do mesmo processo    |
 
 Toda tentativa bloqueada gera RFC 7807 `segregation-of-duties-violation` e registro em auditoria.
 

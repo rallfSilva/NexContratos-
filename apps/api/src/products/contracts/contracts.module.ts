@@ -2,6 +2,9 @@ import { ContractChangesController } from './changes/changes.controller';
 import { DocumentAccess } from './documents/document-access.service';
 import { DocumentSettingsController } from './documents/document-settings.controller';
 import { DocumentsController } from './documents/documents.controller';
+import { WorkflowDefinitionsController } from './workflows/workflow-definitions.controller';
+import { WorkflowEngine } from './workflows/workflow-engine.service';
+import { WorkflowInstancesController } from './workflows/workflow-instances.controller';
 import { DocumentsExtensions } from './documents/documents-extensions';
 import { GeneralDocumentsController } from './documents/general-documents.controller';
 import { DocumentProcessingController } from './documents/document-processing.controller';
@@ -108,6 +111,8 @@ import { SuppliersController } from './suppliers.controller';
     GeneralDocumentsController,
     DocumentProcessingController,
     DocumentRetentionController,
+    WorkflowDefinitionsController,
+    WorkflowInstancesController,
     DocumentSettingsController,
   ],
   providers: [
@@ -119,6 +124,7 @@ import { SuppliersController } from './suppliers.controller';
     PriceRegistrationAccess,
     DocumentAccess,
     DocumentsExtensions,
+    WorkflowEngine,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService],
 })
