@@ -9,7 +9,15 @@ import { type FormState, formValues, stateFromError } from '@/lib/form-state';
 
 function body(fd: FormData) {
   return {
-    ...texts(fd, ['name', 'acronym', 'uasgCode', 'siafiCode', 'phone', 'email'] as const),
+    ...texts(fd, [
+      'name',
+      'acronym',
+      'uasgCode',
+      'siafiCode',
+      'pncpUnitCode',
+      'phone',
+      'email',
+    ] as const),
     kind: text(fd, 'kind') as UnitInput['kind'],
     parentId: orNull(fd, 'parentId'),
     isManagingUnit: checked(fd, 'isManagingUnit'),

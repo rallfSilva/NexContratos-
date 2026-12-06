@@ -113,6 +113,8 @@ export const organizationalUnits = core.table(
     isManagingUnit: boolean().notNull().default(false),
     uasgCode: text(),
     siafiCode: text(),
+    /** Código da unidade no PNCP (`codigoUnidade`); sem ele, vale o da entidade. */
+    pncpUnitCode: text(),
     ...auditColumns,
     ...softDelete,
   },

@@ -186,7 +186,7 @@ export const externalAgencies = contracts.table(
   (t) => [
     unique('external_agencies_tenant_id_id_key').on(t.tenantId, t.id),
     unique('external_agencies_tenant_cnpj_key').on(t.tenantId, t.cnpj),
-    check('external_agencies_cnpj_check', sql`${t.cnpj} ~ '^[0-9]{14}$'`),
+    check('external_agencies_cnpj_check', sql`${t.cnpj} ~ '^[0-9A-Z]{12}[0-9]{2}$'`),
     check('external_agencies_sphere_check', sql`${t.sphere} in (${oneOf(AGENCY_SPHERES)})`),
     check('external_agencies_uf_check', sql`${t.uf} is null or ${t.uf} ~ '^[A-Z]{2}$'`),
     check('external_agencies_location_check', sql`${t.sphere} = 'federal' or ${t.uf} is not null`),

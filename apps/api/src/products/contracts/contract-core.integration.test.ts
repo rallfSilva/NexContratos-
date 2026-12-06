@@ -199,6 +199,9 @@ describe('cadastro completo', () => {
       legalItem: 'I',
       pncpControlNumber: '00000000000191-2-000123/2026',
       pncpUrl: 'https://pncp.gov.br/app/contratos/00000000000191/2026/123',
+      pncpPurchaseCnpj: '12.ABC.345/01DE-35',
+      pncpPurchaseYear: 2026,
+      pncpPurchaseSequence: 45,
       estimatedValue: '1100.00',
       baseDate: '2026-01-15',
       financialNotes: 'Pagamento mensal.',
@@ -227,6 +230,9 @@ describe('cadastro completo', () => {
       biddingModality: 'pregao',
       legalArticle: '28',
       pncpUrl: 'https://pncp.gov.br/app/contratos/00000000000191/2026/123',
+      pncpPurchaseCnpj: '12ABC34501DE35',
+      pncpPurchaseControlNumber: '12ABC34501DE35-1-000045/2026',
+      pncpAtaSequence: null,
       termQuantity: 12,
       termUnit: 'meses',
       extensionPossibility: 'a_avaliar',
@@ -270,6 +276,11 @@ describe('cadastro completo', () => {
     );
     expect(await fields({ termQuantity: 12 })).toContain('termUnit');
     expect(await fields({ pncpUrl: 'http://pncp.gov.br/x' })).toContain('pncpUrl');
+    expect(await fields({ pncpPurchaseCnpj: '00000000000191' })).toContain('pncpPurchaseYear');
+    expect(await fields({ pncpAtaSequence: 2 })).toContain('pncpAtaSequence');
+    expect(
+      await fields({ pncpPurchaseCnpj: '123', pncpPurchaseYear: 2026, pncpPurchaseSequence: 1 }),
+    ).toContain('pncpPurchaseCnpj');
   });
 });
 

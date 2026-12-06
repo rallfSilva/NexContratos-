@@ -423,7 +423,7 @@ export const invoices = contracts.table(
     ),
     check(
       'invoices_issuer_tax_id_format',
-      sql`${t.issuerTaxId} is null or ${t.issuerTaxId} ~ '^([0-9]{11}|[0-9]{14})$'`,
+      sql`${t.issuerTaxId} is null or ${t.issuerTaxId} ~ '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$'`,
     ),
     check(
       'invoices_amounts_check',

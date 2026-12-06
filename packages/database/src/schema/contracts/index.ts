@@ -283,6 +283,12 @@ export const contractRecords = contracts.table(
     legalItem: text(),
     pncpControlNumber: text(),
     pncpUrl: text(),
+    /** Contratação de origem no PNCP (cnpjCompra, anoCompra, sequencialCompra). */
+    pncpPurchaseCnpj: text(),
+    pncpPurchaseYear: integer(),
+    pncpPurchaseSequence: integer(),
+    /** Sequencial da ata no PNCP, só quando a contratação é por registro de preços. */
+    pncpAtaSequence: integer(),
     supplierRepresentativeId: uuid(),
     // Valores (o valor vigente vem do livro `contract_value_entries`)
     estimatedValue: numeric({ precision: 18, scale: 2 }),
@@ -365,6 +371,12 @@ export const contractRecords = contracts.table(
       sql`${t.legalRegime} in ('lei_14133', 'lei_8666', 'lei_10520', 'lei_13303', 'lei_12462', 'outro')`,
     ),
     check('contracts_pncp_url_format', sql`${t.pncpUrl} is null or ${t.pncpUrl} ~ '^https://'`),
+    check(
+      'contracts_pncp_purchase_check',
+      sql`(${t.pncpPurchaseCnpj} is null and ${t.pncpPurchaseYear} is null and ${t.pncpPurchaseSequence} is null and ${t.pncpAtaSequence} is null)
+        or (${t.pncpPurchaseCnpj} ~ '^[0-9A-Z]{12}[0-9]{2}$' and ${t.pncpPurchaseYear} between 1990 and 2200
+          and ${t.pncpPurchaseSequence} > 0 and (${t.pncpAtaSequence} is null or ${t.pncpAtaSequence} > 0))`,
+    ),
     check(
       'contracts_estimated_value_check',
       sql`${t.estimatedValue} is null or ${t.estimatedValue} >= 0`,

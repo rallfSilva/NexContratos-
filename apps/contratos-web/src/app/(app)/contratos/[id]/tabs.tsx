@@ -217,6 +217,11 @@ export function DataTab({ c }: { c: ContractDetail }) {
               dash(c.pncpControlNumber)
             )}
           </Item>
+          <Item label="Contratação no PNCP">
+            {c.pncpPurchaseControlNumber
+              ? `${c.pncpPurchaseControlNumber}${c.pncpAtaSequence ? ` · ata ${c.pncpAtaSequence}` : ''}`
+              : '—'}
+          </Item>
         </Facts>
       </Card>
       <Card>

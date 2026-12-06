@@ -121,6 +121,7 @@ export default async function UnitPage({
               <DetailItem label="Servidores lotados" value={u.memberCount} />
               <DetailItem label="UASG" value={u.uasgCode ?? '—'} />
               <DetailItem label="SIAFI / SIAFEM" value={u.siafiCode ?? '—'} />
+              <DetailItem label="Código PNCP" value={u.pncpUnitCode ?? '—'} />
               <DetailItem label="Telefone" value={u.phone ?? '—'} />
               <DetailItem label="E-mail" value={u.email ?? '—'} />
             </dl>

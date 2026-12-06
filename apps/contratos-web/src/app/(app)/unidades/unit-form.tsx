@@ -107,6 +107,11 @@ export function UnitForm({
           'Opcional; para unidades que compram pelo Compras.gov.br.',
         )}
         {field('siafiCode', 'Código SIAFI / SIAFEM')}
+        {field(
+          'pncpUnitCode',
+          'Código da unidade no PNCP',
+          'Opcional; sem ele, as publicações usam o código da entidade.',
+        )}
         <div className="flex items-start gap-3 sm:col-span-2">
           <input
             id="isManagingUnit"

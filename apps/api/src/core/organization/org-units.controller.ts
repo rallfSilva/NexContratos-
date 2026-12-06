@@ -30,6 +30,7 @@ interface UnitRow extends Record<string, unknown> {
   is_managing_unit: boolean;
   uasg_code: string | null;
   siafi_code: string | null;
+  pncp_unit_code: string | null;
   phone: string | null;
   email: string | null;
   status: string;
@@ -38,7 +39,7 @@ interface UnitRow extends Record<string, unknown> {
 
 const COLUMNS = sql`
   u.id, u.organization_id, o.name as organization, u.parent_id, u.kind, u.name, u.acronym,
-  u.is_managing_unit, u.uasg_code, u.siafi_code, u.phone, u.email, u.status,
+  u.is_managing_unit, u.uasg_code, u.siafi_code, u.pncp_unit_code, u.phone, u.email, u.status,
   (select count(*)::int from core.memberships m
    where m.tenant_id = u.tenant_id and m.organizational_unit_id = u.id
      and m.status in ('invited', 'active')) as member_count`;
@@ -54,6 +55,7 @@ const toUnit = (r: UnitRow): OrgUnit => ({
   isManagingUnit: r.is_managing_unit,
   uasgCode: r.uasg_code,
   siafiCode: r.siafi_code,
+  pncpUnitCode: r.pncp_unit_code,
   phone: r.phone,
   email: r.email,
   status: r.status,
@@ -85,6 +87,7 @@ const FIELD_COLUMNS: Record<string, string> = {
   isManagingUnit: 'is_managing_unit',
   uasgCode: 'uasg_code',
   siafiCode: 'siafi_code',
+  pncpUnitCode: 'pncp_unit_code',
   phone: 'phone',
   email: 'email',
 };
@@ -142,10 +145,10 @@ export class OrgUnitsController {
           sql`
           insert into core.organizational_units (
             tenant_id, organization_id, parent_id, kind, name, acronym, is_managing_unit,
-            uasg_code, siafi_code, phone, email, created_by, updated_by)
+            uasg_code, siafi_code, pncp_unit_code, phone, email, created_by, updated_by)
           values (${tenant.tenantId}, ${body.organizationId}, ${body.parentId ?? null}, ${body.kind},
             ${body.name}, ${body.acronym ?? null}, ${body.isManagingUnit}, ${body.uasgCode ?? null},
-            ${body.siafiCode ?? null}, ${body.phone ?? null}, ${body.email ?? null},
+            ${body.siafiCode ?? null}, ${body.pncpUnitCode ?? null}, ${body.phone ?? null}, ${body.email ?? null},
             ${tenant.userId}, ${tenant.userId})
           returning id`,
         )

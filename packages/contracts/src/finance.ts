@@ -321,7 +321,14 @@ const invoiceFields = {
   number: z.string().trim().min(1, 'informe o número').max(50),
   series: z.string().trim().max(10).default(''),
   accessKey: digits(50),
-  issuerTaxId: digits(14),
+  // CPF (11 dígitos) ou CNPJ, inclusive o alfanumérico (letras nas 12 primeiras posições).
+  issuerTaxId: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[^0-9a-zA-Z]/g, '').toUpperCase())
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional(),
   issuerMismatchReason: optionalText(1000),
   issuedOn: isoDate,
   receivedOn: isoDate,
@@ -366,8 +373,8 @@ const invoiceRefinements = <
         path: ['accessKey'],
       },
     )
-    .refine((v) => !v.issuerTaxId || [11, 14].includes(v.issuerTaxId.length), {
-      message: 'CNPJ (14 dígitos) ou CPF (11 dígitos)',
+    .refine((v) => !v.issuerTaxId || /^(\d{11}|[0-9A-Z]{12}\d{2})$/.test(v.issuerTaxId), {
+      message: 'CNPJ (14 posições) ou CPF (11 dígitos)',
       path: ['issuerTaxId'],
     })
     .refine((v) => !v.issuedOn || !v.receivedOn || v.receivedOn >= v.issuedOn, {

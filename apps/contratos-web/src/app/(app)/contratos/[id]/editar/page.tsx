@@ -75,6 +75,11 @@ export default async function EditContractPage({ params }: { params: Promise<{ i
             legalItem: c.legalItem,
             pncpControlNumber: c.pncpControlNumber,
             pncpUrl: c.pncpUrl,
+            pncpPurchaseCnpj: c.pncpPurchaseCnpj,
+            pncpPurchaseYear: c.pncpPurchaseYear === null ? null : String(c.pncpPurchaseYear),
+            pncpPurchaseSequence:
+              c.pncpPurchaseSequence === null ? null : String(c.pncpPurchaseSequence),
+            pncpAtaSequence: c.pncpAtaSequence === null ? null : String(c.pncpAtaSequence),
             globalValue: c.globalValue ?? '',
             estimatedValue: c.estimatedValue,
             baseDate: c.baseDate,
