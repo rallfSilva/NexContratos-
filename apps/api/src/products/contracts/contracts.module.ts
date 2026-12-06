@@ -6,6 +6,7 @@ import { WorkflowDefinitionsController } from './workflows/workflow-definitions.
 import { WorkflowEngine } from './workflows/workflow-engine.service';
 import { WorkflowInstancesController } from './workflows/workflow-instances.controller';
 import { MyTasksController } from './my-tasks/my-tasks.controller';
+import { GovernanceController } from './reports/governance.controller';
 import { ReportBuilderController } from './reports/report-builder.controller';
 import { ReportCenterController } from './reports/report-center.controller';
 import { DocumentsExtensions } from './documents/documents-extensions';
@@ -119,6 +120,7 @@ import { SuppliersController } from './suppliers.controller';
     MyTasksController,
     ReportCenterController,
     ReportBuilderController,
+    GovernanceController,
     DocumentSettingsController,
   ],
   providers: [
