@@ -5,6 +5,8 @@ import { AssistantController } from './ai/assistant.controller';
 import { AssistantService } from './ai/assistant.service';
 import { AnalysisController } from './ai/analysis.controller';
 import { AnalysisService } from './ai/analysis.service';
+import { DraftController } from './ai/draft.controller';
+import { DraftService } from './ai/draft.service';
 import { AttentionController } from './attention/attention.controller';
 import { AiService, aiProvidersFactory } from './ai/ai.service';
 import { DocumentAccess } from './documents/document-access.service';
@@ -142,6 +144,7 @@ import { SuppliersController } from './suppliers.controller';
     AiDocumentsController,
     AssistantController,
     AnalysisController,
+    DraftController,
     AttentionController,
   ],
   providers: [
@@ -160,6 +163,7 @@ import { SuppliersController } from './suppliers.controller';
     AiService,
     AssistantService,
     AnalysisService,
+    DraftService,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService, AiService],
 })

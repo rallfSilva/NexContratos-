@@ -138,7 +138,7 @@ export function verifyAnswer(
 }
 
 /** Resultado da ferramenta como o modelo o recebe: referências e dados, trecho delimitado. */
-function renderToolOutput(out: ToolOutput, refFor: (r: ToolRecord) => string): string {
+export function renderToolOutput(out: ToolOutput, refFor: (r: ToolRecord) => string): string {
   return JSON.stringify({
     fontes: out.records.map((r) => ({
       ref: refFor(r),
@@ -226,7 +226,7 @@ export class AssistantService {
     return rows[0] ? `Documento ${rows[0].protocol} (${rows[0].title})` : null;
   }
 
-  private async toolContext(tenant: TenantRequestContext): Promise<ToolContext> {
+  async toolContext(tenant: TenantRequestContext): Promise<ToolContext> {
     const { perms, modules, allowRestricted } = await this.tenantDb.run(tenant, async (tx) => {
       const perms = new Set(await this.access.permissionCodes(tx, tenant.membershipId));
       const { rows } = await tx.execute<{ code: string }>(sql`

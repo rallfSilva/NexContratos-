@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   check,
   customType,
+  date,
   foreignKey,
   halfvec,
   index,
@@ -257,5 +258,70 @@ export const aiAnalyses = contracts.table(
     check('ai_analyses_kind_check', sql`${t.kind} in (${oneOf(AI_ANALYSIS_KINDS)})`),
     check('ai_analyses_entity_check', sql`${t.entityType} in (${oneOf(AI_ANALYSIS_ENTITIES)})`),
     check('ai_analyses_status_check', sql`${t.status} in (${oneOf(AI_ANALYSIS_STATUSES)})`),
+  ],
+);
+
+export const AI_DRAFT_KINDS = [
+  'comunicacao_contratada',
+  'pedido_esclarecimento',
+  'resumo_alteracoes',
+  'relatorio_acompanhamento',
+] as const;
+
+/**
+ * Minuta elaborada com apoio de IA (fase 12, entrega 6). Fica sempre em estágio de minuta: o
+ * texto gerado é guardado como veio (`generated_body`), a pessoa edita `body`, e a exportação
+ * sai pela central de relatórios em PDF com a marca "MINUTA" e "elaborado com apoio de IA".
+ * Nada é assinado, enviado, protocolado ou publicado pelo sistema.
+ */
+export const aiDrafts = contracts.table(
+  'ai_drafts',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    kind: text().notNull(),
+    title: text().notNull(),
+    contractIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    periodStart: date({ mode: 'string' }),
+    periodEnd: date({ mode: 'string' }),
+    /** O que a pessoa pediu (orientação para a redação). */
+    guidance: text(),
+    generatedBody: text().notNull(),
+    body: text().notNull(),
+    /** Registros usados na redação (fontes conferidas). */
+    sources: jsonb()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    flags: jsonb()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    model: text(),
+    promptVersion: text().notNull(),
+    requestIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    version: integer().notNull().default(1),
+    membershipId: uuid()
+      .notNull()
+      .references(() => memberships.id),
+    createdBy: uuid().notNull(),
+    updatedBy: uuid(),
+    createdAt: tstz().defaultNow().notNull(),
+    updatedAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('ai_drafts_tenant_id_id_key').on(t.tenantId, t.id),
+    index('ai_drafts_created_idx').on(t.tenantId, t.createdAt),
+    check('ai_drafts_kind_check', sql`${t.kind} in (${oneOf(AI_DRAFT_KINDS)})`),
+    check('ai_drafts_title_check', sql`length(btrim(${t.title})) between 3 and 200`),
+    check('ai_drafts_body_check', sql`length(${t.body}) <= 100000`),
+    check(
+      'ai_drafts_period_check',
+      sql`${t.periodStart} is null or ${t.periodEnd} is null or ${t.periodEnd} >= ${t.periodStart}`,
+    ),
   ],
 );

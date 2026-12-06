@@ -597,3 +597,33 @@ describe('central de relatórios (fase 10)', () => {
     expect(html).toContain('Nenhum contrato no filtro.');
   }, 120_000);
 });
+
+describe('minuta com apoio de IA (fase 12)', () => {
+  it('monta o PDF com o texto revisado escapado, sem as marcas de citação, e a marca MINUTA', async () => {
+    let html = '';
+    const capture: ReportDeps['render'] = async (h, c2) => {
+      html = h;
+      return fakePdf(h, c2);
+    };
+    const r = await report('minuta_ia');
+    await su.query(`update contracts.report_issuances set filters = $2::jsonb where id = $1`, [
+      r.id,
+      JSON.stringify({
+        draftVersion: 2,
+        body: '## Assunto\n\nOcorrência <atraso> na entrega [F1].\n\n- Item um [F1, F2]\n- Item dois\n\nPrazo: [preencher: prazo]',
+        sources: [{ label: 'Contrato 014/2026 <merenda>' }],
+      }),
+    ]);
+    const out = await processReport(app.pool, deps(capture), { tenantId: norte, reportId: r.id });
+    expect(out.outcome).toBe('emitido');
+    expect(html).toContain('<div class="watermark">MINUTA</div>');
+    expect(html).toContain('apoio de IA');
+    expect(html).toContain('<h3>Assunto</h3>');
+    expect(html).toContain(`<p>Ocorrência ${esc('<atraso>')} na entrega.</p>`);
+    expect(html).toContain('<ul><li>Item um</li><li>Item dois</li></ul>');
+    expect(html).toContain('[preencher: prazo]');
+    expect(html).not.toContain('[F1');
+    expect(html).toContain(esc('Contrato 014/2026 <merenda>'));
+    expect(html).toContain('Inteligência &gt; Relatórios &gt; Conferir código');
+  });
+});

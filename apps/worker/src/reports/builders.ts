@@ -43,7 +43,8 @@ export interface ReportRequest {
     | ChangeReportKind
     | PrReportKind
     | GeneralReportKind
-    | 'minuta_documento';
+    | 'minuta_documento'
+    | 'minuta_ia';
   title: string;
   /** Obrigatório nos relatórios da fiscalização; opcional nos financeiros. */
   contract_id: string;
@@ -67,6 +68,12 @@ export interface ReportRequest {
     days?: number | null;
     documentIds?: string[] | null;
     instanceIds?: string[] | null;
+    /** Minuta com apoio de IA: texto revisado congelado no pedido. */
+    draftId?: string | null;
+    draftVersion?: number | null;
+    draftKind?: string | null;
+    body?: string | null;
+    sources?: { label: string }[] | null;
   };
   verification_code: string;
   created_by: string | null;
@@ -1234,6 +1241,69 @@ async function draftHtml(
   };
 }
 
+/** Texto da minuta (parágrafos, "## " título, "- " item) em HTML escapado, sem as marcas [F1]. */
+export function draftBodyHtml(body: string): string {
+  const clean = body.replace(/[ \t]?\[F\d+(?:\s*,\s*F\d+)*\]/g, '');
+  return clean
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      if (block.startsWith('## ')) return `<h3>${esc(block.slice(3).trim())}</h3>`;
+      const lines = block.split('\n');
+      if (lines.every((l) => /^\s*[-*] /.test(l))) {
+        return `<ul>${lines.map((l) => `<li>${esc(l.replace(/^\s*[-*] /, ''))}</li>`).join('')}</ul>`;
+      }
+      return `<p>${lines.map((l) => esc(l)).join('<br>')}</p>`;
+    })
+    .join('');
+}
+
+/**
+ * Minuta elaborada com apoio de IA (fase 12, entrega 6): o texto revisado pela pessoa vai
+ * congelado no pedido; o PDF sai com a marca "MINUTA", o aviso de apoio de IA e os registros
+ * usados. Nada é assinado nem enviado.
+ */
+async function aiDraftHtml(
+  client: PoolClient,
+  r: ReportRequest,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const org = await one<{ id: string | null }>(
+    client,
+    `select coalesce(
+       (select organization_id from contracts.contracts where id = $1),
+       (select id from core.organizations order by created_at limit 1)) as id`,
+    [r.contract_id],
+  );
+  const { head, tz } = await organizationHead(client, org.id, ctx);
+  const info: DocumentInfo = {
+    title: r.title,
+    subtitle: `Elaborado com apoio de IA · versão ${r.filters.draftVersion ?? 1} revisada por pessoa`,
+    verificationCode: r.verification_code,
+    issuedAt: ctx.now,
+    issuedBy: await issuerName(client, r.created_by),
+    timezone: tz,
+    verifyPath: 'Inteligência > Relatórios > Conferir código',
+    disclaimer:
+      'Minuta elaborada com apoio de inteligência artificial a partir dos registros do sistema e revisada por quem a emitiu. Sem valor de documento assinado; o documento oficial é o assinado e publicado.',
+    watermark: 'MINUTA',
+  };
+  const sources = (r.filters.sources ?? []).map((s) => esc(s.label));
+  const body =
+    `<div class="draft">${draftBodyHtml(r.filters.body ?? '')}</div>` +
+    (sources.length
+      ? section(
+          'Registros do sistema usados na redação',
+          `<ul>${sources.map((s) => `<li>${s}</li>`).join('')}</ul>`,
+        )
+      : '');
+  return {
+    html: documentHtml(head, info, body),
+    fileName: `${slugOf(r.title)}-${r.verification_code}.pdf`,
+  };
+}
+
 const slugOf = (title: string) =>
   title
     .normalize('NFD')
@@ -1252,6 +1322,7 @@ export async function buildReportHtml(
   if (r.kind.startsWith('alteracoes_')) return changeReportHtml(client, r, ctx);
   if (r.kind.startsWith('atas_')) return priceRegistrationReportHtml(client, r, ctx);
   if (r.kind === 'minuta_documento') return draftHtml(client, r, ctx);
+  if (r.kind === 'minuta_ia') return aiDraftHtml(client, r, ctx);
   if (r.kind in GENERAL_REPORT_KINDS) return generalReportHtml(client, r, ctx);
   const head = await contractHead(client, r.contract_id);
   const tz = head.timezone || 'America/Sao_Paulo';

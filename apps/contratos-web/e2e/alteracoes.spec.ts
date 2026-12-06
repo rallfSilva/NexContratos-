@@ -157,7 +157,7 @@ test('setor de contratos prepara, assina, formaliza e publica o termo aditivo', 
   await expect(flash(page, 'Publicação registrada.')).toBeVisible();
 
   // A minuta do termo mostra a prévia preenchida.
-  await page.getByRole('link', { name: 'Minuta' }).click();
+  await page.getByRole('link', { name: 'Minuta', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Minuta: Termo aditivo' })).toBeVisible();
   await expect(page.getByTitle('Prévia da minuta')).toBeVisible();
 });

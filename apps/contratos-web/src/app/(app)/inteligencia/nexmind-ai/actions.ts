@@ -1,10 +1,15 @@
 'use server';
 
-import type { AiAnalysisView, AiConversationSummary } from '@nexmind/contracts';
+import type {
+  AiAnalysisView,
+  AiConversationSummary,
+  AiDraftView,
+  ReportIssuance,
+} from '@nexmind/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
-import { type FormState, stateFromError } from '@/lib/form-state';
+import { type FormState, formValues, stateFromError } from '@/lib/form-state';
 
 const BASE = '/inteligencia/nexmind-ai';
 const CONTEXTS = ['contrato', 'ata', 'fornecedor', 'documento'];
@@ -92,4 +97,78 @@ export async function runAnalysis(_p: FormState, fd: FormData): Promise<FormStat
   }
   if (kind === 'extracao') revalidatePath(`/documentos/${entityId}`);
   redirect(`${BASE}/analises/${created.id}`);
+}
+
+const DRAFT_KINDS = [
+  'comunicacao_contratada',
+  'pedido_esclarecimento',
+  'resumo_alteracoes',
+  'relatorio_acompanhamento',
+];
+
+/** Pede a minuta ao NexMind AI e abre para revisão. */
+export async function createDraft(_p: FormState, fd: FormData): Promise<FormState> {
+  const values = formValues(fd);
+  const kind = String(fd.get('kind') ?? '');
+  const contractIds = fd
+    .getAll('contractIds')
+    .map(String)
+    .filter((id) => UUID.test(id));
+  if (!DRAFT_KINDS.includes(kind)) return { message: 'Escolha o tipo de minuta.', values };
+  if (contractIds.length === 0) return { message: 'Escolha o contrato.', values };
+  const opt = (k: string) => {
+    const v = String(fd.get(k) ?? '').trim();
+    return v ? { [k]: v } : {};
+  };
+  let created: AiDraftView;
+  try {
+    created = await api<AiDraftView>('/v1/ai/drafts', {
+      method: 'POST',
+      body: JSON.stringify({
+        kind,
+        contractIds,
+        ...opt('title'),
+        ...opt('periodStart'),
+        ...opt('periodEnd'),
+        ...opt('guidance'),
+      }),
+    });
+  } catch (error) {
+    return stateFromError(error, values);
+  }
+  redirect(`${BASE}/minutas/${created.id}`);
+}
+
+/** Grava a revisão da pessoa (nova versão). */
+export async function saveDraft(_p: FormState, fd: FormData): Promise<FormState> {
+  const values = formValues(fd);
+  const id = String(fd.get('id') ?? '');
+  if (!UUID.test(id)) return { message: 'Pedido inválido.' };
+  try {
+    await api<AiDraftView>(`/v1/ai/drafts/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({
+        title: String(fd.get('title') ?? ''),
+        body: String(fd.get('body') ?? ''),
+        version: Number(fd.get('version') ?? 0),
+      }),
+    });
+  } catch (error) {
+    return stateFromError(error, values);
+  }
+  revalidatePath(`${BASE}/minutas/${id}`);
+  redirect(`${BASE}/minutas/${id}?ok=salva`);
+}
+
+/** Exporta a versão salva em PDF pela central de relatórios. */
+export async function exportDraft(_p: FormState, fd: FormData): Promise<FormState> {
+  const id = String(fd.get('id') ?? '');
+  if (!UUID.test(id)) return { message: 'Pedido inválido.' };
+  let issued: ReportIssuance;
+  try {
+    issued = await api<ReportIssuance>(`/v1/ai/drafts/${id}/export`, { method: 'POST' });
+  } catch (error) {
+    return stateFromError(error, {});
+  }
+  redirect(`/inteligencia/relatorios/emissoes/${issued.id}?ok=pedido`);
 }
