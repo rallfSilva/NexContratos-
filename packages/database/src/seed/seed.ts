@@ -408,6 +408,7 @@ async function seedInstitutional(
   await tx.execute(sql`select contracts.seed_price_registration_defaults(${tenantId}::uuid)`);
   // Categorias documentais padrão e correspondência com os tipos (mesma função da migração 0020).
   await tx.execute(sql`select contracts.seed_document_categories(${tenantId}::uuid)`);
+  await tx.execute(sql`select contracts.seed_workflow_definitions(${tenantId}::uuid)`);
 
   // Usuários (identidade global), vínculos e perfis
   const membershipByEmail = new Map<string, string>();

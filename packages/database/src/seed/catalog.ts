@@ -18,6 +18,7 @@ export const CONTRACT_MODULES = [
   { code: 'contracts.amendments', name: 'Aditivos, apostilamentos e garantias', isPremium: false },
   { code: 'contracts.alerts', name: 'Alertas e tarefas', isPremium: false },
   { code: 'contracts.documents', name: 'Documentos e assinaturas', isPremium: false },
+  { code: 'contracts.workflows', name: 'Fluxos de trabalho', isPremium: false },
   { code: 'contracts.inspection', name: 'Fiscalização', isPremium: false },
   { code: 'contracts.inspection_mobile', name: 'Fiscalização mobile offline', isPremium: true },
   { code: 'contracts.finance', name: 'Financeiro', isPremium: false },
@@ -44,6 +45,7 @@ const ESSENTIAL: ContractModuleCode[] = [
 const PROFESSIONAL: ContractModuleCode[] = [
   ...ESSENTIAL,
   'contracts.documents',
+  'contracts.workflows',
   'contracts.inspection',
   'contracts.finance',
   'contracts.risks',
@@ -285,6 +287,36 @@ export const CONTRACTS_PERMISSIONS = [
     moduleCode: 'contracts.documents',
     description: 'Reprocessar a extração de texto e confirmar dados extraídos',
     requiresReason: false,
+  },
+  {
+    code: 'contracts:workflow:read',
+    moduleCode: 'contracts.workflows',
+    description: 'Consultar modelos, processos e tarefas do fluxo genérico',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:workflow:design',
+    moduleCode: 'contracts.workflows',
+    description: 'Criar e publicar versões dos modelos de fluxo',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:workflow:start',
+    moduleCode: 'contracts.workflows',
+    description: 'Iniciar análise de documento ou processo avulso',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:workflow:assign',
+    moduleCode: 'contracts.workflows',
+    description: 'Distribuir, encaminhar, suspender, retomar e prorrogar tarefas',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:workflow:cancel',
+    moduleCode: 'contracts.workflows',
+    description: 'Cancelar processo do fluxo genérico',
+    requiresReason: true,
   },
   {
     code: 'contracts:classification:manage',
@@ -849,11 +881,47 @@ const BASE_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   viewer: [...CONTRACTS_READ, ...INSPECTION_READ, ...FINANCE_READ],
 };
 
+const WORKFLOW_ALL: PermissionCode[] = [
+  'contracts:workflow:read',
+  'contracts:workflow:design',
+  'contracts:workflow:start',
+  'contracts:workflow:assign',
+  'contracts:workflow:cancel',
+];
+const WORKFLOW_PARTICIPANT: PermissionCode[] = [
+  'contracts:workflow:read',
+  'contracts:workflow:start',
+];
+/**
+ * Fluxo genérico (fase 10): o setor de contratos desenha, distribui e cancela; quem participa de
+ * processos inicia e acompanha; a consulta só lê. Decidir uma etapa vem da designação na tarefa.
+ * Mesma tabela da migração 0023.
+ */
+export const WORKFLOW_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  tenant_admin: WORKFLOW_ALL,
+  contracts_office: WORKFLOW_ALL,
+  ...Object.fromEntries(
+    [
+      'contract_manager',
+      'procurement_agent',
+      'finance',
+      'legal',
+      'competent_authority',
+      'internal_control',
+      'technical_inspector',
+      'sector_inspector',
+      'administrative_inspector',
+    ].map((r) => [r, WORKFLOW_PARTICIPANT]),
+  ),
+  viewer: ['contracts:workflow:read'],
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
   PRICE_REGISTRATION_ROLE_GRANTS,
   DOCUMENTS_ROLE_GRANTS,
+  WORKFLOW_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [
@@ -940,6 +1008,12 @@ export const DEFAULT_SOD_RULES = [
     code: 'pr_request_vs_decide',
     firstPermission: 'contracts:pr_request:create',
     secondPermission: 'contracts:pr_request:decide',
+    mode: 'block',
+  },
+  {
+    code: 'workflow_start_vs_decide',
+    firstPermission: 'contracts:workflow:start',
+    secondPermission: 'approve',
     mode: 'block',
   },
 ] as const;
