@@ -55,6 +55,8 @@ export interface ToolContext {
   /** Vetor da consulta (só a pergunta vai ao provedor); null faz busca por palavras. */
   embedQuery(text: string): Promise<{ vector: number[]; model: string } | null>;
   allowRestricted: boolean;
+  /** Corte de distância da busca por sentido. */
+  searchMaxDistance: number;
   myTasks(): Promise<MyTaskList>;
 }
 
@@ -707,6 +709,7 @@ const buscarDocumentos = {
         filters: { contractId, normative: input.somente_normativos || undefined },
         forModel: { allowRestricted: ctx.allowRestricted },
         limit: 8,
+        maxDistance: ctx.searchMaxDistance,
       });
       return {
         records: hits.map((h) => ({

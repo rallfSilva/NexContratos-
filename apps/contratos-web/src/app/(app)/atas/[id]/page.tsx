@@ -59,6 +59,7 @@ import { warningList } from '@/lib/finance-ui';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { can, getMe, type Me } from '@/lib/me';
+import { AskAiButton } from '@/components/ask-ai-button';
 import { HistoryList } from '../../fiscalizacao/history-list';
 import { prepareOperation } from '../../integracoes/pncp/actions';
 import {
@@ -162,6 +163,7 @@ export default async function RegistrationPage({
         action={
           canUpdate ? (
             <div className="flex flex-wrap gap-2">
+              <AskAiButton me={me} contextType="ata" contextId={pr.id} />
               <Link href={`/atas/${pr.id}/editar`} className={buttonClass('secondary')}>
                 Editar dados
               </Link>
@@ -201,7 +203,9 @@ export default async function RegistrationPage({
                 />
               ) : null}
             </div>
-          ) : null
+          ) : (
+            <AskAiButton me={me} contextType="ata" contextId={pr.id} />
+          )
         }
       />
       <Flash message={okMessage(query.ok)} />

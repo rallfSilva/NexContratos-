@@ -33,6 +33,7 @@ import { api } from '@/lib/api';
 import { formatAddress, formatDate, formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
+import { AskAiButton } from '@/components/ask-ai-button';
 import { supplierChildAction, updateSupplier } from '../actions';
 import { SupplierForm } from '../supplier-form';
 import { BankDialog, ContactDialog, DocumentDialog } from './registry-dialogs';
@@ -114,7 +115,11 @@ export default async function SupplierPage({
 
   return (
     <>
-      <PageHeader title={s.name} description={s.tradeName ?? PERSON_TYPES[s.personType]} />
+      <PageHeader
+        title={s.name}
+        description={s.tradeName ?? PERSON_TYPES[s.personType]}
+        action={<AskAiButton me={me} contextType="fornecedor" contextId={s.id} />}
+      />
       <Flash message={ok ? (OK[ok] ?? null) : null} />
 
       {s.documentAlerts.expired + s.documentAlerts.expiring > 0 ? (

@@ -13,6 +13,7 @@ Nenhum segredo vai para o repositório, para os logs ou para o navegador. Em des
 | `S3_ACCESS_KEY`, `S3_SECRET_KEY`                                 | API, worker            | Armazenamento de arquivos                                                                        |
 | `PNCP_TREINAMENTO_LOGIN`, `PNCP_TREINAMENTO_PASSWORD`            | **só worker**          | Credencial da plataforma no PNCP, ambiente de treinamento                                        |
 | `PNCP_PRODUCAO_LOGIN`, `PNCP_PRODUCAO_PASSWORD`                  | **só worker**          | Credencial da plataforma no PNCP, produção                                                       |
+| `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`                            | API, worker            | Chaves da plataforma para o NexMind AI (geração e embeddings), nível pago e sem uso para treino  |
 
 ## Chave de dados (`DATA_ENCRYPTION_*`)
 
@@ -27,3 +28,11 @@ Nenhum segredo vai para o repositório, para os logs ou para o navegador. Em des
 - O token de acesso fica em memória no worker e é renovado antes de vencer (cerca de 1 hora). Não é gravado em banco nem em log.
 - Sem as variáveis, a integração funciona até a autorização; o envio e o teste de conexão terminam como "pendente de credencial".
 - Para trocar a senha: atualize o cofre e reinicie o worker.
+
+## Chaves do NexMind AI
+
+- São da **plataforma NexMind** (decisão D1 da fase 12), nunca de um órgão. API (assistente, busca, análises, minutas) e worker (indexação) recebem as variáveis; o navegador nunca.
+- Não vão para banco, log nem registro de uso; `core.ai_requests` guarda só modelo, tokens, custo e ids das fontes.
+- Sem a chave, cada funcionalidade aparece como "serviço não configurado" e nenhuma chamada sai.
+- O simulador (`AI_*_PROVIDER=fake`) é recusado com `NODE_ENV=production`.
+- Para trocar a chave: atualize o cofre e reinicie API e worker. Guia completo em [NEXMIND_AI.md](../product/NEXMIND_AI.md).
