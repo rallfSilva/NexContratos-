@@ -205,7 +205,7 @@ describe('dados bancários', () => {
        from contracts.supplier_bank_accounts where id = $1`,
       [res.body.id],
     );
-    expect(rows[0].account_encrypted).toMatch(/^v1\./);
+    expect(rows[0].account_encrypted).toMatch(/^v2\.k1\./);
     expect(JSON.stringify(rows[0])).not.toContain('98765');
     expect(rows[0].account_last4).toBe('7654');
     expect(rows[0].is_primary).toBe(true);

@@ -307,6 +307,48 @@ export const CONTRACTS_PERMISSIONS = [
     requiresReason: false,
   },
   {
+    code: 'contracts:pncp:read',
+    moduleCode: 'contracts.pncp',
+    description: 'Consultar a situação das publicações no PNCP e o histórico',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pncp:configure',
+    moduleCode: 'contracts.pncp',
+    description: 'Configurar a integração com o PNCP, autorizações e correspondências',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pncp:consult',
+    moduleCode: 'contracts.pncp',
+    description: 'Consultar o PNCP e vincular a contratação de origem',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pncp:import',
+    moduleCode: 'contracts.pncp',
+    description: 'Importar contratos e atas já publicados no PNCP',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pncp:prepare',
+    moduleCode: 'contracts.pncp',
+    description: 'Preparar publicações e pedir autorização',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:pncp:authorize',
+    moduleCode: 'contracts.pncp',
+    description: 'Autorizar envio, retificação e reprocessamento no PNCP',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:pncp:delete',
+    moduleCode: 'contracts.pncp',
+    description: 'Autorizar exclusão de registro no PNCP',
+    requiresReason: true,
+  },
+  {
     code: 'contracts:workflow:read',
     moduleCode: 'contracts.workflows',
     description: 'Consultar modelos, processos e tarefas do fluxo genérico',
@@ -963,6 +1005,29 @@ export const REPORT_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   ),
 };
 
+/**
+ * Integração PNCP (fase 11): o setor de contratos prepara, autoriza e importa; a autoridade
+ * autoriza; a administração configura; gestor consulta; os demais acompanham. Mesma tabela da
+ * migração 0029.
+ */
+export const PNCP_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  tenant_admin: ['contracts:pncp:read', 'contracts:pncp:configure', 'contracts:pncp:consult'],
+  contracts_office: [
+    'contracts:pncp:read',
+    'contracts:pncp:consult',
+    'contracts:pncp:import',
+    'contracts:pncp:prepare',
+    'contracts:pncp:authorize',
+    'contracts:pncp:delete',
+  ],
+  competent_authority: ['contracts:pncp:read', 'contracts:pncp:authorize', 'contracts:pncp:delete'],
+  contract_manager: ['contracts:pncp:read', 'contracts:pncp:consult'],
+  internal_control: ['contracts:pncp:read'],
+  finance: ['contracts:pncp:read'],
+  legal: ['contracts:pncp:read'],
+  procurement_agent: ['contracts:pncp:read'],
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
@@ -970,6 +1035,7 @@ const GRANT_TABLES = [
   DOCUMENTS_ROLE_GRANTS,
   WORKFLOW_ROLE_GRANTS,
   REPORT_ROLE_GRANTS,
+  PNCP_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [
@@ -1062,6 +1128,12 @@ export const DEFAULT_SOD_RULES = [
     code: 'workflow_start_vs_decide',
     firstPermission: 'contracts:workflow:start',
     secondPermission: 'approve',
+    mode: 'block',
+  },
+  {
+    code: 'pncp_prepare_vs_authorize',
+    firstPermission: 'contracts:pncp:prepare',
+    secondPermission: 'contracts:pncp:authorize',
     mode: 'block',
   },
 ] as const;

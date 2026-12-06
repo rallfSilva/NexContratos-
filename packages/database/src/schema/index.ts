@@ -7,3 +7,4 @@ export * from './contracts/price-registrations.js';
 export * from './contracts/documents.js';
 export * from './contracts/workflows.js';
 export * from './contracts/report-builder.js';
+export * from './contracts/pncp.js';

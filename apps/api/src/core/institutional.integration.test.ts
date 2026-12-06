@@ -333,7 +333,7 @@ describe('usuários, convites e vínculos', () => {
       [email],
     );
     await owner.end();
-    expect(rows[0]!.cpf_encrypted).toMatch(/^v1\./);
+    expect(rows[0]!.cpf_encrypted).toMatch(/^v2\.k1\./);
     expect(rows[0]!.cpf_encrypted).not.toContain('52998224725');
     expect(rows[0]!.cpf_hash).toMatch(/^[0-9a-f]{64}$/);
   });
