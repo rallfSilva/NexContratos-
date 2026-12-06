@@ -111,6 +111,18 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:inspection:read',
         module: 'contracts.inspection',
       },
+      {
+        href: '/minhas-tarefas',
+        label: 'Minhas tarefas',
+        icon: 'tasks',
+      },
+      {
+        href: '/fluxos',
+        label: 'Fluxos de trabalho',
+        icon: 'clipboard',
+        permission: 'contracts:workflow:read',
+        module: 'contracts.workflows',
+      },
       soon('ordens-servico'),
     ],
   },
@@ -192,11 +204,43 @@ const GROUPS: { label: string; items: Entry[] }[] = [
   {
     label: 'Governança',
     items: [
-      ...['riscos', 'garantias', 'documentos'].map(soon),
+      {
+        href: '/documentos',
+        label: 'Gestão documental',
+        icon: 'folder',
+        permission: 'contracts:document:read',
+        module: 'contracts.documents',
+      },
+      {
+        href: '/documentos/repositorio',
+        label: 'Repositório de documentos',
+        icon: 'search',
+        permission: 'contracts:document:read',
+        module: 'contracts.documents',
+      },
+      { href: '/calendario', label: 'Calendário institucional', icon: 'clipboard' },
+      ...['riscos', 'garantias'].map(soon),
       { href: '/auditoria', label: 'Auditoria', icon: 'shield', permission: 'core:audit:read' },
     ],
   },
-  { label: 'Inteligência', items: ['relatorios', 'indicadores', 'nexmind-ai'].map(soon) },
+  {
+    label: 'Inteligência',
+    items: [
+      {
+        href: '/inteligencia/relatorios',
+        label: 'Central de relatórios',
+        icon: 'chart',
+        permission: 'contracts:report:read',
+      },
+      {
+        href: '/inteligencia/painel',
+        label: 'Painel de governança',
+        icon: 'gauge',
+        permission: 'contracts:report:read',
+      },
+      ...['indicadores', 'nexmind-ai'].map(soon),
+    ],
+  },
   {
     label: 'Administração',
     items: [

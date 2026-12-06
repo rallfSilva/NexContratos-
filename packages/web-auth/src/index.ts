@@ -206,8 +206,8 @@ export function createWebAuth(getOptions: () => WebAuthOptions) {
    * Resposta crua da API, para repassar arquivos ao navegador sem carregar tudo na memória.
    * 401 volta à entrada; os demais erros ficam com quem chamou.
    */
-  const apiStream = async (path: string): Promise<Response> => {
-    const res = await send(path);
+  const apiStream = async (path: string, init: RequestInit = {}): Promise<Response> => {
+    const res = await send(path, init);
     if (res.status === 401) redirect('/entrar?erro=sessao');
     return res;
   };

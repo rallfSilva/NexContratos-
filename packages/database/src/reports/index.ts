@@ -6,3 +6,4 @@ export * from './scope.js';
 export * from './builder.js';
 export * from './schedule.js';
 export * from './access.js';
+export * from './governance.js';
