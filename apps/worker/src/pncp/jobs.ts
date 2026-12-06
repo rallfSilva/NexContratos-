@@ -8,6 +8,9 @@ import { runHealthCheck } from './health.js';
 /** Agendador das tarefas periódicas do PNCP (um só, mesmo com várias réplicas). */
 export const PNCP_SCHEDULER = 'contracts-pncp-periodic';
 export const PNCP_TICK = 'contracts.pncp.tick';
+/** Conferência dos envios com resultado incerto (a cada 10 minutos). */
+export const PNCP_RECONCILE_SCHEDULER = 'contracts-pncp-reconcile';
+export const PNCP_RECONCILE = 'contracts.pncp.reconcile';
 
 export const PNCP_EVENTS = {
   healthCheck: 'contracts.pncp.health_check_requested',
@@ -36,8 +39,8 @@ export interface PncpJobDeps {
   logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   /** Processa uma operação autorizada (entrega 5); ausente, a operação fica na fila. */
   processOperation?: (job: { tenantId: string; operationId: string }) => Promise<unknown>;
-  /** Tarefa periódica: reconciliação e conferência de divergências (entrega 5). */
-  periodic?: () => Promise<unknown>;
+  /** Tarefa periódica: conferência dos envios incertos. */
+  reconcile?: () => Promise<unknown>;
 }
 
 export interface PncpJobData {
@@ -89,7 +92,12 @@ export async function handlePncpJob(
         const out = await refreshDomains(deps.pool, deps.client, environment);
         if (Object.keys(out.failed).length) deps.logger.warn(out, 'domínios do PNCP com falha');
       }
-      await deps.periodic?.();
+      await deps.reconcile?.();
+      return true;
+    }
+    case PNCP_RECONCILE: {
+      const done = await deps.reconcile?.();
+      if (done) deps.logger.info({ done }, 'envios incertos ao PNCP conferidos');
       return true;
     }
     default:
