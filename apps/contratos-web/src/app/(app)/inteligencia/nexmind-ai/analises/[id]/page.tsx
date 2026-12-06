@@ -1,5 +1,7 @@
 import {
   AI_ANALYSIS_KIND_LABELS,
+  ATTENTION_CATEGORY_LABELS,
+  ATTENTION_LEVEL_LABELS,
   AI_CLAUSE_THEME_LABELS,
   AI_SUMMARY_SECTION_LABELS,
   type AiAnalysisView,
@@ -16,6 +18,7 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
+import { acceptSuggestion } from '@/app/(app)/riscos/actions';
 import { runAnalysis } from '../../actions';
 
 export const metadata = { title: 'Análise · NexMind AI · NexContratos' };
@@ -94,6 +97,7 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
   if (res.error) return <Problem error={res.error} />;
   const a = res.data;
   const sources = new Map(a.sources.map((s) => [s.ref, s]));
+  const canAccept = can(me, 'contracts:attention:manage') && me.modules.includes('contracts.risks');
   const out = a.output;
   const entityHref =
     a.entityType === 'contrato' ? `/contratos/${a.entityId}` : `/documentos/${a.entityId}`;
@@ -285,6 +289,56 @@ export default async function AnalysisPage({ params }: { params: Promise<{ id: s
                 </Link>
               </p>
             </div>
+          </Card>
+        ) : null}
+
+        {out?.kind === 'pontos_atencao' ? (
+          <Card>
+            <CardHeader
+              title="Pontos de atenção sugeridos"
+              description="Sugestões da IA. Só viram ponto de atenção se alguém com permissão aceitar."
+            />
+            {out.suggestions.length === 0 ? (
+              <p className="p-5 text-sm text-fg-muted">Nenhuma sugestão com base nos trechos.</p>
+            ) : (
+              <ul className="divide-y divide-line text-sm">
+                {out.suggestions.map((s, n) => {
+                  const accepted = a.accepted.find((x) => x.index === n);
+                  return (
+                    <li key={n} className="space-y-2 px-5 py-4">
+                      <p className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium">{s.title}</span>
+                        <Badge tone="neutral">{ATTENTION_CATEGORY_LABELS[s.category]}</Badge>
+                        <Badge tone="warn">{ATTENTION_LEVEL_LABELS[s.level]}</Badge>
+                        <Badge tone="info">Confiança {s.confidence}</Badge>
+                      </p>
+                      <p>
+                        {s.text}
+                        <Refs refs={s.refs} sources={sources} />
+                      </p>
+                      {s.suggestion ? (
+                        <p className="text-fg-muted">Providência sugerida: {s.suggestion}</p>
+                      ) : null}
+                      {accepted ? (
+                        <Link
+                          href={`/riscos/${accepted.pointId}`}
+                          className="text-primary hover:underline"
+                        >
+                          Aceita: abrir o ponto de atenção
+                        </Link>
+                      ) : canAccept ? (
+                        <ActionForm
+                          action={acceptSuggestion}
+                          hidden={{ analysisId: a.id, index: String(n) }}
+                          submitLabel="Aceitar como ponto de atenção"
+                          variant="secondary"
+                        />
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </Card>
         ) : null}
 

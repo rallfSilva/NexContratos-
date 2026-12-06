@@ -193,7 +193,13 @@ export const aiMessages = contracts.table(
   ],
 );
 
-export const AI_ANALYSIS_KINDS = ['resumo', 'clausulas', 'comparacao', 'extracao'] as const;
+export const AI_ANALYSIS_KINDS = [
+  'resumo',
+  'clausulas',
+  'comparacao',
+  'extracao',
+  'pontos_atencao',
+] as const;
 export const AI_ANALYSIS_ENTITIES = ['contrato', 'documento'] as const;
 export const AI_ANALYSIS_STATUSES = ['concluida', 'falha'] as const;
 

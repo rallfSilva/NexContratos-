@@ -18,6 +18,7 @@ export const ANALYSIS_PROMPT_VERSIONS: Record<AiAnalysisKind, string> = {
   clausulas: 'clausulas-2026-12-06',
   comparacao: 'comparacao-2026-12-06',
   extracao: 'extracao-2026-12-06',
+  pontos_atencao: 'pontos-atencao-2026-12-06',
 };
 
 const BASE_RULES = `Você apoia servidores públicos na gestão e fiscalização de contratos de um órgão brasileiro. Responda em português do Brasil.
@@ -44,6 +45,9 @@ Tarefa: as diferenças entre duas versões já foram achadas pelo sistema e vêm
   extracao: `${BASE_RULES}
 
 Tarefa: sugerir campos para o cadastro, só dos tipos da lista: cnpj (14 dígitos), data (AAAA-MM-DD), valor (número com ponto decimal, ex.: 125000.00), processo (número do processo administrativo) e contrato (número do contrato, ex.: 001/2026). Para cada campo, diga o que ele é no documento em "rotulo" (ex.: "Data de assinatura", "Valor global"), copie em "trecho" a frase exata do texto onde aparece (sem alterar nenhuma palavra), a referência do trecho em "ref" e a confiança. Não sugira CPF nem dados de pessoas. Uma pessoa vai conferir cada sugestão antes de usar.`,
+  pontos_atencao: `${BASE_RULES}
+
+Tarefa: sugerir pontos de atenção para a gestão deste contrato a partir dos trechos do documento (T1, T2...) e das ocorrências da fiscalização (O1, O2...). Ponto de atenção é algo que pede acompanhamento ou providência do gestor: obrigação com prazo próximo ou sem acompanhamento, ocorrência que se repete, garantia ou documento exigido pelo contrato, cláusula que pede ação periódica (reajuste, repactuação, relatório). Não repita os pontos que já estão abertos (lista recebida). Para cada sugestão: título curto, categoria, nível, descrição com as referências em "refs", providência sugerida e confiança. No máximo 8 sugestões; sem base nos trechos, não sugira.`,
 };
 
 const citedItem = {
@@ -58,6 +62,14 @@ const citedItem = {
 
 const SUMMARY_SECTIONS = Object.keys(AI_SUMMARY_SECTION_LABELS) as AiSummarySection[];
 const CLAUSE_THEMES = Object.keys(AI_CLAUSE_THEME_LABELS) as AiClauseTheme[];
+const ATTENTION_CATEGORIES = [
+  'prazo',
+  'financeiro',
+  'execucao',
+  'documental',
+  'governanca',
+] as const;
+const ATTENTION_LEVELS = ['informativo', 'baixo', 'moderado', 'alto', 'critico'] as const;
 export const EXTRACTION_TYPES = ['cnpj', 'data', 'valor', 'processo', 'contrato'] as const;
 type ExtractionType = (typeof EXTRACTION_TYPES)[number];
 
@@ -135,6 +147,30 @@ export const ANALYSIS_SCHEMA: Record<AiAnalysisKind, Record<string, unknown>> = 
       },
     },
   },
+  pontos_atencao: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['sugestoes'],
+    properties: {
+      sugestoes: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['titulo', 'categoria', 'nivel', 'texto', 'refs', 'providencia', 'confianca'],
+          properties: {
+            titulo: { type: 'string' },
+            categoria: { type: 'string', enum: [...ATTENTION_CATEGORIES] },
+            nivel: { type: 'string', enum: [...ATTENTION_LEVELS] },
+            texto: { type: 'string' },
+            refs: { type: 'array', items: { type: 'string' } },
+            providencia: { type: 'string' },
+            confianca: { type: 'string', enum: ['alta', 'media', 'baixa'] },
+          },
+        },
+      },
+    },
+  },
 };
 
 const refs = z.array(z.string()).catch([]);
@@ -178,6 +214,22 @@ const PARSERS = {
         .nullable()
         .catch(null),
     ),
+  }),
+  pontos_atencao: z.object({
+    sugestoes: z
+      .array(
+        itemShape
+          .extend({
+            titulo: z.string().trim().min(3).max(200),
+            categoria: z.enum(ATTENTION_CATEGORIES),
+            nivel: z.enum(ATTENTION_LEVELS).catch('moderado'),
+            providencia: z.string().trim().max(1_000).catch(''),
+            confianca: z.enum(['alta', 'media', 'baixa']).catch('baixa'),
+          })
+          .nullable()
+          .catch(null),
+      )
+      .max(20),
   }),
 } as const;
 

@@ -351,6 +351,18 @@ export const CONTRACTS_PERMISSIONS = [
     requiresReason: true,
   },
   {
+    code: 'contracts:attention:read',
+    moduleCode: 'contracts.risks',
+    description: 'Ver pontos de atenção, no alcance de cada pessoa',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:attention:manage',
+    moduleCode: 'contracts.risks',
+    description: 'Assumir, tratar, resolver e descartar ponto de atenção, com justificativa',
+    requiresReason: true,
+  },
+  {
     code: 'contracts:ai:use',
     moduleCode: 'contracts.ai',
     description: 'Usar o assistente e as consultas do NexMind AI, no alcance de cada pessoa',
@@ -1072,6 +1084,22 @@ export const AI_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   internal_control: ['contracts:ai:use', 'contracts:ai:analyze'],
 };
 
+/**
+ * Pontos de atenção (fase 12, entrega 5): lê quem acompanha contratos; trata quem gere o contrato
+ * ou o financeiro. Mesma tabela da migração 0036.
+ */
+export const ATTENTION_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  competent_authority: ['contracts:attention:read'],
+  contract_manager: ['contracts:attention:read', 'contracts:attention:manage'],
+  technical_inspector: ['contracts:attention:read'],
+  sector_inspector: ['contracts:attention:read'],
+  administrative_inspector: ['contracts:attention:read'],
+  contracts_office: ['contracts:attention:read', 'contracts:attention:manage'],
+  finance: ['contracts:attention:read', 'contracts:attention:manage'],
+  legal: ['contracts:attention:read'],
+  internal_control: ['contracts:attention:read'],
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
@@ -1081,6 +1109,7 @@ const GRANT_TABLES = [
   REPORT_ROLE_GRANTS,
   PNCP_ROLE_GRANTS,
   AI_ROLE_GRANTS,
+  ATTENTION_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [

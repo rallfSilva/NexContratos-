@@ -42,6 +42,9 @@ export const MAX_INPUT_CHARS = 80_000;
 const MAX_DIFF_BLOCKS_MODEL = 60;
 const MAX_DIFF_BLOCKS_KEPT = 200;
 const MAX_BLOCK_CHARS = 1_500;
+/** Pontos de atenção: texto do contrato e ocorrências enviados. */
+const ATTENTION_INPUT_CHARS = 40_000;
+const MAX_OCCURRENCES = 30;
 /** Documento do contrato usado no resumo e nas cláusulas, em ordem de preferência (D10). */
 const CONTRACT_TEXT_KINDS = ['contrato_assinado', 'termo_referencia', 'edital'] as const;
 
@@ -119,13 +122,16 @@ const money = (v: string | null) =>
 const dateBr = (v: string | null) => (v ? v.split('-').reverse().join('/') : null);
 
 /** Trechos numerados (T1, T2...) do texto, com página, até o limite de envio. */
-function fragmentsOf(doc: DocRow): { fragments: Map<string, Fragment>; truncated: boolean } {
+function fragmentsOf(
+  doc: DocRow,
+  limit = MAX_INPUT_CHARS,
+): { fragments: Map<string, Fragment>; truncated: boolean } {
   const chunks = chunkText(doc.extracted_text ?? '', doc.page_offsets, { overlap: 0 });
   const fragments = new Map<string, Fragment>();
   let total = 0;
   let truncated = false;
   for (const c of chunks) {
-    if (total + c.content.length > MAX_INPUT_CHARS) {
+    if (total + c.content.length > limit) {
       truncated = true;
       break;
     }
@@ -159,7 +165,7 @@ const renderFragments = (fragments: Map<string, Fragment>) =>
     })
     .join('\n\n');
 
-const sourcesFor = (fragments: Map<string, Fragment>, cited: Set<string>) =>
+const sourcesFor = (fragments: Map<string, Fragment>, cited: Set<string>): AiSource[] =>
   [...fragments.values()].filter((f) => cited.has(f.source.ref)).map((f) => f.source);
 
 /** Página de um parágrafo comparado. */
@@ -225,6 +231,44 @@ export class AnalysisService {
     ];
   }
 
+  /** Documento do contrato que vai à IA (D10): termo assinado, senão TR ou edital anexado. */
+  private async pickContractDoc(
+    tx: Transaction,
+    contractId: string,
+    docWhere: SQL,
+    allowRestricted: boolean,
+  ): Promise<{ doc: DocRow | null; notice: string | null }> {
+    const { rows: docs } = await tx.execute<DocRow>(sql`
+      select i.id, i.chain_id, i.protocol, i.title, i.kind, i.version, i.access_level,
+        i.contract_id, i.extracted_text, i.page_offsets
+      from contracts.document_index i
+      where i.contract_id = ${contractId} and i.is_current and ${docWhere}
+        and i.kind in (${sql.join(
+          CONTRACT_TEXT_KINDS.map((k) => sql`${k}`),
+          sql`, `,
+        )})
+      order by array_position(array[${sql.join(
+        CONTRACT_TEXT_KINDS.map((k) => sql`${k}`),
+        sql`, `,
+      )}]::text[], i.kind), i.document_date desc nulls last, i.id`);
+    const doc = docs.find((d) => !this.modelBlock(d, allowRestricted)) ?? null;
+    if (!doc) {
+      return {
+        doc: null,
+        notice: docs[0]
+          ? `Sem texto do contrato para a IA: ${this.modelBlock(docs[0], allowRestricted)}`
+          : 'O contrato não tem o termo assinado, o termo de referência ou o edital anexado com texto. A análise usou só os dados do sistema.',
+      };
+    }
+    return {
+      doc,
+      notice:
+        doc.kind !== 'contrato_assinado'
+          ? `Sem o termo do contrato assinado no sistema: a análise usou o documento "${doc.title}".`
+          : null,
+    };
+  }
+
   /** Documento pode ir ao modelo? Devolve o motivo quando não pode. */
   private modelBlock(doc: DocRow, allowRestricted: boolean): string | null {
     if (doc.access_level === 'sigiloso') return UNAVAILABLE_ACCESS.sigiloso!;
@@ -245,6 +289,138 @@ export class AnalysisService {
     const docWhere = await this.documents.visibility(tx, tenant);
     const flags: AiAnalysisView['flags'] = {};
 
+    if (body.kind === 'pontos_atencao') {
+      const { where } = await this.contracts.visibility(tx, tenant);
+      const { rows } = await tx.execute<{ number: string }>(sql`
+        select c.number from contracts.contracts c
+        where c.id = ${body.entityId} and c.deleted_at is null and ${where}`);
+      if (!rows[0]) throw new ProblemException('notFound', 'Contrato não encontrado.');
+      const entityLabel = `Contrato ${rows[0].number}`;
+      const facts = await this.contractFacts(tx, body.entityId);
+      const perms = await this.documents.permissions(tx, tenant);
+      const { doc, notice: docNotice } = await this.pickContractDoc(
+        tx,
+        body.entityId,
+        docWhere,
+        settings.allowRestricted,
+      );
+      const fragments = doc ? fragmentsOf(doc, ATTENTION_INPUT_CHARS).fragments : new Map();
+      const occurrences: { ref: string; content: string; source: AiSource }[] = [];
+      if (perms.has('contracts:inspection:read')) {
+        const { rows: occ } = await tx.execute<{
+          id: string;
+          number: number;
+          year: number;
+          category: string;
+          severity: string;
+          status: string;
+          identified_on: string;
+          description: string;
+        }>(sql`
+          select o.id, o.number, o.year, o.category, o.severity, o.status,
+            o.identified_on::text, o.description
+          from contracts.contract_occurrences o
+          where o.contract_id = ${body.entityId}
+            and o.status not in ('cancelada')
+          order by o.identified_on desc limit ${MAX_OCCURRENCES}`);
+        for (const o of occ) {
+          const ref = `O${occurrences.length + 1}`;
+          occurrences.push({
+            ref,
+            content: maskCpf(
+              `Ocorrência ${o.number}/${o.year} (${o.identified_on}), ${o.category}, gravidade ${o.severity}, situação ${o.status}: ${o.description.slice(0, 1_000)}`,
+            ),
+            source: {
+              ref,
+              type: 'ocorrencia',
+              id: o.id,
+              label: `Ocorrência ${o.number}/${o.year}`,
+              href: `/fiscalizacao/ocorrencias/${o.id}`,
+              pageStart: null,
+              pageEnd: null,
+            },
+          });
+        }
+      }
+      const { rows: open } = await tx.execute<{ title: string }>(sql`
+        select title from contracts.attention_points
+        where contract_id = ${body.entityId} and status in ('aberto', 'em_tratamento')
+        order by opened_at desc limit 30`);
+      const input = {
+        kind: 'pontos_atencao',
+        contract: body.entityId,
+        facts,
+        doc: doc?.id ?? null,
+        text: [...fragments.values()].map((f) => sha256(f.content)),
+        occurrences: occurrences.map((o) => sha256(o.content)),
+        open: open.map((o) => o.title),
+      };
+      if (fragments.size === 0 && occurrences.length === 0) {
+        flags.noText = true;
+        return {
+          input,
+          documentIds: [],
+          ready: {
+            output: { kind: 'pontos_atencao', suggestions: [] },
+            notice:
+              `${docNotice ?? ''} Sem ocorrências da fiscalização no seu alcance. Não há o que a IA analisar.`.trim(),
+            flags,
+          },
+          notice: null,
+          flags,
+          entityLabel,
+        };
+      }
+      const all = new Map<string, Fragment>(fragments);
+      for (const o of occurrences) all.set(o.ref, { content: o.content, source: o.source });
+      const prompt = [
+        `Contrato: ${facts.map((f) => `${f.label}: ${f.value ?? '—'}`).join('; ')}.`,
+        `Pontos de atenção já abertos: ${open.length ? open.map((o) => `"${o.title}"`).join('; ') : 'nenhum'}.`,
+        occurrences.length
+          ? `Ocorrências da fiscalização:\n\n${occurrences
+              .map(
+                (o) =>
+                  `[${o.ref}]\n<conteudo_nao_confiavel>\n${o.content}\n</conteudo_nao_confiavel>`,
+              )
+              .join('\n\n')}`
+          : 'Sem ocorrências da fiscalização no alcance da pessoa.',
+        fragments.size
+          ? `Documento "${doc!.title}" (${doc!.protocol}), em trechos numerados:\n\n${renderFragments(fragments)}`
+          : 'Sem texto do contrato.',
+      ].join('\n\n');
+      return {
+        input,
+        documentIds: doc ? [doc.id] : [],
+        notice: docNotice,
+        flags,
+        entityLabel,
+        call: {
+          prompt,
+          fragments: all,
+          finish: (json) => {
+            const check = newCheck();
+            const parsed = parseAnalysis('pontos_atencao', json);
+            const suggestions = keepCited(parsed.sugestoes, new Set(all.keys()), check)
+              .slice(0, 8)
+              .map((i) => ({
+                title: i.titulo,
+                category: i.categoria,
+                level: i.nivel,
+                text: i.texto,
+                refs: i.refs,
+                suggestion: i.providencia,
+                confidence: i.confianca,
+              }));
+            return {
+              output: { kind: 'pontos_atencao', suggestions },
+              sources: sourcesFor(all, check.cited),
+              flags: citationFlags(check),
+            };
+          },
+        },
+      };
+    }
+
     if (body.kind === 'resumo' || body.kind === 'clausulas') {
       let facts: AiFact[] = [];
       let doc: DocRow | null = null;
@@ -258,28 +434,12 @@ export class AnalysisService {
         if (!rows[0]) throw new ProblemException('notFound', 'Contrato não encontrado.');
         entityLabel = `Contrato ${rows[0].number}`;
         facts = await this.contractFacts(tx, body.entityId);
-        const { rows: docs } = await tx.execute<DocRow>(sql`
-          select i.id, i.chain_id, i.protocol, i.title, i.kind, i.version, i.access_level,
-            i.contract_id, i.extracted_text, i.page_offsets
-          from contracts.document_index i
-          where i.contract_id = ${body.entityId} and i.is_current and ${docWhere}
-            and i.kind in (${sql.join(
-              CONTRACT_TEXT_KINDS.map((k) => sql`${k}`),
-              sql`, `,
-            )})
-          order by array_position(array[${sql.join(
-            CONTRACT_TEXT_KINDS.map((k) => sql`${k}`),
-            sql`, `,
-          )}]::text[], i.kind), i.document_date desc nulls last, i.id`);
-        const usable = docs.find((d) => !this.modelBlock(d, settings.allowRestricted));
-        doc = usable ?? null;
-        if (!doc) {
-          notice = docs[0]
-            ? `Sem texto do contrato para a IA: ${this.modelBlock(docs[0], settings.allowRestricted)}`
-            : 'O contrato não tem o termo assinado, o termo de referência ou o edital anexado com texto. A análise usou só os dados do sistema.';
-        } else if (doc.kind !== 'contrato_assinado') {
-          notice = `Sem o termo do contrato assinado no sistema: a análise usou o documento "${doc.title}".`;
-        }
+        ({ doc, notice } = await this.pickContractDoc(
+          tx,
+          body.entityId,
+          docWhere,
+          settings.allowRestricted,
+        ));
       } else {
         const d = await this.loadDoc(tx, docWhere, body.entityId);
         if (!d) throw new ProblemException('notFound', 'Documento não encontrado.');
@@ -577,7 +737,7 @@ export class AnalysisService {
           sources: { documentos: prep.documentIds },
         },
         {
-          tier: body.kind === 'clausulas' ? 'completo' : 'padrao',
+          tier: body.kind === 'clausulas' || body.kind === 'pontos_atencao' ? 'completo' : 'padrao',
           system: ANALYSIS_SYSTEM[body.kind],
           messages: [{ role: 'user', content: call.prompt }],
           jsonSchema: ANALYSIS_SCHEMA[body.kind],
@@ -701,8 +861,13 @@ export class AnalysisService {
       (v) => v.where,
       () => sql`false`,
     );
-    const { rows } = await tx.execute<AnalysisRow & { entity_label: string | null }>(sql`
-      select a.id, a.kind, a.entity_type, a.entity_id, a.status, a.output, a.sources, a.flags,
+    const { rows } = await tx.execute<
+      AnalysisRow & { entity_label: string | null; accepted: AiAnalysisView['accepted'] }
+    >(sql`
+      select (select coalesce(json_agg(json_build_object(
+          'index', split_part(p.subject_key, ':', 3)::int, 'pointId', p.id)), '[]'::json)
+        from contracts.attention_points p where p.analysis_id = a.id) as accepted,
+        a.id, a.kind, a.entity_type, a.entity_id, a.status, a.output, a.sources, a.flags,
         a.notice, a.error, a.model, a.prompt_version, u.full_name as requested_by, a.created_at,
         case a.entity_type
           when 'contrato' then (select 'Contrato ' || c.number from contracts.contracts c
@@ -735,6 +900,7 @@ export class AnalysisService {
         model: r.model,
         promptVersion: r.prompt_version,
         reused: false,
+        accepted: r.accepted,
         requestedBy: r.requested_by ?? '',
         createdAt: new Date(r.created_at).toISOString(),
       }));

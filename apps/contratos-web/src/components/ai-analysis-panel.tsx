@@ -34,13 +34,18 @@ export async function AiAnalysisPanel({
   );
   const kinds: AiAnalysisKind[] =
     entityType === 'contrato'
-      ? ['resumo', 'clausulas']
+      ? [
+          'resumo',
+          'clausulas',
+          ...(me.modules.includes('contracts.risks') ? (['pontos_atencao'] as const) : []),
+        ]
       : ['resumo', 'clausulas', ...(canCompare ? (['comparacao'] as const) : []), 'extracao'];
   const labels: Record<AiAnalysisKind, string> = {
     resumo: 'Resumir',
     clausulas: 'Cláusulas por tema',
     comparacao: 'Comparar com a versão anterior',
     extracao: 'Sugerir campos',
+    pontos_atencao: 'Sugerir pontos de atenção',
   };
   const done = list.error ? [] : list.data;
   return (

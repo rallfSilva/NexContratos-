@@ -282,6 +282,15 @@ A IA nunca amplia o acesso: cada ferramenta e cada trecho enviado passa pelas me
 
 Análises (`contracts:ai:analyze`, entrega 4): resumo, cláusulas por tema, comparação de versões e sugestão de campos. A análise registrada só aparece a quem ainda vê o contrato ou documento **e** todos os documentos cujo texto foi usado. A comparação é feita por algoritmo; a IA só resume os blocos. Campo sugerido pela IA entra como "Sugestão da IA" e só vale depois de confirmado, corrigido ou descartado por quem tem `contracts:document:manage`; o valor sugerido, o trecho e a página não mudam (gatilho `contracts.document_field_guard`).
 
+### Pontos de atenção (fase 12, módulo `contracts.risks`)
+
+| Permissão                    | Perfis com a permissão por padrão                                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `contracts:attention:read`   | autoridade, gestor, fiscais (técnico, setorial, administrativo), contratos, financeiro, jurídico, controle interno |
+| `contracts:attention:manage` | gestor, contratos, financeiro                                                                                      |
+
+Não dependem do NexMind AI: a rotina diária abre, atualiza e encerra os pontos por regra e projeção. O alcance é o do contrato; ponto de certidão segue a leitura de fornecedores (`contracts:supplier:read`) e ponto de carteira (concentração de vencimentos) só aparece para quem vê todos os contratos. Descartar exige justificativa; ponto encerrado não muda de situação (gatilho `contracts.attention_point_guard`) e o histórico é só inserção. Sugestão da IA só vira ponto quando alguém com `contracts:attention:manage` aceita.
+
 ## 5. Escopo NexMind (Painel de plataforma)
 
 Separado do escopo dos órgãos: outro cliente OIDC (`admin`), outra tabela (`platform_users`), rotas `/v1/platform/*` e guard próprio. Nenhum perfil de órgão alcança essas rotas, e nenhum perfil de plataforma lê dados de negócio de um órgão sem acesso de suporte.
