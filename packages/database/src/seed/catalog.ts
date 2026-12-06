@@ -119,6 +119,11 @@ export const CORE_PERMISSIONS = [
   },
   { code: 'core:access_log:read', description: 'Consultar logs de acesso', requiresReason: false },
   {
+    code: 'core:holiday:manage',
+    description: 'Cadastrar feriados, pontos facultativos e dias sem expediente do órgão',
+    requiresReason: false,
+  },
+  {
     code: 'core:notification:read',
     description: 'Ver as próprias notificações',
     requiresReason: false,
@@ -249,6 +254,36 @@ export const CONTRACTS_PERMISSIONS = [
     code: 'contracts:document:manage',
     moduleCode: 'contracts.core',
     description: 'Incluir, substituir e cancelar documentos do contrato',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:document:review',
+    moduleCode: 'contracts.documents',
+    description: 'Submeter documentos à análise e registrar parecer quando designado',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:document:restricted',
+    moduleCode: 'contracts.documents',
+    description: 'Ver documentos de acesso restrito do órgão',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:document:archive',
+    moduleCode: 'contracts.documents',
+    description: 'Arquivar e desarquivar documentos',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:document:retention',
+    moduleCode: 'contracts.documents',
+    description: 'Configurar categorias, temporalidade e listagens de eliminação',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:document:process',
+    moduleCode: 'contracts.documents',
+    description: 'Reprocessar a extração de texto e confirmar dados extraídos',
     requiresReason: false,
   },
   {
@@ -734,9 +769,35 @@ export const PRICE_REGISTRATION_ROLE_GRANTS: Record<string, PermissionCode[]> = 
 };
 
 /**
+ * Gestão documental (fase 10): o setor de contratos organiza, arquiva e confere a extração; quem
+ * instrui processos analisa documentos; autoridade e controle interno veem os restritos.
+ */
+/** Mesma tabela da migração 0020 (aplicada aos perfis dos órgãos existentes). */
+export const DOCUMENTS_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  tenant_admin: [
+    'contracts:document:restricted',
+    'contracts:document:archive',
+    'contracts:document:retention',
+    'contracts:document:process',
+  ],
+  contracts_office: [
+    'contracts:document:review',
+    'contracts:document:restricted',
+    'contracts:document:archive',
+    'contracts:document:process',
+  ],
+  contract_manager: ['contracts:document:review'],
+  procurement_agent: ['contracts:document:review'],
+  finance: ['contracts:document:review'],
+  legal: ['contracts:document:review'],
+  competent_authority: ['contracts:document:restricted'],
+  internal_control: ['contracts:document:restricted'],
+};
+
+/**
  * Permissões contratuais de cada perfil padrão. A migração 0003 aplica a mesma tabela aos perfis
  * dos órgãos já existentes, a 0004 acrescenta as da fase 03, a 0006 as da fase 04, a 0009 as da
- * fase 05, a 0010 as da fase 06, a 0012 as da fase 07 e a 0017 as da fase 08; mantenha-as iguais.
+ * fase 05, a 0010 as da fase 06, a 0012 as da fase 07, a 0017 as da fase 08 e a 0020 as da fase 10; mantenha-as iguais.
  */
 const BASE_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   tenant_admin: [
@@ -788,7 +849,12 @@ const BASE_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   viewer: [...CONTRACTS_READ, ...INSPECTION_READ, ...FINANCE_READ],
 };
 
-const GRANT_TABLES = [BASE_ROLE_GRANTS, CHANGES_ROLE_GRANTS, PRICE_REGISTRATION_ROLE_GRANTS];
+const GRANT_TABLES = [
+  BASE_ROLE_GRANTS,
+  CHANGES_ROLE_GRANTS,
+  PRICE_REGISTRATION_ROLE_GRANTS,
+  DOCUMENTS_ROLE_GRANTS,
+];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [
     role,
