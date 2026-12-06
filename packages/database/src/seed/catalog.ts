@@ -51,6 +51,8 @@ const PROFESSIONAL: ContractModuleCode[] = [
   'contracts.risks',
   'contracts.pncp',
   'contracts.supplier_portal',
+  // Premium no plano fictício para o NexMind AI aparecer no ambiente de desenvolvimento.
+  'contracts.ai',
 ];
 
 /** Planos claramente fictícios, só para desenvolvimento (decisão F3 de 01/12/2026). */
@@ -347,6 +349,30 @@ export const CONTRACTS_PERMISSIONS = [
     moduleCode: 'contracts.pncp',
     description: 'Autorizar exclusão de registro no PNCP',
     requiresReason: true,
+  },
+  {
+    code: 'contracts:ai:use',
+    moduleCode: 'contracts.ai',
+    description: 'Usar o assistente e as consultas do NexMind AI, no alcance de cada pessoa',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:ai:analyze',
+    moduleCode: 'contracts.ai',
+    description: 'Pedir análise de contrato, comparação e extração com IA',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:ai:draft',
+    moduleCode: 'contracts.ai',
+    description: 'Gerar minutas com apoio de IA',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:ai:configure',
+    moduleCode: 'contracts.ai',
+    description: 'Configurar o NexMind AI no órgão: funcionalidades, limites, retenção e termo',
+    requiresReason: false,
   },
   {
     code: 'contracts:workflow:read',
@@ -1028,6 +1054,24 @@ export const PNCP_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   procurement_agent: ['contracts:pncp:read'],
 };
 
+/**
+ * NexMind AI (fase 12): usa quem já acompanha contratos, sempre no próprio alcance; analisa quem
+ * gere ou controla; redige minutas quem as assina no dia a dia; a administração configura. Mesma
+ * tabela da migração 0032.
+ */
+export const AI_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  tenant_admin: ['contracts:ai:configure'],
+  competent_authority: ['contracts:ai:use'],
+  contract_manager: ['contracts:ai:use', 'contracts:ai:analyze', 'contracts:ai:draft'],
+  technical_inspector: ['contracts:ai:use', 'contracts:ai:draft'],
+  sector_inspector: ['contracts:ai:use', 'contracts:ai:draft'],
+  administrative_inspector: ['contracts:ai:use', 'contracts:ai:draft'],
+  contracts_office: ['contracts:ai:use', 'contracts:ai:analyze', 'contracts:ai:draft'],
+  finance: ['contracts:ai:use'],
+  legal: ['contracts:ai:use', 'contracts:ai:analyze'],
+  internal_control: ['contracts:ai:use', 'contracts:ai:analyze'],
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
@@ -1036,6 +1080,7 @@ const GRANT_TABLES = [
   WORKFLOW_ROLE_GRANTS,
   REPORT_ROLE_GRANTS,
   PNCP_ROLE_GRANTS,
+  AI_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Schema Drizzle por dom\u00ednio, migra\u00e7\u00f5es, seeds e helpers de RLS da su\u00edte NexMind",
+  "description": "Schema Drizzle por domínio, migrações, seeds e helpers de RLS da suíte NexMind",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -24,6 +24,10 @@
     "./reports": {
       "types": "./dist/reports/index.d.ts",
       "default": "./dist/reports/index.js"
+    },
+    "./ai": {
+      "types": "./dist/ai/index.d.ts",
+      "default": "./dist/ai/index.js"
     }
   },
   "scripts": {

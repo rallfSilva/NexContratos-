@@ -25,6 +25,7 @@ import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
 import { PlatformController } from './platform/platform.controller';
 import { PlatformIntegrationsController } from './platform/platform-integrations.controller';
+import { PlatformAiController } from './platform/platform-ai.controller';
 import { PlatformDb } from './platform/platform-db.service';
 import { PlatformGuard } from './platform/platform.guard';
 import { MeController } from './me/me.controller';
@@ -59,6 +60,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
     OrgUnitsController,
     PlatformController,
     PlatformIntegrationsController,
+    PlatformAiController,
     SearchController,
     DashboardController,
   ],

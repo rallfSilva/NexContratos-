@@ -269,6 +269,17 @@ Toda tentativa bloqueada gera RFC 7807 `segregation-of-duties-violation` e regis
 
 Liberar ou retirar produção do PNCP é do Painel NexMind (`platform_superadmin` e `platform_support`).
 
+### NexMind AI (fase 12, módulo premium `contracts.ai`)
+
+| Permissão                | Perfis com a permissão por padrão                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `contracts:ai:use`       | autoridade, gestor, fiscais (técnico, setorial, administrativo), contratos, financeiro, jurídico, controle interno |
+| `contracts:ai:analyze`   | gestor, contratos, jurídico, controle interno                                                                      |
+| `contracts:ai:draft`     | gestor, fiscais, contratos                                                                                         |
+| `contracts:ai:configure` | administração do órgão                                                                                             |
+
+A IA nunca amplia o acesso: cada ferramenta e cada trecho enviado passa pelas mesmas regras de escopo das telas, e documentos `sigiloso` nunca são enviados (`restrito` só se o órgão permitir). Preços, câmbio e a suspensão de emergência são do Painel NexMind (`platform_superadmin`); a configuração e o aceite do termo são do órgão, e a plataforma não consegue alterá-los (gatilho `core.ai_settings_guard`).
+
 ## 5. Escopo NexMind (Painel de plataforma)
 
 Separado do escopo dos órgãos: outro cliente OIDC (`admin`), outra tabela (`platform_users`), rotas `/v1/platform/*` e guard próprio. Nenhum perfil de órgão alcança essas rotas, e nenhum perfil de plataforma lê dados de negócio de um órgão sem acesso de suporte.
