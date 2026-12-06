@@ -1,4 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
+import { neutralizeFormula } from './spreadsheet-safety';
 
 /**
  * Planilha XLSX mínima (Office Open XML), sem dependência externa: abas com cabeçalho, textos
@@ -76,7 +77,7 @@ function sheetXml(sheet: XlsxSheet): string {
           if (typeof cell === 'object' && 'date' in cell) {
             return `<c r="${ref}" s="3"><v>${serialDate(cell.date)}</v></c>`;
           }
-          return `<c r="${ref}" t="inlineStr"${bold.has(r) ? ' s="1"' : ''}><is><t xml:space="preserve">${esc(String(cell))}</t></is></c>`;
+          return `<c r="${ref}" t="inlineStr"${bold.has(r) ? ' s="1"' : ''}><is><t xml:space="preserve">${esc(neutralizeFormula(String(cell)))}</t></is></c>`;
         })
         .join('');
       return `<row r="${r + 1}">${cells}</row>`;

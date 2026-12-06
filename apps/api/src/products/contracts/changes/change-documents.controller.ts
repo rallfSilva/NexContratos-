@@ -125,7 +125,7 @@ const REPORT_SELECT = sql`
     c.number as contract_number, r.period_start::text as period_start,
     r.period_end::text as period_end, r.verification_code, u.full_name as requested_by,
     r.created_at, r.issued_at, r.file_id, f.size_bytes
-  from contracts.inspection_reports r
+  from contracts.report_issuances r
   left join contracts.contracts c on c.tenant_id = r.tenant_id and c.id = r.contract_id
   left join core.files f on f.tenant_id = r.tenant_id and f.id = r.file_id
   left join core.users u on u.id = r.created_by`;
@@ -671,11 +671,11 @@ export class ChangeDocumentsController {
   ): Promise<ChangeReportSummary> {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${r.filters.serie}))`);
     const { rows: pending } = await tx.execute<{ id: string }>(sql`
-      select id from contracts.inspection_reports
+      select id from contracts.report_issuances
       where filters->>'serie' = ${r.filters.serie} and status = 'pendente' limit 1`);
     if (pending[0]) return toReport(await this.loadReport(tx, tenant, pending[0].id));
     const { rows } = await tx.execute<{ id: string }>(sql`
-      insert into contracts.inspection_reports (tenant_id, kind, title, contract_id,
+      insert into contracts.report_issuances (tenant_id, kind, title, contract_id,
         period_start, period_end, filters, verification_code, created_by, updated_by)
       values (${tenant.tenantId}, ${r.kind}, ${r.title}, ${r.contractId}, ${r.periodStart},
         ${r.periodEnd}, ${JSON.stringify(r.filters)}::jsonb, ${newVerificationCode()},

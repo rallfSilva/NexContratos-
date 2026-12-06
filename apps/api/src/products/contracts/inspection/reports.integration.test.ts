@@ -39,7 +39,7 @@ afterAll(async () => {
 async function emit(reportId: string) {
   const content = Buffer.from('%PDF-1.7\nconteúdo de teste\n%%EOF');
   const { tenant_id } = await t.one<{ tenant_id: string }>(
-    'select tenant_id from contracts.inspection_reports where id = $1',
+    'select tenant_id from contracts.report_issuances where id = $1',
     [reportId],
   );
   const key = `${tenant_id}/2026-12/${reportId}`;
@@ -52,7 +52,7 @@ async function emit(reportId: string) {
     [tenant_id, key, content.length],
   );
   await t.owner.query(
-    `update contracts.inspection_reports set status = 'emitido', file_id = $2, issued_at = now()
+    `update contracts.report_issuances set status = 'emitido', file_id = $2, issued_at = now()
      where id = $1`,
     [reportId, id],
   );

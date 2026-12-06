@@ -1045,7 +1045,7 @@ describe('fiscalização (fase 05) no banco', () => {
             .where(eq(s.inspectionReports.id, report.id)),
         ),
       ),
-    ).toMatch(/inspection_reports_transition/);
+    ).toMatch(/report_issuances_transition/);
   });
 
   it('as permissões da fiscalização existem no módulo contracts.inspection', async () => {

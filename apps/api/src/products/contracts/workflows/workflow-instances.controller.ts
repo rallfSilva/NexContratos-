@@ -727,25 +727,7 @@ export class WorkflowInstancesController {
    * documento, salvo para quem participa.
    */
   private async visibility(tx: Transaction, tenant: TenantRequestContext): Promise<SQL> {
-    const me = tenant.membershipId;
-    const participant = sql`(w.started_by_membership_id = ${me} or exists (
-      select 1 from contracts.workflow_tasks t where t.instance_id = w.id and (
-        ${this.engine.designated(tenant)} or t.claimed_by_membership_id = ${me}
-        or t.decided_by_membership_id = ${me})))`;
-    const scope = await this.access.scopeFor(tx, me, WORKFLOW_READ);
-    let byScope: SQL = sql`false`;
-    if (scope?.unrestricted) byScope = sql`true`;
-    else if (scope) {
-      const units = `{${scope.unitIds.join(',')}}`;
-      const orgs = `{${scope.organizationIds.join(',')}}`;
-      byScope = sql`(w.organizational_unit_id = any(${units}::uuid[])
-        or (select ou.organization_id from core.organizational_units ou
-            where ou.id = w.organizational_unit_id) = any(${orgs}::uuid[]))`;
-    }
-    const docVisible = await this.documents.visibility(tx, tenant);
-    return sql`((${byScope} and (w.document_id is null or exists (
-        select 1 from contracts.document_index i where i.id = w.document_id and ${docVisible})))
-      or ${participant})`;
+    return this.engine.instanceVisibility(tx, tenant, await this.documents.visibility(tx, tenant));
   }
 
   private async load(

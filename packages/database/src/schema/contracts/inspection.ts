@@ -155,6 +155,29 @@ export const REPORT_KINDS = [
   'atas_adesoes',
   'atas_procedimentos',
   'atas_contratacoes',
+  // Fase 10: central de relatórios (contratos, execução, documentos e tarefas).
+  'contratos_relacao',
+  'contratos_situacao',
+  'contratos_fornecedor',
+  'contratos_unidade',
+  'contratos_modalidade',
+  'contratos_a_vencer',
+  'contratos_historico',
+  'execucao_medicoes',
+  'execucao_glosas',
+  'execucao_retencoes',
+  'documentos_categoria',
+  'documentos_vencidos',
+  'documentos_pendentes',
+  'documentos_em_analise',
+  'documentos_versoes',
+  'documentos_contrato',
+  'tarefas_andamento',
+  'tarefas_vencidas',
+  'tarefas_tempo_etapa',
+  'tarefas_paradas',
+  'tarefas_concluidas',
+  'tarefas_decisoes',
 ] as const;
 
 const contractFk = (name: string, t: { tenantId: AnyPgColumn; contractId: AnyPgColumn }) =>
@@ -1076,8 +1099,12 @@ export const inspectionEvidences = contracts.table(
  * relatório consolidado pode abranger vários contratos (por fiscal ou período): `contract_id`
  * é opcional e os filtros ficam em `filters`.
  */
-export const inspectionReports = contracts.table(
-  'inspection_reports',
+/**
+ * Emissões de relatórios (todas as áreas). Era `inspection_reports` até a fase 10 (decisão D7);
+ * a visão `contracts.report_issuances` mantém o nome antigo para consultas externas.
+ */
+export const reportIssuances = contracts.table(
+  'report_issuances',
   {
     id: pk(),
     tenantId: tenantId(),
@@ -1143,6 +1170,8 @@ export const inspectionReports = contracts.table(
     index('inspection_reports_contract_idx').on(t.tenantId, t.contractId),
   ],
 );
+/** Nome anterior, mantido para o código das fases 05 a 08. */
+export const inspectionReports = reportIssuances;
 
 /**
  * Histórico de todos os registros da fiscalização, gravado pelos gatilhos (somente inserção):

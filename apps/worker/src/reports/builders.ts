@@ -4,6 +4,10 @@ import {
   type FinanceReportKind,
   type ReportSection,
   buildFinanceReport,
+  GENERAL_REPORT_KINDS,
+  GENERAL_REPORT_NOTICE,
+  type GeneralReportKind,
+  buildGeneralReport,
   CHANGE_REPORT_NOTICE,
   buildChangeReport,
   fillTemplate,
@@ -38,6 +42,7 @@ export interface ReportRequest {
     | FinanceReportKind
     | ChangeReportKind
     | PrReportKind
+    | GeneralReportKind
     | 'minuta_documento';
   title: string;
   /** Obrigatório nos relatórios da fiscalização; opcional nos financeiros. */
@@ -59,6 +64,9 @@ export interface ReportRequest {
     registrationIds?: string[] | null;
     includeValues?: boolean;
     templateId?: string | null;
+    days?: number | null;
+    documentIds?: string[] | null;
+    instanceIds?: string[] | null;
   };
   verification_code: string;
   created_by: string | null;
@@ -1095,6 +1103,44 @@ async function priceRegistrationReportHtml(
   };
 }
 
+// ------------------------------------------------------------------------------------------
+// Central de relatórios (fase 10): contratos, execução, documentos e tarefas
+
+async function generalReportHtml(
+  client: PoolClient,
+  r: ReportRequest,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const data = await buildGeneralReport(query(client), {
+    kind: r.kind as GeneralReportKind,
+    contractId: r.contract_id ?? null,
+    organizationId: r.filters.organizationId ?? null,
+    periodStart: r.period_start,
+    periodEnd: r.period_end,
+    days: r.filters.days ?? null,
+    contractIds: r.filters.contractIds ?? null,
+    documentIds: r.filters.documentIds ?? null,
+    instanceIds: r.filters.instanceIds ?? null,
+  });
+  const { head, tz } = await organizationHead(client, data.organizationId, ctx);
+  const info: DocumentInfo = {
+    title: r.title,
+    verificationCode: r.verification_code,
+    issuedAt: ctx.now,
+    issuedBy: await issuerName(client, r.created_by),
+    timezone: tz,
+    verifyPath: 'Inteligência > Relatórios > Conferir código',
+    disclaimer: GENERAL_REPORT_NOTICE,
+  };
+  const body =
+    (data.facts.length ? facts(data.facts.map(([k, v]) => [k, esc(v)] as [string, string])) : '') +
+    data.sections.map((s) => section(s.title, sectionTable(s))).join('');
+  return {
+    html: documentHtml(head, info, body),
+    fileName: `${slugOf(r.title)}-${r.verification_code}.pdf`,
+  };
+}
+
 async function draftHtml(
   client: PoolClient,
   r: ReportRequest,
@@ -1159,6 +1205,7 @@ export async function buildReportHtml(
   if (r.kind.startsWith('alteracoes_')) return changeReportHtml(client, r, ctx);
   if (r.kind.startsWith('atas_')) return priceRegistrationReportHtml(client, r, ctx);
   if (r.kind === 'minuta_documento') return draftHtml(client, r, ctx);
+  if (r.kind in GENERAL_REPORT_KINDS) return generalReportHtml(client, r, ctx);
   const head = await contractHead(client, r.contract_id);
   const tz = head.timezone || 'America/Sao_Paulo';
   const issuer = await one<{ name: string } | undefined>(

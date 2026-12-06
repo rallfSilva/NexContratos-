@@ -82,9 +82,9 @@ const SELECT = sql`
     r.period_start::text as period_start, r.period_end::text as period_end,
     r.verification_code, r.supersedes_id, r.file_id, f.sha256, f.size_bytes, r.created_at,
     r.issued_at, u.full_name as requested_by,
-    (select count(*)::int from contracts.inspection_reports s
+    (select count(*)::int from contracts.report_issuances s
       where s.filters->>'serie' = r.filters->>'serie' and s.created_at <= r.created_at) as version
-  from contracts.inspection_reports r
+  from contracts.report_issuances r
   left join contracts.contracts c on c.tenant_id = r.tenant_id and c.id = r.contract_id
   left join core.files f on f.tenant_id = r.tenant_id and f.id = r.file_id
   left join core.users u on u.id = r.created_by`;
@@ -181,7 +181,7 @@ export class InspectionReportsController {
       const r = rows[0];
       if (!r) return { valid: false, report: null, superseded: false };
       const { rows: newer } = await tx.execute(sql`
-        select 1 from contracts.inspection_reports where supersedes_id = ${r.id} limit 1`);
+        select 1 from contracts.report_issuances where supersedes_id = ${r.id} limit 1`);
       await this.audit.record(tx, tenant, {
         action: 'inspection_report.verified',
         entityType: 'inspection_report',
@@ -224,7 +224,7 @@ export class InspectionReportsController {
         .slice(0, 32);
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${serie}))`);
       const { rows: previous } = await tx.execute<{ id: string; status: ReportStatus }>(sql`
-        select id, status from contracts.inspection_reports
+        select id, status from contracts.report_issuances
         where filters->>'serie' = ${serie} and status <> 'falhou'
         order by created_at desc limit 1`);
       if (previous[0]?.status === 'pendente') {
@@ -238,7 +238,7 @@ export class InspectionReportsController {
       };
       // 32^16 combinações: a chance de repetir o código é desprezível (e o banco recusa).
       const { rows } = await tx.execute<{ id: string }>(sql`
-        insert into contracts.inspection_reports (tenant_id, kind, title, contract_id,
+        insert into contracts.report_issuances (tenant_id, kind, title, contract_id,
           inspection_id, occurrence_id, period_start, period_end, filters, verification_code,
           supersedes_id, created_by, updated_by)
         values (${tenant.tenantId}, ${body.kind}, ${target.title}, ${target.contractId},

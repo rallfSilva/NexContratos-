@@ -289,6 +289,24 @@ export const CONTRACTS_PERMISSIONS = [
     requiresReason: false,
   },
   {
+    code: 'contracts:report:read',
+    moduleCode: 'contracts.core',
+    description: 'Consultar a central de relatórios e emitir relatórios',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:report:build',
+    moduleCode: 'contracts.core',
+    description: 'Montar e compartilhar modelos no construtor de relatórios',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:report:schedule',
+    moduleCode: 'contracts.core',
+    description: 'Agendar relatórios para pessoas do órgão',
+    requiresReason: false,
+  },
+  {
     code: 'contracts:workflow:read',
     moduleCode: 'contracts.workflows',
     description: 'Consultar modelos, processos e tarefas do fluxo genérico',
@@ -916,12 +934,42 @@ export const WORKFLOW_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   viewer: ['contracts:workflow:read'],
 };
 
+const REPORT_ALL: PermissionCode[] = [
+  'contracts:report:read',
+  'contracts:report:build',
+  'contracts:report:schedule',
+];
+/**
+ * Central de relatórios (fase 10): o setor de contratos, a administração e o controle interno
+ * montam e agendam; gestor e financeiro montam; os demais perfis consultam e emitem. Mesma tabela
+ * da migração 0026.
+ */
+export const REPORT_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  tenant_admin: REPORT_ALL,
+  contracts_office: REPORT_ALL,
+  internal_control: REPORT_ALL,
+  contract_manager: ['contracts:report:read', 'contracts:report:build'],
+  finance: ['contracts:report:read', 'contracts:report:build'],
+  ...Object.fromEntries(
+    [
+      'procurement_agent',
+      'legal',
+      'competent_authority',
+      'technical_inspector',
+      'sector_inspector',
+      'administrative_inspector',
+      'viewer',
+    ].map((r) => [r, ['contracts:report:read'] as PermissionCode[]]),
+  ),
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
   PRICE_REGISTRATION_ROLE_GRANTS,
   DOCUMENTS_ROLE_GRANTS,
   WORKFLOW_ROLE_GRANTS,
+  REPORT_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [

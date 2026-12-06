@@ -448,4 +448,33 @@ export class WorkflowEngine {
   async hasPermission(tx: Transaction, tenant: TenantRequestContext, code: string) {
     return (await this.access.scopeFor(tx, tenant.membershipId, code)) !== null;
   }
+
+  /**
+   * Processos visíveis (alias `w`): alcance de leitura do fluxo, com o documento analisado
+   * visível, ou participação (iniciou, está designado, assumiu ou decidiu).
+   */
+  async instanceVisibility(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+    docVisible: SQL,
+  ): Promise<SQL> {
+    const me = tenant.membershipId;
+    const participant = sql`(w.started_by_membership_id = ${me} or exists (
+      select 1 from contracts.workflow_tasks t where t.instance_id = w.id and (
+        ${this.designated(tenant)} or t.claimed_by_membership_id = ${me}
+        or t.decided_by_membership_id = ${me})))`;
+    const scope = await this.access.scopeFor(tx, me, WORKFLOW_READ);
+    let byScope: SQL = sql`false`;
+    if (scope?.unrestricted) byScope = sql`true`;
+    else if (scope) {
+      const units = `{${scope.unitIds.join(',')}}`;
+      const orgs = `{${scope.organizationIds.join(',')}}`;
+      byScope = sql`(w.organizational_unit_id = any(${units}::uuid[])
+        or (select ou.organization_id from core.organizational_units ou
+            where ou.id = w.organizational_unit_id) = any(${orgs}::uuid[]))`;
+    }
+    return sql`((${byScope} and (w.document_id is null or exists (
+        select 1 from contracts.document_index i where i.id = w.document_id and ${docVisible})))
+      or ${participant})`;
+  }
 }
