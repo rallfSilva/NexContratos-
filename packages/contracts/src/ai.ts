@@ -348,3 +348,169 @@ export type AiStreamEvent =
   | { type: 'consulta'; tool: string }
   | { type: 'fim'; message: AiMessageView }
   | { type: 'erro'; detail: string; message: AiMessageView | null };
+
+// ---------------------------------------------------------------------------------------------
+// Entrega 4: análises de contrato e documento
+// ---------------------------------------------------------------------------------------------
+
+export const AI_ANALYSIS_KIND_LABELS = {
+  resumo: 'Resumo',
+  clausulas: 'Cláusulas por tema',
+  comparacao: 'Comparação de versões',
+  extracao: 'Sugestão de campos',
+} as const;
+export type AiAnalysisKind = keyof typeof AI_ANALYSIS_KIND_LABELS;
+export type AiAnalysisEntity = 'contrato' | 'documento';
+
+/** Temas das cláusulas (lista fechada; o modelo não cria tema). */
+export const AI_CLAUSE_THEME_LABELS = {
+  obrigacoes: 'Obrigações',
+  prazos: 'Prazos',
+  garantias: 'Garantias',
+  penalidades: 'Penalidades',
+  medicao: 'Medição',
+  pagamento: 'Pagamento',
+  reajuste: 'Reajuste',
+  repactuacao: 'Repactuação',
+  reequilibrio: 'Reequilíbrio',
+  extincao: 'Extinção',
+  fiscalizacao: 'Fiscalização',
+} as const;
+export type AiClauseTheme = keyof typeof AI_CLAUSE_THEME_LABELS;
+
+/** Seções do resumo tiradas do texto (os dados cadastrais vêm do sistema). */
+export const AI_SUMMARY_SECTION_LABELS = {
+  objeto: 'Objeto descrito no documento',
+  obrigacoes_contratada: 'Obrigações da contratada',
+  obrigacoes_contratante: 'Obrigações da contratante',
+  prazos: 'Prazos',
+  penalidades: 'Penalidades',
+} as const;
+export type AiSummarySection = keyof typeof AI_SUMMARY_SECTION_LABELS;
+
+/** Afirmação com as referências conferidas (T = trecho do documento; D = bloco da comparação). */
+export interface AiCitedItem {
+  text: string;
+  refs: string[];
+}
+
+/** Dado lido do sistema (nunca do modelo). */
+export interface AiFact {
+  label: string;
+  value: string | null;
+}
+
+export interface AiAnalysisDocument {
+  id: string;
+  protocol: string;
+  title: string;
+  version: number;
+}
+
+export interface AiSummaryOutput {
+  kind: 'resumo';
+  facts: AiFact[];
+  document: AiAnalysisDocument | null;
+  sections: { section: AiSummarySection; items: AiCitedItem[] }[];
+}
+
+export interface AiClauseItem extends AiCitedItem {
+  theme: AiClauseTheme;
+  /** Merece revisão humana (nunca um juízo de legalidade). */
+  review: boolean;
+  reviewReason: string | null;
+}
+
+export interface AiClausesOutput {
+  kind: 'clausulas';
+  document: AiAnalysisDocument | null;
+  items: AiClauseItem[];
+  /** Temas procurados e não achados no texto. */
+  missingThemes: AiClauseTheme[];
+}
+
+export interface AiDiffBlock {
+  ref: string;
+  change: 'incluido' | 'removido' | 'alterado';
+  before: string | null;
+  after: string | null;
+  pageBefore: number | null;
+  pageAfter: number | null;
+}
+
+export interface AiComparisonOutput {
+  kind: 'comparacao';
+  before: AiAnalysisDocument;
+  after: AiAnalysisDocument;
+  /** Diferenças achadas pelo algoritmo (o modelo só resume). */
+  blocks: AiDiffBlock[];
+  totalBlocks: number;
+  summary: AiCitedItem[];
+  /** Valores do contrato pelo livro de valores, quando o documento é de contrato. */
+  facts: AiFact[];
+}
+
+export interface AiExtractionOutput {
+  kind: 'extracao';
+  document: AiAnalysisDocument;
+  /** Campos gravados como sugestão (aguardam confirmação na tela do documento). */
+  fieldIds: string[];
+  suggested: number;
+  /** Sugestões descartadas pelo servidor: trecho ou valor não conferem com o texto. */
+  discarded: number;
+}
+
+export type AiAnalysisOutput =
+  AiSummaryOutput | AiClausesOutput | AiComparisonOutput | AiExtractionOutput;
+
+export interface AiAnalysisView {
+  id: string;
+  kind: AiAnalysisKind;
+  entityType: AiAnalysisEntity;
+  entityId: string;
+  entityLabel: string;
+  status: 'concluida' | 'falha';
+  output: AiAnalysisOutput | null;
+  sources: AiSource[];
+  flags: {
+    /** Referências que o modelo inventou (removidas). */
+    removedCitations?: number;
+    /** Itens sem nenhuma referência válida (removidos). */
+    removedItems?: number;
+    /** Só parte do texto coube no envio. */
+    truncated?: boolean;
+    /** Sem texto do documento: só dados do sistema. */
+    noText?: boolean;
+    /** A pessoa não vê algum documento usado: a análise não é exibida. */
+    hidden?: boolean;
+  };
+  notice: string | null;
+  error: string | null;
+  model: string | null;
+  promptVersion: string;
+  /** Devolvida do registro (mesma entrada e mesma instrução), sem nova chamada. */
+  reused: boolean;
+  requestedBy: string;
+  createdAt: string;
+}
+
+export const aiAnalysisRequestSchema = z
+  .object({
+    kind: z.enum(['resumo', 'clausulas', 'comparacao', 'extracao']),
+    entityType: z.enum(['contrato', 'documento']),
+    entityId: z.uuid(),
+    /** Comparação: outro documento do mesmo contrato (padrão: versão anterior). */
+    otherDocumentId: z.uuid().optional(),
+    /** Refaz mesmo com uma análise igual registrada. */
+    redo: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => v.entityType === 'documento' || ['resumo', 'clausulas'].includes(v.kind), {
+    message: 'Comparação e sugestão de campos são feitas a partir de um documento.',
+    path: ['kind'],
+  });
+export type AiAnalysisRequest = z.infer<typeof aiAnalysisRequestSchema>;
+
+export const aiAnalysisListQuerySchema = z
+  .object({ entityType: z.enum(['contrato', 'documento']), entityId: z.uuid() })
+  .strict();

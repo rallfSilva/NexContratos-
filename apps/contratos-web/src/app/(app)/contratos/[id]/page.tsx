@@ -6,6 +6,7 @@ import {
 } from '@nexmind/contracts';
 import { Badge, buttonClass, PageHeader } from '@nexmind/ui';
 import Link from 'next/link';
+import { AiAnalysisPanel } from '@/components/ai-analysis-panel';
 import { AskAiButton } from '@/components/ask-ai-button';
 import { notFound } from 'next/navigation';
 import { Flash } from '@/components/flash';
@@ -155,7 +156,12 @@ export default async function ContractPage({
       );
       break;
     default:
-      content = <SummaryTab c={c} />;
+      content = (
+        <div className="space-y-4">
+          <SummaryTab c={c} />
+          <AiAnalysisPanel me={me} entityType="contrato" entityId={c.id} />
+        </div>
+      );
   }
 
   const finance = can(me, 'contracts:finance:read') && me.modules.includes('contracts.finance');

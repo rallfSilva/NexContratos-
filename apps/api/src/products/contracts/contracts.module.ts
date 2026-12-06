@@ -3,6 +3,8 @@ import { AiSettingsController } from './ai/ai-settings.controller';
 import { AiDocumentsController } from './ai/ai-documents.controller';
 import { AssistantController } from './ai/assistant.controller';
 import { AssistantService } from './ai/assistant.service';
+import { AnalysisController } from './ai/analysis.controller';
+import { AnalysisService } from './ai/analysis.service';
 import { AiService, aiProvidersFactory } from './ai/ai.service';
 import { DocumentAccess } from './documents/document-access.service';
 import { DocumentSettingsController } from './documents/document-settings.controller';
@@ -138,6 +140,7 @@ import { SuppliersController } from './suppliers.controller';
     AiSettingsController,
     AiDocumentsController,
     AssistantController,
+    AnalysisController,
   ],
   providers: [
     ContractAccess,
@@ -154,6 +157,7 @@ import { SuppliersController } from './suppliers.controller';
     aiProvidersFactory,
     AiService,
     AssistantService,
+    AnalysisService,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService, AiService],
 })

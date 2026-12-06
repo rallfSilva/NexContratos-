@@ -6,3 +6,4 @@ export * from './fake.js';
 export * from './pricing.js';
 export * from './registry.js';
 export * from './chunks.js';
+export * from './diff.js';

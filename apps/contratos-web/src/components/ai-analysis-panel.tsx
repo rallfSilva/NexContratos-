@@ -1,0 +1,83 @@
+import {
+  AI_ANALYSIS_KIND_LABELS,
+  type AiAnalysisKind,
+  type AiAnalysisView,
+} from '@nexmind/contracts';
+import { Card, CardHeader } from '@nexmind/ui';
+import Link from 'next/link';
+import { runAnalysis } from '@/app/(app)/inteligencia/nexmind-ai/actions';
+import { ActionForm } from '@/components/action-form';
+import { api } from '@/lib/api';
+import { formatDateTime } from '@/lib/format';
+import { load } from '@/lib/load';
+import { can, type Me } from '@/lib/me';
+
+/**
+ * Análises do NexMind AI na tela do contrato ou do documento: pedir resumo, cláusulas,
+ * comparação de versões e sugestão de campos, e abrir as últimas feitas.
+ */
+export async function AiAnalysisPanel({
+  me,
+  entityType,
+  entityId,
+  canCompare = false,
+}: {
+  me: Me;
+  entityType: 'contrato' | 'documento';
+  entityId: string;
+  /** Documento com versão anterior (comparação). */
+  canCompare?: boolean;
+}) {
+  if (!can(me, 'contracts:ai:analyze') || !me.modules.includes('contracts.ai')) return null;
+  const list = await load(() =>
+    api<AiAnalysisView[]>(`/v1/ai/analyses?entityType=${entityType}&entityId=${entityId}`),
+  );
+  const kinds: AiAnalysisKind[] =
+    entityType === 'contrato'
+      ? ['resumo', 'clausulas']
+      : ['resumo', 'clausulas', ...(canCompare ? (['comparacao'] as const) : []), 'extracao'];
+  const labels: Record<AiAnalysisKind, string> = {
+    resumo: 'Resumir',
+    clausulas: 'Cláusulas por tema',
+    comparacao: 'Comparar com a versão anterior',
+    extracao: 'Sugerir campos',
+  };
+  const done = list.error ? [] : list.data;
+  return (
+    <Card>
+      <CardHeader
+        title="Análises do NexMind AI"
+        description="A IA lê o texto do documento e cita os trechos. Confira antes de usar: nada é aplicado ao cadastro sem confirmação."
+      />
+      <div className="flex flex-wrap gap-2 p-5">
+        {kinds.map((k) => (
+          <ActionForm
+            key={k}
+            action={runAnalysis}
+            hidden={{ kind: k, entityType, entityId }}
+            submitLabel={labels[k]}
+            variant="secondary"
+          />
+        ))}
+      </div>
+      {done.length ? (
+        <ul className="divide-y divide-line border-t border-line text-sm">
+          {done.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
+              <Link
+                href={`/inteligencia/nexmind-ai/analises/${a.id}`}
+                className="font-medium text-primary hover:underline"
+              >
+                {AI_ANALYSIS_KIND_LABELS[a.kind]}
+                {a.status === 'falha' ? ' (falhou)' : ''}
+              </Link>
+              <span className="text-fg-muted">
+                {a.requestedBy} · {formatDateTime(a.createdAt)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Card>
+  );
+}

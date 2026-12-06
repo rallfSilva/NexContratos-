@@ -280,6 +280,8 @@ Liberar ou retirar produção do PNCP é do Painel NexMind (`platform_superadmin
 
 A IA nunca amplia o acesso: cada ferramenta e cada trecho enviado passa pelas mesmas regras de escopo das telas, e documentos `sigiloso` nunca são enviados (`restrito` só se o órgão permitir). Preços, câmbio e a suspensão de emergência são do Painel NexMind (`platform_superadmin`); a configuração e o aceite do termo são do órgão, e a plataforma não consegue alterá-los (gatilho `core.ai_settings_guard`).
 
+Análises (`contracts:ai:analyze`, entrega 4): resumo, cláusulas por tema, comparação de versões e sugestão de campos. A análise registrada só aparece a quem ainda vê o contrato ou documento **e** todos os documentos cujo texto foi usado. A comparação é feita por algoritmo; a IA só resume os blocos. Campo sugerido pela IA entra como "Sugestão da IA" e só vale depois de confirmado, corrigido ou descartado por quem tem `contracts:document:manage`; o valor sugerido, o trecho e a página não mudam (gatilho `contracts.document_field_guard`).
+
 ## 5. Escopo NexMind (Painel de plataforma)
 
 Separado do escopo dos órgãos: outro cliente OIDC (`admin`), outra tabela (`platform_users`), rotas `/v1/platform/*` e guard próprio. Nenhum perfil de órgão alcança essas rotas, e nenhum perfil de plataforma lê dados de negócio de um órgão sem acesso de suporte.

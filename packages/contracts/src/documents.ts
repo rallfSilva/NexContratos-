@@ -469,6 +469,13 @@ export interface DocumentExtractedField {
   correctedValue: string | null;
   reviewedBy: { id: string; name: string } | null;
   reviewedAt: string | null;
+  /** Regra do worker ou sugestão da IA (fase 12). */
+  method: 'regra' | 'ia';
+  /** Sugestão da IA: rótulo, trecho conferido, página e confiança informada pelo modelo. */
+  label: string | null;
+  excerpt: string | null;
+  page: number | null;
+  confidence: 'alta' | 'media' | 'baixa' | null;
 }
 
 export interface DocumentProcessing {

@@ -192,3 +192,64 @@ export const aiMessages = contracts.table(
     ),
   ],
 );
+
+export const AI_ANALYSIS_KINDS = ['resumo', 'clausulas', 'comparacao', 'extracao'] as const;
+export const AI_ANALYSIS_ENTITIES = ['contrato', 'documento'] as const;
+export const AI_ANALYSIS_STATUSES = ['concluida', 'falha'] as const;
+
+/**
+ * Análise de contrato ou documento com apoio de IA (fase 12, entrega 4): resumo, cláusulas por
+ * tema, comparação entre versões e sugestão de campos. Guarda a saída estruturada já conferida,
+ * as fontes entregues ao modelo e os documentos usados (para só mostrar a quem ainda os vê). A
+ * mesma entrada (hash) com a mesma versão de instrução é reaproveitada, salvo pedido de refazer.
+ */
+export const aiAnalyses = contracts.table(
+  'ai_analyses',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    kind: text().notNull(),
+    entityType: text().notNull(),
+    entityId: uuid().notNull(),
+    /** Comparação: o outro documento (versão anterior ou escolhido pela pessoa). */
+    otherDocumentId: uuid(),
+    /** Documentos cujo texto foi ao modelo. */
+    documentIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    inputHash: text().notNull(),
+    promptVersion: text().notNull(),
+    status: text().notNull(),
+    output: jsonb()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    sources: jsonb()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    flags: jsonb()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    model: text(),
+    requestIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** Aviso à pessoa (texto parcial, documento não enviado, sem diferenças). */
+    notice: text(),
+    error: text(),
+    membershipId: uuid()
+      .notNull()
+      .references(() => memberships.id),
+    userId: uuid().notNull(),
+    createdAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('ai_analyses_tenant_id_id_key').on(t.tenantId, t.id),
+    index('ai_analyses_entity_idx').on(t.tenantId, t.entityType, t.entityId, t.kind, t.createdAt),
+    index('ai_analyses_hash_idx').on(t.tenantId, t.inputHash, t.promptVersion),
+    check('ai_analyses_kind_check', sql`${t.kind} in (${oneOf(AI_ANALYSIS_KINDS)})`),
+    check('ai_analyses_entity_check', sql`${t.entityType} in (${oneOf(AI_ANALYSIS_ENTITIES)})`),
+    check('ai_analyses_status_check', sql`${t.status} in (${oneOf(AI_ANALYSIS_STATUSES)})`),
+  ],
+);

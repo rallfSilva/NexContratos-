@@ -573,6 +573,9 @@ export const DOCUMENT_FIELD_TYPES = [
   'processo',
   'contrato',
 ] as const;
+/** Como o campo foi achado: regra determinística no worker ou sugestão da IA (fase 12). */
+export const DOCUMENT_FIELD_METHODS = ['regra', 'ia'] as const;
+export const DOCUMENT_FIELD_CONFIDENCES = ['alta', 'media', 'baixa'] as const;
 export const DOCUMENT_FIELD_STATUSES = [
   'automatico',
   'confirmado',
@@ -648,8 +651,18 @@ export const documentExtractedFields = contracts.table(
     id: pk(),
     tenantId: tenantId(),
     documentId: uuid().notNull(),
-    runId: uuid().notNull(),
+    /** Pedido de processamento (campo por regra). */
+    runId: uuid(),
+    method: text().notNull().default('regra'),
+    /** Análise de IA que sugeriu o campo (`contracts.ai_analyses`). */
+    analysisId: uuid(),
     fieldType: text().notNull(),
+    /** Sugestão da IA: o que o campo é no documento (ex.: "Data de assinatura"). */
+    label: text(),
+    /** Sugestão da IA: trecho do documento conferido pelo servidor, com a página. */
+    excerpt: text(),
+    page: integer(),
+    confidence: text(),
     /** Como apareceu no texto. */
     rawValue: text().notNull(),
     /** Forma normalizada achada pela regra (dígitos, data ISO, valor com ponto). */
@@ -691,7 +704,22 @@ export const documentExtractedFields = contracts.table(
       'document_extracted_fields_review_check',
       sql`(${t.status} = 'automatico') = (${t.reviewedAt} is null)`,
     ),
+    check(
+      'document_extracted_fields_method_check',
+      sql`${t.method} in (${oneOf(DOCUMENT_FIELD_METHODS)})`,
+    ),
+    check(
+      'document_extracted_fields_origin_check',
+      sql`(${t.method} = 'regra' and ${t.runId} is not null and ${t.analysisId} is null) or (${t.method} = 'ia' and ${t.analysisId} is not null and ${t.runId} is null)`,
+    ),
+    check(
+      'document_extracted_fields_confidence_check',
+      sql`${t.confidence} is null or ${t.confidence} in (${oneOf(DOCUMENT_FIELD_CONFIDENCES)})`,
+    ),
     unique('document_extracted_fields_value_key').on(t.runId, t.fieldType, t.value),
+    uniqueIndex('document_extracted_fields_ai_value_key')
+      .on(t.analysisId, t.fieldType, t.value)
+      .where(sql`${t.analysisId} is not null`),
     index('document_extracted_fields_document_idx').on(t.tenantId, t.documentId),
   ],
 );

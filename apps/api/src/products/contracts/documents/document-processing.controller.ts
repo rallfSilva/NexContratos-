@@ -250,16 +250,29 @@ export class DocumentProcessingController {
       reviewed_by: string | null;
       reviewer_name: string | null;
       reviewed_at: string | null;
+      method: DocumentExtractedField['method'];
+      label: string | null;
+      excerpt: string | null;
+      page: number | null;
+      confidence: DocumentExtractedField['confidence'];
     }>(sql`
       select f.id, f.field_type, f.raw_value, f.value, f.occurrences, f.status, f.corrected_value,
-        f.reviewed_by, u.full_name as reviewer_name, f.reviewed_at
+        f.reviewed_by, u.full_name as reviewer_name, f.reviewed_at, f.method, f.label, f.excerpt,
+        f.page, f.confidence
       from contracts.document_extracted_fields f
       left join core.users u on u.id = f.reviewed_by
-      where f.run_id = (
-        select r.id from contracts.document_processing_runs r
-        where r.document_id = ${id} and r.status in ('concluido', 'concluido_ressalvas')
-        order by r.created_at desc, r.id desc limit 1)
-      order by f.field_type, f.id`);
+      where f.document_id = ${id} and (
+        f.run_id = (
+          select r.id from contracts.document_processing_runs r
+          where r.document_id = ${id} and r.status in ('concluido', 'concluido_ressalvas')
+          order by r.created_at desc, r.id desc limit 1)
+        -- sugestões da IA: a última análise e as já revisadas de análises anteriores
+        or (f.method = 'ia' and (f.status <> 'automatico' or f.analysis_id = (
+          select a.id from contracts.ai_analyses a
+          where a.entity_type = 'documento' and a.entity_id = ${id} and a.kind = 'extracao'
+            and a.status = 'concluida'
+          order by a.created_at desc limit 1))))
+      order by f.method desc, f.field_type, f.id`);
     const hide = (type: string, v: string) =>
       type === 'cpf' && !showCpf ? `***.***.***-${v.replace(/\D/g, '').slice(-2)}` : v;
     return rows.map((r) => ({
@@ -272,6 +285,11 @@ export class DocumentProcessingController {
       correctedValue: r.corrected_value ? hide(r.field_type, r.corrected_value) : null,
       reviewedBy: r.reviewed_by ? { id: r.reviewed_by, name: r.reviewer_name ?? '' } : null,
       reviewedAt: r.reviewed_at ? new Date(r.reviewed_at).toISOString() : null,
+      method: r.method,
+      label: r.label,
+      excerpt: r.excerpt ? (showCpf ? r.excerpt : maskCpf(r.excerpt)) : null,
+      page: r.page,
+      confidence: r.confidence,
     }));
   }
 }
