@@ -1,7 +1,20 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 import { createInAppNotification } from '../in-app.js';
+import { GENERAL_REPORT_KINDS } from '@nexmind/database/reports';
 import { type ReportRequest, buildReportHtml } from './builders.js';
+
+/** Tela onde quem pediu acompanha a emissão. */
+export const reportHref = (kind: string, id: string) =>
+  kind in GENERAL_REPORT_KINDS
+    ? `/inteligencia/relatorios/emissoes/${id}`
+    : kind.startsWith('financeiro_')
+      ? `/financeiro/relatorios`
+      : kind.startsWith('atas_')
+        ? `/atas/relatorios`
+        : kind.startsWith('alteracoes_') || kind === 'minuta_documento'
+          ? `/contratos/alteracoes/relatorios`
+          : `/fiscalizacao/relatorios/${id}`;
 
 export interface ReportDeps {
   bucket: string;
@@ -35,7 +48,7 @@ export async function processReport(
               to_char(period_start, 'YYYY-MM-DD') as period_start,
               to_char(period_end, 'YYYY-MM-DD') as period_end,
               filters, verification_code, created_by, status
-       from contracts.inspection_reports where id = $1`,
+       from contracts.report_issuances where id = $1`,
       [job.reportId],
     );
     const r = rows[0];
@@ -79,7 +92,7 @@ export async function processReport(
       [fileId, job.tenantId, deps.bucket, key, fileName, pdf.length, sha256, r.created_by],
     );
     const res = await client.query(
-      `update contracts.inspection_reports
+      `update contracts.report_issuances
          set status = 'emitido', file_id = $2, issued_at = $3, status_reason = null
        where id = $1 and status = 'pendente'`,
       [r.id, fileId, now],
@@ -100,7 +113,7 @@ export async function processReport(
       type: 'contratos.relatorio_emitido',
       title: 'Relatório pronto',
       body: `${r.title} (código ${r.verification_code}) está disponível para download.`,
-      href: `/fiscalizacao/relatorios/${r.id}`,
+      href: reportHref(r.kind, r.id),
     }).catch(() => undefined);
   }
   return { outcome: 'emitido', fileId, sizeBytes: pdf.length };
@@ -113,9 +126,9 @@ export async function markReportFailed(
   reason: string,
 ): Promise<boolean> {
   const row = await withTenant(pool, job.tenantId, null, async (client) => {
-    const { rows } = await client.query<{ title: string; created_by: string | null }>(
-      `update contracts.inspection_reports set status = 'falhou', status_reason = $2
-       where id = $1 and status = 'pendente' returning title, created_by`,
+    const { rows } = await client.query<{ title: string; created_by: string | null; kind: string }>(
+      `update contracts.report_issuances set status = 'falhou', status_reason = $2
+       where id = $1 and status = 'pendente' returning title, created_by, kind`,
       [job.reportId, reason.slice(0, 500)],
     );
     return rows[0];
@@ -128,7 +141,7 @@ export async function markReportFailed(
       type: 'contratos.relatorio_falhou',
       title: 'Não foi possível gerar o relatório',
       body: `${row.title} não pôde ser gerado. Peça de novo; se o erro continuar, avise o suporte.`,
-      href: `/fiscalizacao/relatorios/${job.reportId}`,
+      href: reportHref(row.kind, job.reportId),
     }).catch(() => undefined);
   }
   return true;

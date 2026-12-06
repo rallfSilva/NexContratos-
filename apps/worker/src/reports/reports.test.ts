@@ -4,6 +4,7 @@ import { createDatabase } from '@nexmind/database';
 import { startTestDatabase, type TestDatabase } from '@nexmind/database/testing';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GENERAL_REPORT_KINDS } from '@nexmind/database/reports';
 import { buildReportHtml } from './builders.js';
 import { esc } from './html.js';
 import { markReportFailed, processReport, type ReportDeps } from './process.js';
@@ -85,9 +86,9 @@ async function storeImage(name: string): Promise<string> {
 
 async function report(kind: string, extra: Record<string, string> = {}) {
   code += 1;
-  const verification = `TEST-AAAA-BBBB-${String(code).padStart(4, '2')}`;
+  const verification = `TEST-AAAA-BBBB-${String(code).padStart(4, '0')}`;
   const { rows } = await su.query<{ id: string }>(
-    `insert into contracts.inspection_reports (tenant_id, kind, title, contract_id, inspection_id,
+    `insert into contracts.report_issuances (tenant_id, kind, title, contract_id, inspection_id,
        period_start, period_end, verification_code, created_by)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
     [
@@ -108,7 +109,7 @@ async function report(kind: string, extra: Record<string, string> = {}) {
 const statusOf = async (id: string) =>
   (
     await su.query<{ status: string; file_id: string | null; status_reason: string | null }>(
-      'select status, file_id, status_reason from contracts.inspection_reports where id = $1',
+      'select status, file_id, status_reason from contracts.report_issuances where id = $1',
       [id],
     )
   ).rows[0]!;
@@ -174,7 +175,7 @@ describe('montagem do relatório', () => {
         await client.query(
           `select id, kind, title, contract_id, inspection_id, occurrence_id, null as period_start,
              null as period_end, filters, verification_code, created_by
-           from contracts.inspection_reports where id = $1`,
+           from contracts.report_issuances where id = $1`,
           [r.id],
         )
       ).rows[0];
@@ -229,7 +230,7 @@ describe('processamento', () => {
     expect(again.outcome).toBe('skipped');
     // Emitido não muda mais (colunas congeladas no banco).
     await expect(
-      su.query(`update contracts.inspection_reports set title = 'outro' where id = $1`, [r.id]),
+      su.query(`update contracts.report_issuances set title = 'outro' where id = $1`, [r.id]),
     ).rejects.toThrow();
   });
 
@@ -341,7 +342,7 @@ describe('relatórios financeiros (fase 06)', () => {
     expect(html).toContain('Não substituem os demonstrativos do sistema contábil oficial');
 
     const execucao = await report('financeiro_execucao');
-    await su.query(`update contracts.inspection_reports set filters = $2::jsonb where id = $1`, [
+    await su.query(`update contracts.report_issuances set filters = $2::jsonb where id = $1`, [
       execucao.id,
       JSON.stringify({ year: 2026 }),
     ]);
@@ -391,7 +392,7 @@ describe('alterações contratuais (fase 07)', () => {
       )
     ).rows[0]!;
     const r = await report('minuta_documento');
-    await su.query(`update contracts.inspection_reports set filters = $2::jsonb where id = $1`, [
+    await su.query(`update contracts.report_issuances set filters = $2::jsonb where id = $1`, [
       r.id,
       JSON.stringify({ changeId: change.id, templateId: template.id }),
     ]);
@@ -498,7 +499,7 @@ describe('atas de registro de preços (fase 08)', () => {
     };
     const run = async (kind: string, filters: object) => {
       const r = await report(kind);
-      await su.query(`update contracts.inspection_reports set filters = $2::jsonb where id = $1`, [
+      await su.query(`update contracts.report_issuances set filters = $2::jsonb where id = $1`, [
         r.id,
         JSON.stringify(filters),
       ]);
@@ -560,4 +561,39 @@ describe('atas de registro de preços (fase 08)', () => {
     },
     60_000,
   );
+});
+
+describe('central de relatórios (fase 10)', () => {
+  it('monta todos os relatórios novos com o aviso e o caminho de conferência', async () => {
+    let html = '';
+    const capture: ReportDeps['render'] = async (h, c2) => {
+      html = h;
+      return fakePdf(h, c2);
+    };
+    for (const kind of Object.keys(GENERAL_REPORT_KINDS)) {
+      const r = await report(kind, { periodStart: '2025-01-01', periodEnd: '2027-12-31' });
+      const out = await processReport(app.pool, deps(capture), { tenantId: norte, reportId: r.id });
+      expect(out.outcome, kind).toBe('emitido');
+      expect(html, kind).toContain('Inteligência &gt; Relatórios &gt; Conferir código');
+      expect(html, kind).toContain(r.verification);
+    }
+    // relação geral traz o contrato da merenda; o alcance congelado vazio não traz nada
+    const geral = await report('contratos_relacao');
+    await su.query('update contracts.report_issuances set contract_id = null where id = $1', [
+      geral.id,
+    ]);
+    await processReport(app.pool, deps(capture), { tenantId: norte, reportId: geral.id });
+    expect(html).toContain('014/2026');
+    const vazio = await report('contratos_relacao');
+    await su.query(`update contracts.report_issuances set filters = $2::jsonb where id = $1`, [
+      vazio.id,
+      JSON.stringify({ contractIds: [] }),
+    ]);
+    await su.query('update contracts.report_issuances set contract_id = null where id = $1', [
+      vazio.id,
+    ]);
+    await processReport(app.pool, deps(capture), { tenantId: norte, reportId: vazio.id });
+    expect(html).not.toContain('014/2026');
+    expect(html).toContain('Nenhum contrato no filtro.');
+  }, 120_000);
 });

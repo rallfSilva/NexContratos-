@@ -176,6 +176,20 @@
       "when": 1796518939140,
       "tag": "0024_task_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796529759317,
+      "tag": "0025_report_issuances",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796530029084,
+      "tag": "0026_report_center",
+      "breakpoints": true
     }
   ]
 }

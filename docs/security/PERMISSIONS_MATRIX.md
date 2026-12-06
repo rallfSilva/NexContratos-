@@ -226,6 +226,18 @@ A migração `0023` cria o módulo de plano `contracts.workflows` (decisão D9),
 
 Quem está com a tarefa também pode encaminhá-la; quem iniciou atende o pedido de complementação.
 
+## 3.8 Permissões da fase 10 (central de relatórios, módulo `contracts.core`)
+
+A migração `0026` cria as permissões da central. **A permissão da central não dá acesso a dados**: cada relatório também exige a leitura da própria área (contratos, financeiro, fiscalização, documentos ou fluxos) e usa o alcance de quem pede (entidade, unidade, designação, nível de acesso do documento), congelado na emissão para o worker.
+
+| Permissão                   | O que libera                                                             | Perfis padrão                                                               |
+| --------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `contracts:report:read`     | Ver o catálogo, emitir PDF, exportar XLSX/CSV e ver as próprias emissões | todos os perfis de negócio e consulta                                       |
+| `contracts:report:build`    | Montar e compartilhar modelos no construtor                              | tenant_admin, contracts_office, internal_control, contract_manager, finance |
+| `contracts:report:schedule` | Agendar relatórios para pessoas do órgão                                 | tenant_admin, contracts_office, internal_control                            |
+
+Ver as emissões de todas as pessoas exige `core:audit:read`; o arquivo de um relatório da central só é baixado por quem o pediu (o conteúdo tem o alcance dele).
+
 ## 4. Segregação de funções (validada no servidor)
 
 Regras padrão, ativas por padrão e configuráveis por órgão em `sod_rules`. A validação compara o **usuário** que praticou o primeiro ato com quem tenta o segundo, no mesmo registro.
