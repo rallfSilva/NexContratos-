@@ -31,7 +31,10 @@ import {
   type PncpJobDeps,
   createPncpClient,
   handlePncpJob,
+  PNCP_RECONCILE,
+  PNCP_RECONCILE_SCHEDULER,
 } from './pncp/jobs.js';
+import { type TransmitDeps, processOperation, reconcilePending } from './pncp/transmit.js';
 import {
   DAILY_ALERTS_SCHEDULER,
   DEFAULT_JOB_OPTIONS,
@@ -142,7 +145,24 @@ const notificationsWorker = new Worker(
 
 // Integrações externas (fase 11): PNCP. A credencial da plataforma só existe aqui.
 const pncpClient = createPncpClient(env);
-const pncpDeps: PncpJobDeps = { pool, client: pncpClient, logger };
+const pncpTransmit = (): TransmitDeps => {
+  if (!s3) throw new Error('armazenamento não configurado no worker');
+  return {
+    pool,
+    client: pncpClient,
+    getObject: async (bucket, key) => {
+      const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      return Buffer.from(await out.Body!.transformToByteArray());
+    },
+  };
+};
+const pncpDeps: PncpJobDeps = {
+  pool,
+  client: pncpClient,
+  logger,
+  processOperation: (job) => processOperation(pncpTransmit(), job),
+  reconcile: () => reconcilePending(pncpTransmit()),
+};
 const integrationsWorker = new Worker(
   QUEUES.integrations,
   async (job) => {
@@ -159,6 +179,13 @@ if (env.PNCP_SCHEDULES_ENABLED) {
     { pattern: '30 6 * * *', tz: env.ALERTS_TIMEZONE },
     { name: PNCP_TICK, data: { tenantId: '', payload: {} } },
   )
+    .then(() =>
+      queues[QUEUES.integrations]!.upsertJobScheduler(
+        PNCP_RECONCILE_SCHEDULER,
+        { pattern: '*/10 * * * *', tz: env.ALERTS_TIMEZONE },
+        { name: PNCP_RECONCILE, data: { tenantId: '', payload: {} } },
+      ),
+    )
     .then(() => logger.info('tarefas periódicas do PNCP agendadas'))
     .catch((err: unknown) => logger.error({ err }, 'falha ao agendar as tarefas do PNCP'));
 }

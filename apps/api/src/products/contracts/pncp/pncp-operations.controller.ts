@@ -223,7 +223,10 @@ export class PncpOperationsController {
     const body = parseBody(pncpCancelSchema, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       const op = await this.lock(tx, id);
-      if (!OPEN_EDITABLE.includes(op.status)) {
+      // Incerta sem forma de conferência automática (documento, nota): a pessoa confere no
+      // portal e encerra com o motivo. Com conferência automática, só o worker decide.
+      const manualCheck = op.status === 'incerta' && !op.payload?.reconcile;
+      if (!OPEN_EDITABLE.includes(op.status) && !manualCheck) {
         throw new ProblemException(
           'invalidState',
           op.status === 'incerta' || op.status === 'enviando'
@@ -342,6 +345,7 @@ export class PncpOperationsController {
       price_registration_id: string | null;
       justification: string | null;
       payload_hash: string | null;
+      payload: { reconcile?: unknown } | null;
       prepared_by: string;
     }>(sql`select * from contracts.pncp_operations where id = ${id} for update`);
     if (!rows[0]) throw new ProblemException('notFound', 'Operação não encontrada.');
