@@ -1,4 +1,9 @@
 import { ContractChangesController } from './changes/changes.controller';
+import { DocumentAccess } from './documents/document-access.service';
+import { DocumentSettingsController } from './documents/document-settings.controller';
+import { DocumentsController } from './documents/documents.controller';
+import { DocumentsExtensions } from './documents/documents-extensions';
+import { GeneralDocumentsController } from './documents/general-documents.controller';
 import { ContractInstrumentsController } from './changes/instruments.controller';
 import { ChangeSettingsController } from './changes/change-settings.controller';
 import { PriceAdjustmentsController } from './changes/adjustments.controller';
@@ -97,6 +102,9 @@ import { SuppliersController } from './suppliers.controller';
     PriceRegistrationDocumentsController,
     PriceRegistrationReportsController,
     ChangeDocumentsController,
+    DocumentsController,
+    GeneralDocumentsController,
+    DocumentSettingsController,
   ],
   providers: [
     ContractAccess,
@@ -105,6 +113,8 @@ import { SuppliersController } from './suppliers.controller';
     SupplierRegistryService,
     IdempotencyService,
     PriceRegistrationAccess,
+    DocumentAccess,
+    DocumentsExtensions,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService],
 })
