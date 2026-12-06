@@ -433,3 +433,43 @@ export const workflowEvents = contracts.table(
     index('workflow_events_instance_idx').on(t.tenantId, t.instanceId, t.createdAt),
   ],
 );
+
+/**
+ * Minhas tarefas (fase 10, §10): "assumir" uma pendência de perfil, unidade ou designação dos
+ * módulos que não têm tarefa própria (alterações, pedidos da ata, notas, comunicações,
+ * providências e inspeções). Uma linha por pendência; `step_key` identifica a etapa em que foi
+ * assumida, e a trava deixa de valer quando a pendência muda de etapa. As tarefas do fluxo
+ * genérico usam `workflow_tasks.claimed_by_membership_id`.
+ */
+export const TASK_CLAIM_SOURCES = [
+  'alteracao',
+  'pedido_ata',
+  'nota_fiscal',
+  'comunicacao',
+  'providencia',
+  'inspecao',
+] as const;
+
+export const taskClaims = contracts.table(
+  'task_claims',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    source: text().notNull(),
+    entityId: uuid().notNull(),
+    stepKey: text().notNull(),
+    membershipId: uuid().notNull(),
+    claimedAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('task_claims_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('task_claims_entity_key').on(t.tenantId, t.source, t.entityId),
+    foreignKey({
+      name: 'task_claims_membership_fk',
+      columns: [t.tenantId, t.membershipId],
+      foreignColumns: [memberships.tenantId, memberships.id],
+    }),
+    check('task_claims_source_check', sql`${t.source} in (${oneOf(TASK_CLAIM_SOURCES)})`),
+    index('task_claims_membership_idx').on(t.tenantId, t.membershipId),
+  ],
+);

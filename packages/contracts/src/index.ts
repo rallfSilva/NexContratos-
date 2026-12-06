@@ -16,3 +16,4 @@ export * from './changes.js';
 export * from './price-registrations.js';
 export * from './documents.js';
 export * from './workflows.js';
+export * from './my-tasks.js';
