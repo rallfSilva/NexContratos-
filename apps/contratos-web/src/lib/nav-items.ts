@@ -234,7 +234,7 @@ const GROUPS: { label: string; items: Entry[] }[] = [
       },
       {
         href: '/inteligencia/painel',
-        label: 'Painel de governança',
+        label: 'Visão de governança',
         icon: 'gauge',
         permission: 'contracts:report:read',
       },

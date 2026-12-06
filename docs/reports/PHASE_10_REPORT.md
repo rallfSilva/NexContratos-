@@ -72,7 +72,7 @@ A fase 10 junta, sem migrar os cadastros aprovados nas fases anteriores:
 | 11. Central, construtor, agendamentos, emissões | `/inteligencia/relatorios` e subpáginas `construtor`, `agendamentos`, `entregas`, `emissoes/[id]`, `verificar` | Feita                                                                                                                          |
 | 12. Dashboard de governança                     | `/inteligencia/painel`                                                                                         | Feita                                                                                                                          |
 
-O menu ganhou Minhas tarefas e Fluxos de trabalho (Início), Gestão documental, Repositório e Calendário (Governança), Central de relatórios e Painel de governança (Inteligência). Os gráficos usam Recharts com tabela para leitores de tela.
+O menu ganhou Minhas tarefas e Fluxos de trabalho (Início), Gestão documental, Repositório e Calendário (Governança), Central de relatórios e Visão de governança (Inteligência). Os gráficos usam Recharts com tabela para leitores de tela.
 
 ## Permissões
 
@@ -126,4 +126,4 @@ Rodadas locais antes deste PR: banco 137 testes, API 389, worker 66 e pacote com
 7. Na **Central de relatórios**, emitir um PDF, baixar o XLSX e conferir o código na página Verificar.
 8. No **Construtor**, montar uma prévia, salvar como modelo e, em **Modelos e agendamentos**, agendar para duas pessoas e usar "Gerar agora". Conferir em **Recebidos** que cada uma recebeu o seu arquivo com o próprio alcance.
 9. Remover a permissão de relatórios de um destinatário e gerar de novo: ele sai da lista e o responsável é avisado.
-10. Abrir o **Painel de governança** com perfis diferentes e comparar os números.
+10. Abrir a **Visão de governança** com perfis diferentes e comparar os números.

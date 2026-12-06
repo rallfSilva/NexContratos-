@@ -25,11 +25,11 @@
 
 A numeração executada divergiu da proposta acima (a fase 10 do prompt revisado trata de documentos, fluxos e relatórios; PNCP e transparência continuam previstos). O que entrou no menu:
 
-| Grupo        | Itens                                                                                            | Código de módulo                                  | Permissão de leitura                                              |
-| ------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ----------------------------------------------------------------- |
-| Início       | Minhas tarefas · Fluxos de trabalho                                                              | `contracts.workflows` (fluxos)                    | livre (cada pendência segue o módulo) · `contracts:workflow:read` |
-| Governança   | Gestão documental · Repositório de documentos · Calendário institucional                         | `contracts.documents`                             | `contracts:document:read` · livre (gestão: `core:holiday:manage`) |
-| Inteligência | Central de relatórios (com construtor, modelos, agendamentos e recebidos) · Painel de governança | sem código próprio (cada área exige o seu módulo) | `contracts:report:read`                                           |
+| Grupo        | Itens                                                                                                    | Código de módulo                                  | Permissão de leitura                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| Início       | Minhas tarefas · Fluxos de trabalho                                                                      | `contracts.workflows` (fluxos)                    | livre (cada pendência segue o módulo) · `contracts:workflow:read` |
+| Governança   | Gestão documental · Repositório de documentos · Calendário institucional                                 | `contracts.documents`                             | `contracts:document:read` · livre (gestão: `core:holiday:manage`) |
+| Inteligência | Central de relatórios (com construtor, modelos, agendamentos e recebidos) · Visão de governança (painel) | sem código próprio (cada área exige o seu módulo) | `contracts:report:read`                                           |
 
 Indicadores e NexMind AI continuam como **Em desenvolvimento**. Detalhes em [DOCUMENTS.md](DOCUMENTS.md), [WORKFLOWS.md](WORKFLOWS.md) e [REPORTS.md](REPORTS.md).
 

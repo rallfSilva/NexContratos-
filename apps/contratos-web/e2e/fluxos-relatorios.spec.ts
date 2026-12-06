@@ -12,7 +12,7 @@ async function signIn(page: Page, email: string) {
 }
 
 test('minhas tarefas e fluxos de trabalho abrem pelo menu', async ({ page }) => {
-  await signIn(page, 'admin@norte.exemplo.invalid');
+  await signIn(page, 'contratos@norte.exemplo.invalid');
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await nav.getByRole('link', { name: 'Minhas tarefas' }).click();
   await expect(page.getByRole('heading', { name: 'Minhas tarefas', level: 1 })).toBeVisible();
@@ -24,7 +24,7 @@ test('minhas tarefas e fluxos de trabalho abrem pelo menu', async ({ page }) => 
 });
 
 test('central de relatórios, construtor com prévia e painel de governança', async ({ page }) => {
-  await signIn(page, 'admin@norte.exemplo.invalid');
+  await signIn(page, 'contratos@norte.exemplo.invalid');
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   await nav.getByRole('link', { name: 'Central de relatórios' }).click();
   await expect(
@@ -41,6 +41,6 @@ test('central de relatórios, construtor com prévia e painel de governança', a
     page.getByRole('heading', { name: 'Modelos e agendamentos', level: 1 }),
   ).toBeVisible();
 
-  await nav.getByRole('link', { name: 'Painel de governança' }).click();
+  await nav.getByRole('link', { name: 'Visão de governança' }).click();
   await expect(page.getByTestId('governance-dashboard')).toContainText('Relatórios emitidos');
 });
