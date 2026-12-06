@@ -65,7 +65,7 @@ export function tesseractOcr(opts: {
         const images = (await readdir(dir)).filter((n) => /^p-\d+\.png$/.test(n)).sort();
         const texts: string[] = [];
         for (const img of images) texts.push(await read(join(dir, img)));
-        return texts.join('\n\n');
+        return texts;
       }),
   };
 }

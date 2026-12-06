@@ -41,6 +41,10 @@ Indicadores e NexMind AI continuam como **Em desenvolvimento**. Detalhes em [DOC
 
 Também: botão **PNCP** no contrato (`/contratos/:id/pncp`), preparo da publicação na ata e, no Painel NexMind, a liberação de produção. PCA e contratações ficaram fora. Transparência continua prevista. Detalhes em [PNCP.md](PNCP.md).
 
+### Fase 12 em execução: NexMind AI (só gestão de contratos)
+
+Escopo aprovado (ver `reports/PROMPT_12_REVISADO.md`): assistente com consultas fixas só de leitura, busca por sentido nos documentos do índice, resumo, cláusulas, comparação e extração no contrato e no documento, **pontos de atenção** a partir das regras de alerta existentes (item "Gestão de riscos") e minutas assistidas. Fora: edital, TR, ETP e PCA como cadastro, base de jurisprudência, modelos preditivos treinados e qualquer ação de escrita feita pela IA.
+
 ## 2. Navegação completa (criada na fase 01)
 
 Itens fora da fase 01 aparecem como **Em desenvolvimento** e levam a uma página honesta de módulo em construção, sem dados simulados. A visibilidade depende da permissão do usuário **e** do módulo ativo no plano do órgão.

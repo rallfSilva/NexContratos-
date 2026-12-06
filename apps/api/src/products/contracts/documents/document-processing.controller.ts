@@ -121,8 +121,14 @@ export class DocumentProcessingController {
         throw new ProblemException('permissionDenied', undefined, { permission: DOCUMENT_PROCESS });
       }
       const where = await this.access.visibility(tx, tenant);
+      // nunca processado, ou PDF processado antes da divisão por página (fase 12), sem pedido aberto
       const never = sql`i.is_current and i.file_id is not null and ${where}
-        and not exists (select 1 from contracts.document_processing_runs r where r.document_id = i.id)`;
+        and (not exists (select 1 from contracts.document_processing_runs r where r.document_id = i.id)
+          or (i.extracted_text is not null and i.page_offsets is null
+            and exists (select 1 from core.files f
+              where f.id = i.file_id and f.mime_type = 'application/pdf')
+            and not exists (select 1 from contracts.document_processing_runs r
+              where r.document_id = i.id and r.status in ('aguardando', 'processando'))))`;
       const { rows } = await tx.execute<{ queued: number }>(sql`
         with picked as (
           select i.id from contracts.document_index i where ${never}

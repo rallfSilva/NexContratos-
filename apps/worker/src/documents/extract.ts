@@ -16,14 +16,48 @@ export interface Extraction {
   method: ExtractionMethod;
   text: string;
   pages: number | null;
+  /**
+   * Posição (em caracteres de `text`) em que começa cada página lida: a página N começa em
+   * `pageOffsets[N - 1]`. Só para PDF (com texto ou OCR); serve para citar a página (fase 12).
+   */
+  pageOffsets: number[] | null;
   warnings: ExtractionWarning[];
+}
+
+/**
+ * Junta as páginas com uma linha em branco e guarda onde cada uma começa. Página vazia começa
+ * onde começaria a seguinte.
+ */
+export function joinPages(pages: string[]): { text: string; offsets: number[] } {
+  let text = '';
+  const offsets: number[] = [];
+  for (const raw of pages) {
+    const page = tidy(raw);
+    if (page && text) text += '\n\n';
+    offsets.push(text.length);
+    text += page;
+  }
+  return { text, offsets };
+}
+
+/** Página (1 em diante) em que fica a posição `pos` do texto, ou null sem divisão por página. */
+export function pageAt(offsets: readonly number[] | null | undefined, pos: number): number | null {
+  if (!offsets?.length) return null;
+  let lo = 0;
+  let hi = offsets.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (offsets[mid]! <= pos) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo + 1;
 }
 
 /** OCR (Tesseract) por trás de uma interface, para o teste e para o modo desligado. */
 export interface OcrEngine {
   image(content: Buffer, mimeType: string): Promise<string>;
-  /** Rasteriza e lê as primeiras `maxPages` páginas do PDF. */
-  pdf(content: Buffer, maxPages: number): Promise<string>;
+  /** Rasteriza e lê as primeiras `maxPages` páginas do PDF (um texto por página). */
+  pdf(content: Buffer, maxPages: number): Promise<string[]>;
 }
 
 export interface ExtractOptions {
@@ -143,7 +177,7 @@ export function xlsxText(content: Buffer): string {
 async function pdfText(
   content: Buffer,
   maxPages: number,
-): Promise<{ text: string; pages: number }> {
+): Promise<{ pages: string[]; total: number }> {
   const doc = await getDocumentProxy(new Uint8Array(content), {
     verbosity: 0,
     disableFontFace: true,
@@ -158,7 +192,7 @@ async function pdfText(
       );
       page.cleanup();
     }
-    return { text: pages.join('\n\n'), pages: doc.numPages };
+    return { pages, total: doc.numPages };
   } finally {
     await doc.loadingTask.destroy();
   }
@@ -177,20 +211,24 @@ export async function extractContent(
   let method: ExtractionMethod = 'texto';
   let text = '';
   let pages: number | null = null;
+  let pageOffsets: number[] | null = null;
 
   if (mimeType === 'application/pdf') {
     const r = await pdfText(content, opts.maxPages);
-    pages = r.pages;
-    if (r.pages > opts.maxPages) warnings.push('paginas_excedidas');
-    text = tidy(r.text);
-    const read = Math.min(r.pages, opts.maxPages);
+    pages = r.total;
+    if (r.total > opts.maxPages) warnings.push('paginas_excedidas');
+    const joined = joinPages(r.pages);
+    text = joined.text;
+    pageOffsets = joined.offsets;
+    const read = Math.min(r.total, opts.maxPages);
     if (text.replace(/\s/g, '').length < opts.minCharsPerPage * Math.max(1, read)) {
       // digitalizado (ou quase sem texto): OCR, se ligado
       if (opts.ocr) {
-        const ocrText = tidy(await opts.ocr.pdf(content, opts.ocrMaxPages));
-        if (r.pages > opts.ocrMaxPages) warnings.push('ocr_paginas_limitadas');
-        if (ocrText.length > text.length) {
-          text = ocrText;
+        const ocr = joinPages(await opts.ocr.pdf(content, opts.ocrMaxPages));
+        if (r.total > opts.ocrMaxPages) warnings.push('ocr_paginas_limitadas');
+        if (ocr.text.length > text.length) {
+          text = ocr.text;
+          pageOffsets = ocr.offsets;
           method = 'ocr';
         }
       } else warnings.push('ocr_desativado');
@@ -217,11 +255,13 @@ export async function extractContent(
 
   if (text.length > opts.maxTextChars) {
     text = text.slice(0, opts.maxTextChars);
+    if (pageOffsets) pageOffsets = pageOffsets.filter((o) => o < opts.maxTextChars);
     warnings.push('texto_truncado');
   }
+  if (!text) pageOffsets = null;
   if (!text && method !== 'sem_texto') {
     if (!warnings.includes('ocr_desativado')) warnings.push('sem_texto');
     method = 'sem_texto';
   } else if (!text && !warnings.length) warnings.push('sem_texto');
-  return { method, text, pages, warnings };
+  return { method, text, pages, pageOffsets, warnings };
 }

@@ -147,8 +147,9 @@ export async function processDocumentRun(
   await withTenant(pool, job.tenantId, async (client) => {
     // o texto fica na linha do índice e herda o nível de acesso e a temporalidade do documento
     await client.query(
-      `update contracts.document_index set extracted_text = $2 where id = $1 and file_id = $3`,
-      [r.document_id, extraction.text || null, r.file_id],
+      `update contracts.document_index set extracted_text = $2, page_offsets = $4
+       where id = $1 and file_id = $3`,
+      [r.document_id, extraction.text || null, r.file_id, extraction.pageOffsets],
     );
     for (const f of fields) {
       await client.query(

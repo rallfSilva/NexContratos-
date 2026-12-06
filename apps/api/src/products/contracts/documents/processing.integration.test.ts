@@ -166,6 +166,27 @@ describe('processamento dos documentos', () => {
     expect(res.body.remaining).toBe(0);
     expect((await api.post(CONSULTA, '/v1/documents/process-pending')).status).toBe(403);
     expect((await api.post(ADMIN, '/v1/documents/process-pending')).body.queued).toBe(0);
+
+    // PDF processado antes da divisão por página volta para a fila uma vez
+    const pdf = await t.one<{ id: string }>(
+      `select i.id from contracts.document_index i
+       join core.tenants t on t.id = i.tenant_id
+       join core.files f on f.id = i.file_id
+       where t.slug = 'exemplo-norte' and i.is_current and f.mime_type = 'application/pdf'
+       limit 1`,
+    );
+    await t.owner.query(
+      `update contracts.document_processing_runs set status = 'concluido', finished_at = now()
+       where document_id = $1 and status in ('aguardando', 'processando')`,
+      [pdf.id],
+    );
+    await t.owner.query(
+      `update contracts.document_index set extracted_text = 'texto antigo', page_offsets = null
+       where id = $1`,
+      [pdf.id],
+    );
+    expect((await api.post(ADMIN, '/v1/documents/process-pending')).body.queued).toBe(1);
+    expect((await api.post(ADMIN, '/v1/documents/process-pending')).body.queued).toBe(0);
   });
 
   it('isola os órgãos', async () => {
