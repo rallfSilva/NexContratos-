@@ -19,7 +19,7 @@ import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
 import { DEFAULT_EXTRACT_OPTIONS } from './documents/extract.js';
 import { tesseractOcr } from './documents/ocr.js';
-import { runAiIndexJob } from './ai/index-documents.js';
+import { purgeAllAiConversations, runAiIndexJob } from './ai/index-documents.js';
 import { createAiProviders } from '@nexmind/shared/ai';
 import { FilePendingError, markProcessingFailed, processDocumentRun } from './documents/process.js';
 import { markReportFailed, processReport } from './reports/process.js';
@@ -481,6 +481,9 @@ const alertsWorker = new Worker(
     }
     const result = await runDailyAlerts(pool, { appUrl: env.APP_URL });
     logger.info({ jobId: job.id, ...result }, 'alertas diários processados');
+    // Retenção das conversas do NexMind AI (padrão 90 dias, configurável pelo órgão).
+    const purge = await purgeAllAiConversations(pool);
+    logger.info({ jobId: job.id, ...purge }, 'conversas do NexMind AI fora da retenção apagadas');
     if (result.failures.length > 0) {
       // Os órgãos que deram certo já gravaram os avisos; a nova tentativa só completa os demais.
       throw new Error(`alertas falharam em ${result.failures.length} órgão(s)`);

@@ -6,11 +6,13 @@ import {
   halfvec,
   index,
   integer,
+  jsonb,
   text,
   unique,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { pk, tstz } from '../core/_columns.js';
+import { memberships } from '../core/identity.js';
 import { tenants } from '../core/tenancy.js';
 import { documentIndex } from './documents.js';
 import { contracts } from './index.js';
@@ -104,6 +106,89 @@ export const aiDocumentIndexState = contracts.table(
     check(
       'ai_document_index_state_status_check',
       sql`${t.status} in (${oneOf(AI_INDEX_STATUSES)})`,
+    ),
+  ],
+);
+
+// ------------------------------------------------------------------- Assistente (entrega 3)
+
+export const AI_CONVERSATION_CONTEXTS = ['contrato', 'ata', 'fornecedor', 'documento'] as const;
+
+/**
+ * Conversa do assistente: de uma pessoa só (o vínculo), apagada pela retenção do órgão. O
+ * contexto (contrato, ata, fornecedor, documento) vem da tela onde a conversa começou.
+ */
+export const aiConversations = contracts.table(
+  'ai_conversations',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    membershipId: uuid()
+      .notNull()
+      .references(() => memberships.id),
+    userId: uuid().notNull(),
+    title: text().notNull(),
+    contextType: text(),
+    contextId: uuid(),
+    createdAt: tstz().defaultNow().notNull(),
+    lastMessageAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('ai_conversations_tenant_id_id_key').on(t.tenantId, t.id),
+    index('ai_conversations_owner_idx').on(t.tenantId, t.membershipId, t.lastMessageAt),
+    check(
+      'ai_conversations_context_check',
+      sql`(${t.contextType} is null and ${t.contextId} is null) or (${t.contextType} in (${oneOf(AI_CONVERSATION_CONTEXTS)}) and ${t.contextId} is not null)`,
+    ),
+  ],
+);
+
+export const AI_MESSAGE_ROLES = ['pessoa', 'assistente'] as const;
+export const AI_MESSAGE_STATUSES = ['ok', 'erro', 'bloqueado'] as const;
+
+/**
+ * Mensagem da conversa. Na resposta do assistente ficam as fontes conferidas (só o que o servidor
+ * entregou ao modelo nesta volta), as ferramentas chamadas com os parâmetros e as marcas de
+ * citação removida ou trecho sem fonte.
+ */
+export const aiMessages = contracts.table(
+  'ai_messages',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    conversationId: uuid().notNull(),
+    role: text().notNull(),
+    content: text().notNull(),
+    status: text().notNull().default('ok'),
+    sources: jsonb()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    tools: jsonb()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    flags: jsonb()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    requestIds: uuid()
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    feedback: text(),
+    feedbackReason: text(),
+    createdAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'ai_messages_conversation_fk',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    index('ai_messages_conversation_idx').on(t.conversationId, t.createdAt),
+    check('ai_messages_role_check', sql`${t.role} in (${oneOf(AI_MESSAGE_ROLES)})`),
+    check('ai_messages_status_check', sql`${t.status} in (${oneOf(AI_MESSAGE_STATUSES)})`),
+    check(
+      'ai_messages_feedback_check',
+      sql`${t.feedback} is null or ${t.feedback} in ('ajudou', 'nao_ajudou')`,
     ),
   ],
 );

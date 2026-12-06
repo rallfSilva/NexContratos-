@@ -107,7 +107,7 @@ export class AiDocumentsController {
         title: string;
         status: AiIndexStatusName;
         detail: string | null;
-        updated_at: Date;
+        updated_at: Date | string;
       }>(sql`
         select s.document_id, i.protocol, i.title, s.status, s.detail, s.updated_at
         from contracts.ai_document_index_state s
@@ -126,7 +126,7 @@ export class AiDocumentsController {
           title: r.title,
           status: r.status,
           detail: r.detail,
-          updatedAt: r.updated_at.toISOString(),
+          updatedAt: new Date(r.updated_at).toISOString(),
         })),
       };
     });

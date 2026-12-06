@@ -1,4 +1,9 @@
-import { type AiIndexResult, indexDocument, type WithQuery } from '@nexmind/database/ai';
+import {
+  type AiIndexResult,
+  indexDocument,
+  purgeAiConversations,
+  type WithQuery,
+} from '@nexmind/database/ai';
 import type { AiEmbeddingProvider } from '@nexmind/shared/ai';
 import type { Pool } from 'pg';
 
@@ -33,4 +38,24 @@ export async function runAiIndexJob(
   const documentId = data.payload?.documentId;
   if (typeof documentId !== 'string') throw new Error('evento sem documentId');
   return indexDocument(tenantQuery(pool, data.tenantId), embedder, documentId);
+}
+
+/**
+ * Retenção das conversas do assistente em todos os órgãos (rodada diária). Falha num órgão não
+ * impede os demais; o total apagado vai para o log, sem conteúdo.
+ */
+export async function purgeAllAiConversations(
+  pool: Pool,
+): Promise<{ deleted: number; failures: string[] }> {
+  const { rows } = await pool.query<{ id: string }>('select contracts.alert_tenants() as id');
+  let deleted = 0;
+  const failures: string[] = [];
+  for (const { id } of rows) {
+    try {
+      deleted += await tenantQuery(pool, id)((q) => purgeAiConversations(q));
+    } catch {
+      failures.push(id);
+    }
+  }
+  return { deleted, failures };
 }

@@ -1,6 +1,8 @@
 import { ContractChangesController } from './changes/changes.controller';
 import { AiSettingsController } from './ai/ai-settings.controller';
 import { AiDocumentsController } from './ai/ai-documents.controller';
+import { AssistantController } from './ai/assistant.controller';
+import { AssistantService } from './ai/assistant.service';
 import { AiService, aiProvidersFactory } from './ai/ai.service';
 import { DocumentAccess } from './documents/document-access.service';
 import { DocumentSettingsController } from './documents/document-settings.controller';
@@ -135,6 +137,7 @@ import { SuppliersController } from './suppliers.controller';
     DocumentSettingsController,
     AiSettingsController,
     AiDocumentsController,
+    AssistantController,
   ],
   providers: [
     ContractAccess,
@@ -150,6 +153,7 @@ import { SuppliersController } from './suppliers.controller';
     PncpPreparer,
     aiProvidersFactory,
     AiService,
+    AssistantService,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService, AiService],
 })
