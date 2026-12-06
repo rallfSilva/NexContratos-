@@ -59,6 +59,20 @@ export class FakePncp {
     this.failures.push({ match, failure });
   }
 
+  /** Contrato publicado por outro sistema (para testar consulta e importação). */
+  addContract(cnpj: string, year: number, body: Record<string, unknown>): number {
+    const sequence = this.next(`contrato:${cnpj}:${year}`);
+    this.records.set(`contrato:${cnpj}/${year}/${sequence}`, {
+      kind: 'contrato',
+      cnpj,
+      year,
+      sequence,
+      body: { anoContrato: year, ...body },
+      rectifications: [],
+    });
+    return sequence;
+  }
+
   /** Contratação publicada (para vincular contratos e incluir atas). */
   addPurchase(
     cnpj: string,
@@ -177,6 +191,9 @@ export class FakePncp {
     ) {
       const data = [...this.records.values()]
         .filter((r) => r.kind === 'contrato' && !r.deleted)
+        .filter(
+          (r) => !url.searchParams.get('cnpjOrgao') || r.cnpj === url.searchParams.get('cnpjOrgao'),
+        )
         .map((r) => this.contractView(r));
       return json(200, { data, totalRegistros: data.length, totalPaginas: 1, numeroPagina: 1 });
     }
@@ -201,6 +218,17 @@ export class FakePncp {
         200,
         list.map((r) => this.contractView(r)),
       );
+    }
+
+    // Consulta de um contrato: pública, como no portal.
+    const single = path.match(/^\/v1\/orgaos\/([0-9A-Z]{14})\/contratos\/(\d+)\/(\d+)$/);
+    if (method === 'GET' && single) {
+      const rec = this.records.get(
+        `contrato:${single[1]}/${Number(single[2])}/${Number(single[3])}`,
+      );
+      return rec && !rec.deleted
+        ? json(200, this.contractView(rec))
+        : json(404, { message: 'Contrato não encontrado' });
     }
 
     if (!this.authorized(headers)) return json(401, { message: 'Token inválido ou expirado' });

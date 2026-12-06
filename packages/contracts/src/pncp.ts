@@ -206,3 +206,125 @@ export const pncpProductionEnableSchema = z
       .max(2000),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Consulta e importação (entrega 3)
+// ---------------------------------------------------------------------------
+
+/** Contrato publicado no PNCP, lido da consulta (o que o PNCP mostra, sem ajustes). */
+export interface PncpPublishedContractView {
+  controlNumber: string;
+  cnpj: string;
+  year: number;
+  sequence: number;
+  purchaseControlNumber: string | null;
+  purchase: { cnpj: string; year: number; sequence: number } | null;
+  number: string;
+  process: string | null;
+  typeId: string | null;
+  typeName: string | null;
+  supplierDocument: string | null;
+  supplierPersonType: 'PJ' | 'PF' | 'PE' | null;
+  supplierName: string | null;
+  object: string;
+  globalValue: string | null;
+  signedOn: string | null;
+  startsOn: string | null;
+  endsOn: string | null;
+  publishedAt: string | null;
+  portalUrl: string;
+}
+
+export const PNCP_IMPORT_STATUSES = {
+  vinculado: 'Já vinculado a um contrato',
+  correspondente: 'Contrato local correspondente',
+  novo: 'Não existe no NexContratos',
+  fora_do_cliente: 'Órgão de fora deste cliente',
+} as const;
+export type PncpImportStatus = keyof typeof PNCP_IMPORT_STATUSES;
+
+export interface PncpImportCandidate {
+  contract: PncpPublishedContractView;
+  status: PncpImportStatus;
+  organizationId: string | null;
+  localContractId: string | null;
+  localContractNumber: string | null;
+  supplierId: string | null;
+}
+
+export interface PncpPurchaseLookup {
+  environment: PncpEnvironmentName;
+  purchase: {
+    controlNumber: string;
+    cnpj: string;
+    year: number;
+    sequence: number;
+    organizationName: string | null;
+    modalityId: number | null;
+    modalityName: string | null;
+    object: string | null;
+    process: string | null;
+    srp: boolean;
+    situation: string | null;
+    portalUrl: string;
+  };
+  contracts: PncpImportCandidate[];
+}
+
+export interface PncpPublishedList {
+  environment: PncpEnvironmentName;
+  page: number;
+  totalPages: number;
+  total: number;
+  items: PncpImportCandidate[];
+}
+
+export const pncpPublishedQuerySchema = z
+  .object({
+    organizationId: z.uuid('selecione a entidade'),
+    from: z.iso.date('informe a data inicial'),
+    to: z.iso.date('informe a data final'),
+    page: z.coerce.number().int().min(1).max(1000).default(1),
+  })
+  .refine((v) => v.to >= v.from, { path: ['to'], message: 'a data final é anterior à inicial' })
+  .refine((v) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 365, {
+    path: ['to'],
+    message: 'consulte no máximo um ano por vez',
+  });
+
+const controlNumber = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[0-9A-Z]{14}-2-\d{6}\/\d{4}$/, 'número de controle de contrato inválido');
+
+export const pncpImportSchema = z
+  .object({
+    environment: z.enum(keys(PNCP_ENVIRONMENT_LABELS)),
+    items: z
+      .array(
+        z.discriminatedUnion('action', [
+          z.object({ controlNumber, action: z.literal('link'), contractId: z.uuid() }),
+          z.object({
+            controlNumber,
+            action: z.literal('create'),
+            categoryId: z.uuid('selecione a categoria'),
+          }),
+        ]),
+      )
+      .min(1, 'selecione ao menos um contrato')
+      .max(50, 'importe no máximo 50 por vez'),
+  })
+  .strict();
+export type PncpImportInput = z.infer<typeof pncpImportSchema>;
+
+export interface PncpImportResult {
+  items: {
+    controlNumber: string;
+    ok: boolean;
+    action: 'link' | 'create';
+    contractId: string | null;
+    supplierCreated: boolean;
+    message: string;
+  }[];
+}

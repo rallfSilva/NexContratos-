@@ -3,3 +3,4 @@ export * from './environments.js';
 export * from './client.js';
 export * from '../integrations/http.js';
 export * from './fake.js';
+export * from './parse.js';

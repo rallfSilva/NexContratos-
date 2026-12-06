@@ -234,3 +234,53 @@ describe('cliente do PNCP', () => {
     expect(pncpErrorMessage({ ...res, text: '' })).toBe('HTTP 422');
   });
 });
+
+describe('leitura das consultas do PNCP', () => {
+  it('lê o contrato no formato da API de Consultas e no da inclusão', async () => {
+    const { parsePncpContract, procurementFromModality } = await import('./parse.js');
+    const consulta = parsePncpContract({
+      numeroControlePNCP: '1234567800019A-2-000012/2026',
+      numeroControlePncpCompra: '12345678000190-1-000045/2026',
+      orgaoEntidade: { cnpj: '1234567800019a' },
+      anoContrato: 2026,
+      sequencialContrato: 12,
+      numeroContratoEmpenho: '12/2026',
+      tipoContrato: { id: 1, nome: 'Contrato (termo inicial)' },
+      categoriaProcesso: { id: 8, nome: 'Serviços' },
+      niFornecedor: '11.222.333/0001-81',
+      tipoPessoa: 'PJ',
+      objetoContrato: 'Serviço de limpeza',
+      valorGlobal: 1000.5,
+      dataVigenciaInicio: '2026-01-02',
+      dataVigenciaFim: '2026-12-31T00:00:00',
+    });
+    expect(consulta).toMatchObject({
+      cnpj: '1234567800019A',
+      year: 2026,
+      sequence: 12,
+      purchase: { cnpj: '12345678000190', year: 2026, sequence: 45 },
+      typeId: '1',
+      categoryId: '8',
+      supplierDocument: '11222333000181',
+      globalValue: '1000.50',
+      endsOn: '2026-12-31',
+    });
+    const inclusao = parsePncpContract({
+      orgaoEntidade: { cnpj: '12345678000190' },
+      anoContrato: 2026,
+      sequencialContrato: 3,
+      cnpjCompra: '12345678000190',
+      anoCompra: 2025,
+      sequencialCompra: 7,
+      tipoContratoId: 2,
+    });
+    expect(inclusao).toMatchObject({
+      controlNumber: '12345678000190-2-000003/2026',
+      purchase: { year: 2025, sequence: 7 },
+      typeId: '2',
+    });
+    expect(parsePncpContract({ objetoContrato: 'sem chave' })).toBeNull();
+    expect(procurementFromModality(6)).toEqual({ origin: 'licitacao', modality: 'pregao' });
+    expect(procurementFromModality(12).origin).toBe('outra');
+  });
+});

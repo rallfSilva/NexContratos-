@@ -30,7 +30,7 @@ export const PNCP_ALLOWED_HOSTS = ['pncp.gov.br', 'treina.pncp.gov.br'] as const
 /** Endereço do registro no portal (contrato, ata), a partir do número de controle. */
 export function pncpPortalUrl(
   env: PncpEnvironment,
-  kind: 'contratos' | 'atas',
+  kind: 'contratos' | 'atas' | 'editais',
   cnpj: string,
   year: number,
   sequence: number,
