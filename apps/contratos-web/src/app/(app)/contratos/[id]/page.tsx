@@ -177,6 +177,11 @@ export default async function ContractPage({
                 Ata de registro de preços
               </Link>
             ) : null}
+            {can(me, 'contracts:pncp:read') && me.modules.includes('contracts.pncp') ? (
+              <Link href={`/contratos/${c.id}/pncp`} className={buttonClass('secondary')}>
+                PNCP
+              </Link>
+            ) : null}
             {c.can.edit ? (
               <Link href={`/contratos/${c.id}/editar`} className={buttonClass('secondary')}>
                 Editar

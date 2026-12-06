@@ -40,6 +40,7 @@ import {
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { ActionForm } from '@/components/action-form';
 import { Flash } from '@/components/flash';
 import { Warnings } from '@/components/finance-notes';
 import { Problem } from '@/components/problem';
@@ -59,6 +60,7 @@ import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { can, getMe, type Me } from '@/lib/me';
 import { HistoryList } from '../../fiscalizacao/history-list';
+import { prepareOperation } from '../../integracoes/pncp/actions';
 import {
   cancelRegistrationDocument,
   changeRegistrationStatus,
@@ -235,7 +237,17 @@ export default async function RegistrationPage({
         </ul>
       </nav>
 
-      {tab === 'dados' ? <DataTab pr={pr} /> : null}
+      {tab === 'dados' ? (
+        <DataTab
+          pr={pr}
+          pncpPrepare={
+            can(me, 'contracts:pncp:prepare') &&
+            me.modules.includes('contracts.pncp') &&
+            pr.role === 'gerenciador' &&
+            !pr.pncpControlNumber
+          }
+        />
+      ) : null}
       {tab === 'participantes' ? <PartiesTab pr={pr} /> : null}
       {tab === 'fornecedores' ? <SuppliersTab pr={pr} /> : null}
       {tab === 'itens' ? <ItemsTab pr={pr} /> : null}
@@ -316,7 +328,7 @@ function DraftSteps({ pr }: { pr: PriceRegistrationDetail }) {
 }
 
 // --------------------------------------------------------------------------- dados
-function DataTab({ pr }: { pr: PriceRegistrationDetail }) {
+function DataTab({ pr, pncpPrepare }: { pr: PriceRegistrationDetail; pncpPrepare: boolean }) {
   const items = pr.items;
   const total = (pick: (i: (typeof items)[number]) => string) =>
     items.reduce((t, i) => t + Number(pick(i)) * Number(i.unitPrice ?? 0), 0);
@@ -409,6 +421,15 @@ function DataTab({ pr }: { pr: PriceRegistrationDetail }) {
             ) : (
               dash(pr.pncpControlNumber)
             )}
+            {pncpPrepare ? (
+              <ActionForm
+                action={prepareOperation}
+                hidden={{ recordType: 'ata', priceRegistrationId: pr.id }}
+                submitLabel="Preparar publicação no PNCP"
+                variant="secondary"
+                className="mt-2"
+              />
+            ) : null}
           </Item>
           {pr.showValues ? (
             <>
