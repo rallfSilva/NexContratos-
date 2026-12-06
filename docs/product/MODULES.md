@@ -33,6 +33,14 @@ A numeração executada divergiu da proposta acima (a fase 10 do prompt revisado
 
 Indicadores e NexMind AI continuam como **Em desenvolvimento**. Detalhes em [DOCUMENTS.md](DOCUMENTS.md), [WORKFLOWS.md](WORKFLOWS.md) e [REPORTS.md](REPORTS.md).
 
+### Fase 11 executada: integração PNCP (só gestão de contratos)
+
+| Grupo      | Itens                                 | Código de módulo | Permissão de leitura  |
+| ---------- | ------------------------------------- | ---------------- | --------------------- |
+| Governança | Publicações no PNCP · Integração PNCP | `contracts.pncp` | `contracts:pncp:read` |
+
+Também: botão **PNCP** no contrato (`/contratos/:id/pncp`), preparo da publicação na ata e, no Painel NexMind, a liberação de produção. PCA e contratações ficaram fora. Transparência continua prevista. Detalhes em [PNCP.md](PNCP.md).
+
 ## 2. Navegação completa (criada na fase 01)
 
 Itens fora da fase 01 aparecem como **Em desenvolvimento** e levam a uma página honesta de módulo em construção, sem dados simulados. A visibilidade depende da permissão do usuário **e** do módulo ativo no plano do órgão.
