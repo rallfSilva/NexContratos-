@@ -306,6 +306,19 @@ describe('documentos e certidões', () => {
     );
     expect(byNumber).toEqual({ 'CNDT-1': 'superseded', 'CNDT-2': 'expired' });
 
+    // Fase 10: a certidão nova encadeia a anterior e as duas compartilham o protocolo no índice.
+    const chain = await owner.query<{ number: string; version: number; protocol: string }>(
+      `select d.number, d.version, i.protocol from contracts.supplier_documents d
+       join contracts.document_index i on i.supplier_document_id = d.id
+       where d.supplier_id = $1 and d.kind = 'cndt' order by d.version`,
+      [supplierId],
+    );
+    expect(chain.rows.map((r) => [r.number, r.version])).toEqual([
+      ['CNDT-1', 1],
+      ['CNDT-2', 2],
+    ]);
+    expect(chain.rows[0]!.protocol).toBe(chain.rows[1]!.protocol);
+
     const detail = await get(CONTRATOS, `/v1/suppliers/${supplierId}`);
     expect(detail.body.documentAlerts).toEqual({ expired: 1, expiring: 0 });
     const filtered = await get(CONTRATOS, '/v1/suppliers?certidoes=vencidas');

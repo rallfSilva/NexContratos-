@@ -141,6 +141,13 @@
       "when": 1796499802348,
       "tag": "0019_pr_alerts_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796515031607,
+      "tag": "0020_document_management",
+      "breakpoints": true
     }
   ]
 }

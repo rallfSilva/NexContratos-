@@ -672,8 +672,14 @@ export class ContractInstrumentsController {
     const body = parseBody(termCorrectionSchema, raw);
     return this.tenantDb.run(tenant, async (tx) => {
       await this.access.lockForWrite(tx, tenant, contractId, CHANGE_FORMALIZE);
-      const { rows: last } = await tx.execute<{ id: string; ends_on: string; kind: string }>(sql`
-        select id, ends_on::text as ends_on, kind from contracts.contract_term_entries
+      const { rows: last } = await tx.execute<{
+        id: string;
+        ends_on: string;
+        kind: string;
+        effective_on: string;
+      }>(sql`
+        select id, ends_on::text as ends_on, kind, effective_on::text as effective_on
+        from contracts.contract_term_entries
         where contract_id = ${contractId} order by created_at desc, id desc limit 1`);
       const latest = last[0];
       if (!latest || latest.kind === 'original') {
@@ -689,7 +695,10 @@ export class ContractInstrumentsController {
             (tenant_id, contract_id, kind, ends_on, effective_on, corrects_entry_id, reason,
              created_by)
           values (${tenant.tenantId}, ${contractId}, 'correcao', ${body.endsOn},
-            (now() at time zone 'America/Sao_Paulo')::date, ${latest.id}, ${body.reason},
+            -- Nunca antes do lançamento corrigido (senão ele continuaria valendo nas consultas
+            -- por data, por exemplo quando o termo produz efeitos no dia seguinte).
+            greatest((now() at time zone 'America/Sao_Paulo')::date, ${latest.effective_on}::date),
+            ${latest.id}, ${body.reason},
             ${tenant.userId})
           returning id`),
       );

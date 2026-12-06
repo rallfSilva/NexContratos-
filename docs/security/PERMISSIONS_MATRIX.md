@@ -197,6 +197,21 @@ Segregação: `invoice_register_vs_settle` impede quem registrou a nota de liqui
 
 Os demais módulos de negócio recebem suas permissões nas fases seguintes.
 
+## 3.6 Permissões da fase 10 (gestão documental, módulo `contracts.documents`)
+
+A migração `0020` aplica estas permissões aos perfis padrão dos órgãos existentes. Ler e baixar documentos continua em `contracts:document:read`; incluir, substituir e cancelar, em `contracts:document:manage` (fase 04). Documentos não são excluídos: são cancelados com motivo. Decidir uma etapa de análise depende de estar designado para ela, e não de uma permissão geral de aprovar.
+
+| Permissão                       | O que libera                                                       | Perfis padrão                                                         |
+| ------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| `contracts:document:review`     | Submeter documentos à análise e registrar parecer quando designado | contracts_office, contract_manager, procurement_agent, finance, legal |
+| `contracts:document:restricted` | Ver documentos de acesso restrito do órgão (além das concessões)   | tenant_admin, contracts_office, competent_authority, internal_control |
+| `contracts:document:archive` ✎  | Arquivar e desarquivar documentos                                  | tenant_admin, contracts_office                                        |
+| `contracts:document:retention`  | Configurar categorias, temporalidade e listagens de eliminação     | tenant_admin                                                          |
+| `contracts:document:process`    | Reprocessar a extração de texto e confirmar dados extraídos        | tenant_admin, contracts_office                                        |
+| `core:holiday:manage`           | Cadastrar feriados, pontos facultativos e dias sem expediente      | tenant_admin                                                          |
+
+Documento **sigiloso** só é visto por quem recebeu concessão nominal (pessoa, perfil ou unidade); `contracts:document:restricted` não alcança o sigiloso.
+
 ## 4. Segregação de funções (validada no servidor)
 
 Regras padrão, ativas por padrão e configuráveis por órgão em `sod_rules`. A validação compara o **usuário** que praticou o primeiro ato com quem tenta o segundo, no mesmo registro.

@@ -344,6 +344,8 @@ export class SupplierRegistryController {
           )
         : null;
       let superseded: string[] = [];
+      // Cadeia de versões (fase 10): a certidão nova aponta a última do mesmo tipo.
+      let previous: { id: string; version: number } | undefined;
       if (CERTIFICATE_KINDS.includes(body.kind)) {
         const { rows } = await tx.execute<{ id: string }>(sql`
           update contracts.supplier_documents set status = 'superseded', updated_by = ${tenant.userId}
@@ -351,16 +353,26 @@ export class SupplierRegistryController {
             and deleted_at is null
           returning id`);
         superseded = rows.map((r) => r.id);
+        const last = await tx.execute<{ id: string; version: number }>(sql`
+          select d.id, d.version from contracts.supplier_documents d
+          where d.supplier_id = ${supplierId} and d.kind = ${body.kind}
+            and not exists (
+              select 1 from contracts.supplier_documents n where n.supersedes_id = d.id)
+          order by d.created_at desc, d.id desc
+          limit 1`);
+        previous = last.rows[0];
       }
       const { rows } = await tx
         .execute<{ id: string }>(
           sql`
           insert into contracts.supplier_documents (tenant_id, supplier_id, kind, description, number,
-            issuer, issued_on, valid_until, file_id, notes, created_by, updated_by)
+            issuer, issued_on, valid_until, file_id, notes, version, supersedes_id, created_by,
+            updated_by)
           values (${tenant.tenantId}, ${supplierId}, ${body.kind}, ${body.description ?? null},
             ${body.number ?? null}, ${body.issuer ?? null}, ${body.issuedOn ?? null},
             ${body.validUntil ?? null}, ${stored?.id ?? null}, ${body.notes ?? null},
-            ${tenant.userId}, ${tenant.userId})
+            ${(previous?.version ?? 0) + 1}, ${previous?.id ?? null}, ${tenant.userId},
+            ${tenant.userId})
           returning id`,
         )
         .catch((e: unknown) =>

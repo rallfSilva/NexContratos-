@@ -163,11 +163,23 @@ export const supplierDocuments = contracts.table(
     fileId: uuid(),
     status: text().notNull().default('current'),
     notes: text(),
+    /** Cadeia de versões (fase 10): a certidão nova aponta a que substituiu. */
+    version: integer().notNull().default(1),
+    supersedesId: uuid(),
     ...auditColumns,
     ...softDelete,
   },
   (t) => [
     unique('supplier_documents_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'supplier_documents_supersedes_fk',
+      columns: [t.tenantId, t.supersedesId],
+      foreignColumns: [t.tenantId, t.id],
+    }),
+    check('supplier_documents_version_check', sql`${t.version} > 0`),
+    uniqueIndex('supplier_documents_supersedes_key')
+      .on(t.supersedesId)
+      .where(sql`${t.supersedesId} is not null`),
     supplierFk('supplier_documents_supplier_fk', t),
     foreignKey({
       name: 'supplier_documents_file_fk',
