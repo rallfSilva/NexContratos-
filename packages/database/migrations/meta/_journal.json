@@ -225,6 +225,13 @@
       "when": 1796579271657,
       "tag": "0031_document_pages",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796579701498,
+      "tag": "0032_ai_core",
+      "breakpoints": true
     }
   ]
 }

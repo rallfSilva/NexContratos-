@@ -89,6 +89,26 @@ export const envSchema = z.object({
    * verifica no ClamAV antes de liberar o download; "off" libera na hora (desenvolvimento).
    */
   ANTIVIRUS_MODE: z.enum(['off', 'worker']).default('off'),
+  /**
+   * NexMind AI (fase 12). Chave da PLATAFORMA, nunca no navegador nem em log. Sem provedor ou sem
+   * chave, as funcionalidades aparecem como "serviço não configurado". "fake" (simulador) só fora
+   * de produção.
+   */
+  AI_TEXT_PROVIDER: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.enum(['anthropic', 'fake']).optional(),
+  ),
+  ANTHROPIC_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  AI_MODEL_RAPIDO: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  AI_MODEL_PADRAO: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  AI_MODEL_COMPLETO: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  AI_EMBEDDING_PROVIDER: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.enum(['google', 'fake']).optional(),
+  ),
+  GEMINI_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  AI_EMBEDDING_MODEL: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(600_000).default(120_000),
   /** Publica a documentação OpenAPI em /docs (padrão: ligada fora de produção). */
   API_DOCS_ENABLED: z
     .enum(['true', 'false'])

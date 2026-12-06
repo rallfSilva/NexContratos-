@@ -1,4 +1,6 @@
 import { ContractChangesController } from './changes/changes.controller';
+import { AiSettingsController } from './ai/ai-settings.controller';
+import { AiService, aiProvidersFactory } from './ai/ai.service';
 import { DocumentAccess } from './documents/document-access.service';
 import { DocumentSettingsController } from './documents/document-settings.controller';
 import { DocumentsController } from './documents/documents.controller';
@@ -130,6 +132,7 @@ import { SuppliersController } from './suppliers.controller';
     ReportBuilderController,
     GovernanceController,
     DocumentSettingsController,
+    AiSettingsController,
   ],
   providers: [
     ContractAccess,
@@ -143,7 +146,9 @@ import { SuppliersController } from './suppliers.controller';
     WorkflowEngine,
     PncpPublicClient,
     PncpPreparer,
+    aiProvidersFactory,
+    AiService,
   ],
-  exports: [ContractAccess, ContractTimeline, IdempotencyService],
+  exports: [ContractAccess, ContractTimeline, IdempotencyService, AiService],
 })
 export class ContractsModule {}

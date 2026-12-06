@@ -18,6 +18,9 @@ export const PROBLEM_CODES = {
   conflict: { status: 409, title: 'Registro duplicado' },
   invalidState: { status: 409, title: 'Operação não permitida na situação atual' },
   unavailable: { status: 503, title: 'Recurso indisponível neste ambiente' },
+  aiBlocked: { status: 409, title: 'NexMind AI indisponível para este pedido' },
+  aiRateLimited: { status: 429, title: 'Limite de uso do NexMind AI' },
+  aiProviderFailed: { status: 502, title: 'O provedor de IA não respondeu' },
   internal: { status: 500, title: 'Erro interno' },
 } as const;
 

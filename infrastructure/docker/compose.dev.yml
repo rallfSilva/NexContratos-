@@ -208,6 +208,15 @@ services:
       # "worker" exige o perfil antivirus (ClamAV); "off" libera os arquivos sem verificação.
       ANTIVIRUS_MODE: ${ANTIVIRUS_MODE:-off}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # NexMind AI: chaves da plataforma (vazias: "serviço não configurado").
+      AI_TEXT_PROVIDER: ${AI_TEXT_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL_RAPIDO: ${AI_MODEL_RAPIDO:-}
+      AI_MODEL_PADRAO: ${AI_MODEL_PADRAO:-}
+      AI_MODEL_COMPLETO: ${AI_MODEL_COMPLETO:-}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
     ports:
       - '127.0.0.1:${API_PORT:-3333}:3333'
     depends_on:
@@ -255,6 +264,15 @@ services:
       PNCP_TREINAMENTO_PASSWORD: ${PNCP_TREINAMENTO_PASSWORD:-}
       PNCP_PRODUCAO_LOGIN: ${PNCP_PRODUCAO_LOGIN:-}
       PNCP_PRODUCAO_PASSWORD: ${PNCP_PRODUCAO_PASSWORD:-}
+      # NexMind AI: chaves da plataforma (vazias: "serviço não configurado").
+      AI_TEXT_PROVIDER: ${AI_TEXT_PROVIDER:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MODEL_RAPIDO: ${AI_MODEL_RAPIDO:-}
+      AI_MODEL_PADRAO: ${AI_MODEL_PADRAO:-}
+      AI_MODEL_COMPLETO: ${AI_MODEL_COMPLETO:-}
+      AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
     depends_on:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }

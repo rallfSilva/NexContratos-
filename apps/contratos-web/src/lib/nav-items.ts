@@ -252,7 +252,14 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         icon: 'gauge',
         permission: 'contracts:report:read',
       },
-      ...['indicadores', 'nexmind-ai'].map(soon),
+      {
+        href: '/inteligencia/nexmind-ai/configuracoes',
+        label: 'Configurações do NexMind AI',
+        icon: 'sparkles',
+        permission: 'contracts:ai:configure',
+        module: 'contracts.ai',
+      },
+      ...['indicadores'].map(soon),
     ],
   },
   {

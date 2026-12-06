@@ -13,6 +13,7 @@ const ITEMS: NavItem[] = [
   { href: '/clientes', label: 'Clientes', icon: 'building' },
   { href: '/planos', label: 'Planos e módulos', icon: 'document' },
   { href: '/integracoes', label: 'Integração PNCP', icon: 'activity' },
+  { href: '/nexmind-ai', label: 'NexMind AI', icon: 'sparkles' },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
