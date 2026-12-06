@@ -244,3 +244,107 @@ export const aiReindexSchema = z
   .object({ scope: z.enum(['pendentes', 'falhas', 'modelo', 'todos']) })
   .strict();
 export type AiReindexScope = z.infer<typeof aiReindexSchema>['scope'];
+
+// ------------------------------------------------------------------- Assistente (entrega 3)
+
+export const AI_CONTEXT_LABELS = {
+  contrato: 'Contrato',
+  ata: 'Ata de registro de preços',
+  fornecedor: 'Fornecedor',
+  documento: 'Documento',
+} as const;
+export type AiContextType = keyof typeof AI_CONTEXT_LABELS;
+
+export const AI_SOURCE_TYPE_LABELS = {
+  contrato: 'Contrato',
+  ocorrencia: 'Ocorrência',
+  nota_fiscal: 'Nota fiscal',
+  certidao: 'Certidão de fornecedor',
+  alteracao: 'Alteração contratual',
+  item_ata: 'Item de ata',
+  tarefa: 'Tarefa',
+  documento: 'Documento',
+} as const;
+export type AiSourceType = keyof typeof AI_SOURCE_TYPE_LABELS;
+
+/** Fonte conferida pelo servidor: só registros e trechos entregues ao modelo nesta resposta. */
+export interface AiSource {
+  ref: string;
+  type: AiSourceType;
+  id: string;
+  label: string;
+  /** Link interno montado pelo servidor a partir do id. */
+  href: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+}
+
+export interface AiToolLog {
+  name: string;
+  input: unknown;
+  records: number;
+  error: string | null;
+}
+
+export interface AiMessageView {
+  id: string;
+  role: 'pessoa' | 'assistente';
+  content: string;
+  status: 'ok' | 'erro' | 'bloqueado';
+  sources: AiSource[];
+  tools: AiToolLog[];
+  flags: {
+    /** Citações a fontes que o modelo não recebeu (removidas do texto). */
+    removedCitations?: number;
+    /** Havia registros, mas a resposta não citou nenhum. */
+    noSources?: boolean;
+    /** Links externos ou imagens tirados da resposta. */
+    removedLinks?: number;
+  };
+  feedback: 'ajudou' | 'nao_ajudou' | null;
+  createdAt: string;
+}
+
+export interface AiConversationSummary {
+  id: string;
+  title: string;
+  contextType: AiContextType | null;
+  contextId: string | null;
+  contextLabel: string | null;
+  createdAt: string;
+  lastMessageAt: string;
+}
+
+export interface AiConversationView extends AiConversationSummary {
+  messages: AiMessageView[];
+  /** Dias até a conversa ser apagada pela retenção do órgão. */
+  retentionDays: number;
+}
+
+export const aiConversationCreateSchema = z
+  .object({
+    contextType: z.enum(['contrato', 'ata', 'fornecedor', 'documento']).optional(),
+    contextId: z.uuid().optional(),
+  })
+  .strict()
+  .refine((v) => !!v.contextType === !!v.contextId, {
+    message: 'Informe o tipo e o registro do contexto juntos.',
+    path: ['contextId'],
+  });
+
+export const aiAskSchema = z.object({ question: z.string().trim().min(2).max(2_000) }).strict();
+
+export const aiFeedbackSchema = z
+  .object({
+    feedback: z.enum(['ajudou', 'nao_ajudou']),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+/** Eventos da resposta em streaming (uma linha JSON por evento). */
+export type AiStreamEvent =
+  | { type: 'texto'; delta: string }
+  /** A IA vai consultar: o texto parcial anterior deve ser descartado. */
+  | { type: 'consulta'; tool: string }
+  | { type: 'fim'; message: AiMessageView }
+  | { type: 'erro'; detail: string; message: AiMessageView | null };

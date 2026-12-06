@@ -6,6 +6,7 @@ import {
 } from '@nexmind/contracts';
 import { Badge, buttonClass, PageHeader } from '@nexmind/ui';
 import Link from 'next/link';
+import { AskAiButton } from '@/components/ask-ai-button';
 import { notFound } from 'next/navigation';
 import { Flash } from '@/components/flash';
 import { Problem } from '@/components/problem';
@@ -166,6 +167,7 @@ export default async function ContractPage({
         description={c.object}
         action={
           <div className="flex flex-wrap gap-2">
+            <AskAiButton me={me} contextType="contrato" contextId={c.id} />
             {finance && c.status !== 'draft' ? (
               <Link href={`/financeiro/saldos/${c.id}`} className={buttonClass('secondary')}>
                 Financeiro

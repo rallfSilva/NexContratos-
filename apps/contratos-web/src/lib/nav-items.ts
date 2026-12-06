@@ -253,6 +253,13 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:report:read',
       },
       {
+        href: '/inteligencia/nexmind-ai',
+        label: 'NexMind AI',
+        icon: 'sparkles',
+        permission: 'contracts:ai:use',
+        module: 'contracts.ai',
+      },
+      {
         href: '/inteligencia/nexmind-ai/configuracoes',
         label: 'Configurações do NexMind AI',
         icon: 'sparkles',
