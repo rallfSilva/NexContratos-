@@ -481,3 +481,104 @@ export interface DocumentProcessing {
   textPreview: string | null;
   textChars: number;
 }
+
+// ------------------------------------------------------------ temporalidade (entrega 4)
+
+/** Por que o documento ainda não pode ser eliminado (null: elegível). */
+export const RETENTION_BLOCKERS = {
+  sem_temporalidade: 'Categoria sem temporalidade definida',
+  guarda_permanente: 'Guarda permanente',
+  contrato_vigente: 'Contrato vigente ou em execução',
+  ata_vigente: 'Ata de registro de preços em vigor',
+  processo_aberto: 'Processo (alteração contratual) em aberto',
+  contas_nao_julgadas: 'Exercício sem prestação de contas julgada',
+  prazo_em_curso: 'Prazo de guarda em curso',
+  em_listagem: 'Já incluído em listagem de eliminação',
+} as const;
+export type RetentionBlocker = keyof typeof RETENTION_BLOCKERS;
+
+export const RETENTION_LISTING_STATUSES = {
+  rascunho: 'Rascunho',
+  submetida: 'Submetida à aprovação',
+  aprovada: 'Eliminação aprovada',
+  rejeitada: 'Não aprovada',
+  cancelada: 'Cancelada',
+} as const;
+export type RetentionListingStatus = keyof typeof RETENTION_LISTING_STATUSES;
+
+export const documentRetentionQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  /** `elegivel` ou um dos motivos de bloqueio. */
+  situation: z.enum(['elegivel', ...keys(RETENTION_BLOCKERS)]).optional(),
+  categoryId: z.uuid().optional(),
+});
+
+export interface DocumentRetentionRow {
+  document: DocumentSummary;
+  finalDestination: 'eliminacao' | 'guarda_permanente' | null;
+  baseDate: string;
+  eligibleOn: string | null;
+  blocker: RetentionBlocker | null;
+}
+
+export const fiscalYearAccountInputSchema = z.object({
+  organizationId: z.uuid().nullable().optional(),
+  year: z.number().int().min(1990).max(2200),
+  judgedOn: isoDate,
+  reference: z.string().trim().min(3, 'informe o acórdão ou a decisão').max(300),
+  notes: optionalText(1000),
+});
+export const fiscalYearAccountUpdateSchema = fiscalYearAccountInputSchema
+  .omit({ organizationId: true, year: true })
+  .partial()
+  .extend({ reason });
+
+export interface FiscalYearAccount {
+  id: string;
+  organization: { id: string; name: string } | null;
+  year: number;
+  judgedOn: string;
+  reference: string;
+  notes: string | null;
+}
+
+const documentIds = z.array(z.uuid()).min(1, 'escolha ao menos um documento').max(500);
+export const retentionListingInputSchema = z.object({
+  description: z.string().trim().min(5, 'descreva a listagem').max(1000),
+  documentIds,
+});
+export const retentionListingItemsSchema = z.object({ documentIds });
+export const retentionDecisionSchema = z.object({
+  decision: z.enum(['aprovada', 'rejeitada']),
+  decidedOn: isoDate,
+  reference: z.string().trim().min(3, 'informe o termo ou o ato da decisão').max(300),
+  notes: optionalText(2000),
+});
+
+export interface RetentionListingSummary {
+  id: string;
+  number: string;
+  description: string;
+  status: RetentionListingStatus;
+  items: number;
+  createdAt: string;
+  submittedAt: string | null;
+  decidedOn: string | null;
+  decisionReference: string | null;
+}
+
+export interface RetentionListingItem {
+  id: string;
+  document: DocumentSummary;
+  baseDate: string;
+  eligibleOn: string;
+  /** Motivo de bloqueio surgido depois da inclusão (ex.: contrato reaberto). */
+  blockerNow: RetentionBlocker | null;
+}
+
+export interface RetentionListingDetail extends RetentionListingSummary {
+  decisionNotes: string | null;
+  cancelReason: string | null;
+  itemsList: RetentionListingItem[];
+}

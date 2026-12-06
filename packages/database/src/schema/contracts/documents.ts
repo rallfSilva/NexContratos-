@@ -17,7 +17,7 @@ import {
 import { auditColumns, pk, softDelete, tstz } from '../core/_columns.js';
 import { memberships, roles } from '../core/identity.js';
 import { files } from '../core/platform.js';
-import { organizationalUnits, tenants } from '../core/tenancy.js';
+import { organizationalUnits, organizations, tenants } from '../core/tenancy.js';
 import { contractChanges } from './changes.js';
 import {
   contractDocuments,
@@ -691,5 +691,133 @@ export const documentExtractedFields = contracts.table(
     ),
     unique('document_extracted_fields_value_key').on(t.runId, t.fieldType, t.value),
     index('document_extracted_fields_document_idx').on(t.tenantId, t.documentId),
+  ],
+);
+
+export const RETENTION_LISTING_STATUSES = [
+  'rascunho',
+  'submetida',
+  'aprovada',
+  'rejeitada',
+  'cancelada',
+] as const;
+
+/**
+ * Prestação de contas do exercício. Documento de exercício sem prestação de contas julgada nunca
+ * fica elegível à eliminação.
+ */
+export const fiscalYearAccounts = contracts.table(
+  'fiscal_year_accounts',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    /** Sem entidade: vale para o órgão inteiro. */
+    organizationId: uuid(),
+    year: integer().notNull(),
+    judgedOn: date({ mode: 'string' }).notNull(),
+    /** Acórdão, parecer prévio ou decisão do tribunal de contas. */
+    reference: text().notNull(),
+    notes: text(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('fiscal_year_accounts_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'fiscal_year_accounts_organization_fk',
+      columns: [t.tenantId, t.organizationId],
+      foreignColumns: [organizations.tenantId, organizations.id],
+    }),
+    check('fiscal_year_accounts_year_check', sql`${t.year} between 1990 and 2200`),
+    check('fiscal_year_accounts_reference_check', sql`length(btrim(${t.reference})) >= 3`),
+    uniqueIndex('fiscal_year_accounts_key').on(
+      t.tenantId,
+      sql`coalesce(${t.organizationId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+      t.year,
+    ),
+  ],
+);
+
+/**
+ * Listagem de eliminação: proposta montada no sistema e aprovada fora dele (comissão de avaliação
+ * e autoridade), com o registro da decisão e do termo. Nenhum arquivo é apagado nesta fase.
+ */
+export const retentionListings = contracts.table(
+  'retention_listings',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    number: text().notNull(),
+    description: text().notNull(),
+    status: text().notNull().default('rascunho'),
+    submittedAt: tstz(),
+    submittedBy: uuid(),
+    decidedOn: date({ mode: 'string' }),
+    /** Termo, ata da comissão ou ato da autoridade. */
+    decisionReference: text(),
+    decisionNotes: text(),
+    decisionFileId: uuid(),
+    cancelReason: text(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('retention_listings_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('retention_listings_number_key').on(t.tenantId, t.number),
+    foreignKey({
+      name: 'retention_listings_decision_file_fk',
+      columns: [t.tenantId, t.decisionFileId],
+      foreignColumns: [files.tenantId, files.id],
+    }),
+    check(
+      'retention_listings_status_check',
+      sql`${t.status} in (${oneOf(RETENTION_LISTING_STATUSES)})`,
+    ),
+    check(
+      'retention_listings_decision_check',
+      sql`${t.status} not in ('aprovada', 'rejeitada')
+        or (${t.decidedOn} is not null and length(btrim(coalesce(${t.decisionReference}, ''))) >= 3)`,
+    ),
+    check(
+      'retention_listings_cancel_check',
+      sql`${t.status} <> 'cancelada' or length(btrim(coalesce(${t.cancelReason}, ''))) >= 5`,
+    ),
+  ],
+);
+
+/** Documento lógico na listagem, com a elegibilidade calculada no momento da inclusão. */
+export const retentionListingItems = contracts.table(
+  'retention_listing_items',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    listingId: uuid().notNull(),
+    documentId: uuid().notNull(),
+    chainId: uuid().notNull(),
+    categoryId: uuid(),
+    baseDate: date({ mode: 'string' }).notNull(),
+    eligibleOn: date({ mode: 'string' }).notNull(),
+    /** Situação do documento antes da proposta (volta a ela se a listagem não for aprovada). */
+    previousLifecycle: text().notNull(),
+    createdAt: tstz().defaultNow().notNull(),
+    createdBy: uuid(),
+  },
+  (t) => [
+    unique('retention_listing_items_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('retention_listing_items_chain_key').on(t.listingId, t.chainId),
+    foreignKey({
+      name: 'retention_listing_items_listing_fk',
+      columns: [t.tenantId, t.listingId],
+      foreignColumns: [retentionListings.tenantId, retentionListings.id],
+    }),
+    foreignKey({
+      name: 'retention_listing_items_document_fk',
+      columns: [t.tenantId, t.documentId],
+      foreignColumns: [documentIndex.tenantId, documentIndex.id],
+    }),
+    foreignKey({
+      name: 'retention_listing_items_category_fk',
+      columns: [t.tenantId, t.categoryId],
+      foreignColumns: [documentCategories.tenantId, documentCategories.id],
+    }),
+    index('retention_listing_items_chain_idx').on(t.tenantId, t.chainId),
   ],
 );

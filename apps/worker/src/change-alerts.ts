@@ -18,8 +18,9 @@ import { designated, inScope } from './finance-alerts.js';
  *   (arts. 131, parágrafo único, e 135);
  * - aditivo deferido com efeitos iniciados e sem termo formalizado (art. 132: no máximo 1 mês).
  *
- * Cada aviso sai uma vez por marco e pessoa (`contracts.alert_deliveries`). Dias úteis contam
- * de segunda a sexta, sem feriados: o aviso é antecipado, nunca atrasado.
+ * Cada aviso sai uma vez por marco e pessoa (`contracts.alert_deliveries`). Dias úteis seguem o
+ * calendário do órgão (fase 10): sem sábados, domingos, feriados nacionais e os feriados, pontos
+ * facultativos e dias sem expediente cadastrados (`core.deadline_on`, art. 183 da Lei 14.133).
  */
 
 export interface ChangeAlertSettings {
@@ -251,9 +252,8 @@ export async function runChangeAlerts(
      ) o
      cross join lateral (
        select o.direct,
-         (select g::date from generate_series(i.signed_on + 1, i.signed_on + 60, interval '1 day') g
-          where extract(isodow from g) < 6 order by g
-          offset (case when o.direct then 10 else 20 end) - 1 limit 1) as deadline
+         core.deadline_on(i.signed_on, case when o.direct then 10 else 20 end, true,
+           c.organization_id) as deadline
      ) d
      where c.deleted_at is null and i.status = 'formalizado' and i.published_on is null
        and i.publication_required and i.kind <> 'registro'

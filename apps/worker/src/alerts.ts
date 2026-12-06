@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import { runChangeAlerts } from './change-alerts.js';
+import { runDocumentAlerts } from './document-alerts.js';
 import { runFinanceAlerts } from './finance-alerts.js';
 import { runInspectionAlerts } from './inspection-alerts.js';
 import { runPriceRegistrationAlerts } from './pr-alerts.js';
@@ -246,7 +247,8 @@ export async function deliver(
       | 'pr_step_overdue'
       | 'pr_accession_limit'
       | 'pr_supplier_certificate'
-      | 'pr_contract_mismatch';
+      | 'pr_contract_mismatch'
+      | 'document_expiry';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -326,12 +328,14 @@ export async function runTenantAlerts(
       finance: boolean;
       amendments: boolean;
       price_registration: boolean;
+      documents: boolean;
     }>(
       `select core.module_enabled('contracts.alerts') as alerts,
          core.module_enabled('contracts.inspection') as inspection,
          core.module_enabled('contracts.finance') as finance,
          core.module_enabled('contracts.amendments') as amendments,
-         core.module_enabled('contracts.price_registration') as price_registration`,
+         core.module_enabled('contracts.price_registration') as price_registration,
+         core.module_enabled('contracts.documents') as documents`,
     );
     const modules = mod.rows[0];
     // Atas de registro de preços: adesão autorizada com prazo vencido expira e libera a reserva
@@ -402,6 +406,15 @@ export async function runTenantAlerts(
     if (!modules.alerts) {
       await client.query('commit');
       return result;
+    }
+    // Validade dos documentos do índice (fase 10), para órgãos com a gestão documental.
+    if (modules.documents) {
+      const r = await runDocumentAlerts(client, tenantId, today, {
+        email: settings.email,
+        appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
     }
 
     // ---------------------------------------------------------------- vigência
