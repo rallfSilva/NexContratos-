@@ -1009,6 +1009,53 @@ const issuerName = async (client: PoolClient, userId: string | null) =>
     )
   )?.name ?? 'usuário do sistema';
 
+/** Dados prontos de um relatório agendado (construtor ou central), no papel timbrado. */
+export interface SectionsReport {
+  title: string;
+  facts: [string, string][];
+  sections: ReportSection[];
+  organizationId: string | null;
+  userId: string;
+  verificationCode: string;
+  disclaimer: string;
+}
+
+/** HTML de um relatório agendado, com o alcance do destinatário já aplicado nos dados. */
+export async function sectionsReportHtml(
+  client: PoolClient,
+  r: SectionsReport,
+  ctx: BuildContext,
+): Promise<{ html: string; fileName: string }> {
+  const orgId =
+    r.organizationId ??
+    (
+      await one<{ id: string } | undefined>(
+        client,
+        'select id from core.organizations order by created_at limit 1',
+        [],
+      )
+    )?.id ??
+    null;
+  const { head, tz } = await organizationHead(client, orgId, ctx);
+  const info: DocumentInfo = {
+    title: r.title,
+    subtitle: 'Relatório agendado',
+    verificationCode: r.verificationCode,
+    issuedAt: ctx.now,
+    issuedBy: await issuerName(client, r.userId),
+    timezone: tz,
+    verifyPath: 'Inteligência > Relatórios > Conferir código',
+    disclaimer: r.disclaimer,
+  };
+  const body =
+    (r.facts.length ? facts(r.facts.map(([k, v]) => [k, esc(v)] as [string, string])) : '') +
+    r.sections.map((s) => section(s.title, sectionTable(s))).join('');
+  return {
+    html: documentHtml(head, info, body),
+    fileName: `${slugOf(r.title)}-${r.verificationCode}.pdf`,
+  };
+}
+
 // ------------------------------------------------------------------------------------------
 // Alterações contratuais (fase 07): relatórios e minutas a partir dos modelos do órgão
 

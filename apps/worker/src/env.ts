@@ -7,6 +7,13 @@ export const envSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   SMTP_HOST: z.string().min(1).default('localhost'),
   SMTP_PORT: z.coerce.number().int().positive().default(1025),
+  /**
+   * Autenticação e TLS do SMTP. Os e-mails de relatório agendado (só o link) saem apenas com
+   * SMTP_TLS diferente de "off" e usuário e senha definidos.
+   */
+  SMTP_USER: z.string().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  SMTP_TLS: z.enum(['off', 'starttls', 'tls']).default('off'),
   MAIL_FROM: z.string().min(3).default('NexMind <nao-responda@nexmind.local>'),
   WORKER_HEALTH_PORT: z.coerce.number().int().positive().default(3334),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
@@ -36,6 +43,13 @@ export const envSchema = z.object({
   /** Chromium usado para gerar os PDFs; sem valor, procura nos caminhos de costume. */
   CHROMIUM_PATH: z.string().min(1).optional(),
   REPORT_TIMEOUT_MS: z.coerce.number().int().min(5_000).default(60_000),
+  /** "false" desliga a volta dos relatórios agendados (ex.: réplicas extras do worker). */
+  REPORT_SCHEDULES_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** Intervalo, em segundos, entre as voltas que procuram agendamentos vencidos. */
+  REPORT_SCHEDULES_EVERY_S: z.coerce.number().int().min(30).max(3_600).default(300),
   /** Servidor clamd (ClamAV). Sem ele, arquivos pendentes ficam aguardando e o job falha. */
   CLAMAV_HOST: z.string().min(1).optional(),
   CLAMAV_PORT: z.coerce.number().int().positive().default(3310),

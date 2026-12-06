@@ -18,3 +18,4 @@ export * from './documents.js';
 export * from './workflows.js';
 export * from './my-tasks.js';
 export * from './report-center.js';
+export * from './report-builder.js';

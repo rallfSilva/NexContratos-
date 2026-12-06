@@ -15,6 +15,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
     "@nexmind/database": "workspace:*",
+    "@nexmind/shared": "workspace:*",
     "bullmq": "^6.7.10",
     "ioredis": "^6.1.0",
     "nodemailer": "^10.6.2",
@@ -26,7 +27,6 @@
   },
   "devDependencies": {
     "@nexmind/config": "workspace:*",
-    "@nexmind/shared": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/nodemailer": "^7.0.0",
     "@types/pg": "^8.15.0",

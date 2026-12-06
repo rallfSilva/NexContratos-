@@ -3,11 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Utilit\u00e1rios compartilhados: documentos (CPF/CNPJ), moeda, datas e erros",
+  "description": "Utilitários compartilhados: documentos (CPF/CNPJ), moeda, datas e erros",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./spreadsheet": {
+      "types": "./dist/spreadsheet/index.d.ts",
+      "default": "./dist/spreadsheet/index.js"
     }
   },
   "scripts": {

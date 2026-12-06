@@ -1,5 +1,5 @@
 import { deflateRawSync } from 'node:zlib';
-import { neutralizeFormula } from './spreadsheet-safety';
+import { neutralizeFormula } from './safety.js';
 
 /**
  * Planilha XLSX mínima (Office Open XML), sem dependência externa: abas com cabeçalho, textos

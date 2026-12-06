@@ -16,7 +16,12 @@ export const QUEUES = {
   reports: 'reports',
   /** Extração de texto, OCR opcional e campos por regra dos documentos (fase 10). */
   documents: 'documents',
+  /** Volta dos relatórios agendados (fase 10). */
+  reportSchedules: 'report-schedules',
 } as const;
+
+/** Agendador da volta dos relatórios agendados (um só, mesmo com várias réplicas). */
+export const REPORT_SCHEDULES_SCHEDULER = 'contracts-report-schedules';
 
 /** Agendador da rotina diária de alertas do NexContratos (um só, mesmo com várias réplicas). */
 export const DAILY_ALERTS_SCHEDULER = 'contracts-daily-alerts';
