@@ -954,3 +954,30 @@ export async function buildGeneralReport(
   }
   return { facts, sections, organizationId };
 }
+
+/** Módulo e permissão de leitura da área de cada relatório da central. */
+export const GENERAL_REPORT_REQUIREMENTS: Record<
+  GeneralReportKind,
+  { module: string; permission: string }
+> = Object.fromEntries(
+  (Object.keys(GENERAL_REPORT_KINDS) as GeneralReportKind[]).map((kind) => {
+    const group = kind.split('_')[0];
+    const req =
+      kind === 'execucao_medicoes'
+        ? { module: 'contracts.inspection', permission: 'contracts:inspection:read' }
+        : group === 'execucao'
+          ? { module: 'contracts.finance', permission: 'contracts:finance:read' }
+          : group === 'documentos'
+            ? { module: 'contracts.documents', permission: 'contracts:document:read' }
+            : group === 'tarefas'
+              ? { module: 'contracts.workflows', permission: 'contracts:workflow:read' }
+              : { module: 'contracts.core', permission: 'contracts:contract:read' };
+    return [kind, req];
+  }),
+) as Record<GeneralReportKind, { module: string; permission: string }>;
+
+/** Lê a área: contratos aceitam também a leitura só dos designados. */
+export const canReadArea = (permission: string, permissions: Set<string>) =>
+  permission === 'contracts:contract:read'
+    ? permissions.has(permission) || permissions.has('contracts:contract:read_assigned')
+    : permissions.has(permission);

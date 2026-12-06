@@ -1,4 +1,4 @@
-import { neutralizeFormula } from './spreadsheet-safety';
+import { neutralizeFormula } from './safety.js';
 
 /**
  * CSV para planilhas em português: separador `;`, decimal com vírgula, UTF-8 com BOM (o Excel

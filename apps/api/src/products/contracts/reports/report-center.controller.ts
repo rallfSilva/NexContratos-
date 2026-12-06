@@ -31,6 +31,8 @@ import {
   CHANGE_REPORT_KINDS,
   FINANCE_REPORT_KINDS,
   GENERAL_REPORT_NOTICE,
+  GENERAL_REPORT_REQUIREMENTS,
+  canReadArea,
   type GeneralReportRequest,
   PR_REPORT_KINDS,
   ScopeTooLargeError,
@@ -38,12 +40,11 @@ import {
   computeReportScope,
 } from '@nexmind/database/reports';
 import type { Response } from 'express';
-import { type CsvCell, buildCsv } from '../../../common/csv';
+import { reportToCsv, reportToXlsx } from '@nexmind/shared/spreadsheet';
 import { RequirePermission } from '../../../common/policy/access-policy.decorators';
 import { fieldError } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../../common/validation/zod';
-import { type XlsxCell, type XlsxSheet, buildXlsx } from '../../../common/xlsx';
 import { AccessService } from '../../../core/access/access.service';
 import { AuditService } from '../../../core/audit/audit.service';
 import type { TenantRequestContext } from '../../../core/auth/auth.types';
@@ -52,15 +53,11 @@ import { OutboxService } from '../../../core/outbox/outbox.service';
 import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
-import { DOCUMENT_READ } from '../documents/document-access.service';
-import { FINANCE_READ } from '../finance/shared';
 import { iso } from '../inspection/record-history';
 import { REPORT_REQUESTED_EVENT, newVerificationCode } from '../inspection/reports.controller';
-import { WORKFLOW_READ } from '../workflows/workflow-engine.service';
 
 export const REPORT_READ = 'contracts:report:read';
 const AUDIT_READ = 'core:audit:read';
-const INSPECTION_READ = 'contracts:inspection:read';
 
 interface Requirement {
   module: string;
@@ -68,22 +65,7 @@ interface Requirement {
 }
 
 /** Módulo e permissão de leitura da área, por relatório novo da central. */
-const CENTER_REQUIREMENTS: Record<CenterReportKind, Requirement> = Object.fromEntries(
-  (Object.keys(CENTER_REPORT_KINDS) as CenterReportKind[]).map((kind) => {
-    const group = kind.split('_')[0];
-    const req: Requirement =
-      kind === 'execucao_medicoes'
-        ? { module: 'contracts.inspection', permission: INSPECTION_READ }
-        : group === 'execucao'
-          ? { module: 'contracts.finance', permission: FINANCE_READ }
-          : group === 'documentos'
-            ? { module: 'contracts.documents', permission: DOCUMENT_READ }
-            : group === 'tarefas'
-              ? { module: 'contracts.workflows', permission: WORKFLOW_READ }
-              : { module: 'contracts.core', permission: 'contracts:contract:read' };
-    return [kind, req];
-  }),
-) as Record<CenterReportKind, Requirement>;
+const CENTER_REQUIREMENTS: Record<CenterReportKind, Requirement> = GENERAL_REPORT_REQUIREMENTS;
 
 const INSPECTION_KINDS: Record<string, string> = {
   inspecao: 'Relatório de inspeção',
@@ -344,45 +326,16 @@ export class ReportCenterController {
         entityType: 'report',
         after: { ...q },
       });
-      const cell = (kind: string | undefined, v: string | number | null): XlsxCell => {
-        if (v === null) return null;
-        if (kind === 'money') return { money: String(v) };
-        if (kind === 'date') return { date: String(v) };
-        if (kind === 'number') return typeof v === 'number' ? v : String(v);
-        return String(v);
-      };
       if (q.format === 'csv') {
-        const rows: CsvCell[][] = [...header.map(([k, v]) => [k, v])];
-        for (const s of data.sections) {
-          rows.push(
-            [],
-            [s.title],
-            s.columns.map((c) => c.label),
-          );
-          for (const row of s.rows) rows.push(row.map((v, i) => cell(s.columns[i]?.kind, v)));
-          if (s.rows.length === 0) rows.push([s.empty]);
-        }
-        rows.push([], [GENERAL_REPORT_NOTICE]);
-        return { buffer: buildCsv(rows), name: `${slugOf(scope.title)}.csv` };
+        return {
+          buffer: reportToCsv(header, data.sections, GENERAL_REPORT_NOTICE),
+          name: `${slugOf(scope.title)}.csv`,
+        };
       }
-      const sheets: XlsxSheet[] = [
-        {
-          name: 'Resumo',
-          headerRows: [0],
-          widths: [24, 80],
-          rows: [...header.map(([k, v]): XlsxCell[] => [k, v]), [], [GENERAL_REPORT_NOTICE]],
-        },
-        ...data.sections.map((s) => ({
-          name: s.title,
-          headerRows: [0],
-          widths: s.columns.map((c) => (c.kind === 'text' ? 30 : 16)),
-          rows: [
-            s.columns.map((c) => c.label),
-            ...s.rows.map((row) => row.map((v, i) => cell(s.columns[i]?.kind, v))),
-          ],
-        })),
-      ];
-      return { buffer: buildXlsx(sheets), name: `${slugOf(scope.title)}.xlsx` };
+      return {
+        buffer: reportToXlsx(header, data.sections, GENERAL_REPORT_NOTICE),
+        name: `${slugOf(scope.title)}.xlsx`,
+      };
     });
     res.setHeader(
       'content-type',
@@ -439,7 +392,38 @@ export class ReportCenterController {
       const { rows } = await tx.execute<IssuanceRow>(sql`
         ${SELECT} where r.verification_code = ${code} and r.status = 'emitido'`);
       const r = rows[0];
-      if (!r) return { valid: false, report: null };
+      if (!r) {
+        // PDF entregue por agendamento: confere título, data e destinatário.
+        const { rows: d } = await tx.execute<{
+          id: string;
+          title: string;
+          delivered_at: Date;
+          recipient: string;
+          code: string;
+        }>(sql`
+          select d.id, s.name as title, d.delivered_at, u.full_name as recipient,
+            d.verification_code as code
+          from contracts.report_deliveries d
+          join contracts.report_schedules s on s.tenant_id = d.tenant_id and s.id = d.schedule_id
+          join core.users u on u.id = d.user_id
+          where d.verification_code = ${code} and d.status = 'entregue'`);
+        if (!d[0]) return { valid: false, report: null };
+        await this.audit.record(tx, tenant, {
+          action: 'report.verified',
+          entityType: 'report_delivery',
+          entityId: d[0].id,
+        });
+        return {
+          valid: true,
+          report: {
+            title: d[0].title,
+            kind: 'agendado',
+            issuedAt: iso(d[0].delivered_at),
+            requestedBy: d[0].recipient,
+            verificationCode: d[0].code,
+          },
+        };
+      }
       await this.audit.record(tx, tenant, {
         action: 'report.verified',
         entityType: 'report_issuance',
@@ -542,11 +526,7 @@ export class ReportCenterController {
       throw new ProblemException('moduleNotEnabled', undefined, { module: req.module });
     }
     const perms = new Set(await this.access.permissionCodes(tx, tenant.membershipId));
-    const contractRead =
-      perms.has('contracts:contract:read') || perms.has('contracts:contract:read_assigned');
-    const allowed =
-      req.permission === 'contracts:contract:read' ? contractRead : perms.has(req.permission);
-    if (!allowed) {
+    if (!canReadArea(req.permission, perms)) {
       throw new ProblemException('permissionDenied', undefined, { permission: req.permission });
     }
     let title: string = CENTER_REPORT_KINDS[body.kind];

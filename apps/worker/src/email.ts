@@ -14,6 +14,27 @@ export function createMailer(smtp: { host: string; port: number }): Transporter 
   return createTransport({ host: smtp.host, port: smtp.port, secure: false, ignoreTLS: true });
 }
 
+/**
+ * Transporte para os avisos de relatório agendado: só com TLS (direto ou STARTTLS obrigatório)
+ * e autenticação. Sem isso, devolve `null` e o aviso fica só no sistema.
+ */
+export function createSecureMailer(smtp: {
+  host: string;
+  port: number;
+  user?: string;
+  pass?: string;
+  tls: 'off' | 'starttls' | 'tls';
+}): Transporter | null {
+  if (smtp.tls === 'off' || !smtp.user || !smtp.pass) return null;
+  return createTransport({
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.tls === 'tls',
+    requireTLS: smtp.tls === 'starttls',
+    auth: { user: smtp.user, pass: smtp.pass },
+  });
+}
+
 /** Valida o payload e envia. Payload inválido não adianta repetir: erro definitivo. */
 export async function sendEmail(
   mailer: Pick<Transporter, 'sendMail'>,

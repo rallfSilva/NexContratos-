@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildCsv } from './csv';
-import { neutralizeFormula } from './spreadsheet-safety';
-import { buildXlsx } from './xlsx';
+import { buildCsv } from './csv.js';
+import { neutralizeFormula } from './safety.js';
+import { buildXlsx } from './xlsx.js';
 import { inflateRawSync } from 'node:zlib';
 
 describe('proteção contra fórmula', () => {

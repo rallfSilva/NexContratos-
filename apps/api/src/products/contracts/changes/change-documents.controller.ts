@@ -46,7 +46,7 @@ import { RequireModule, RequirePermission } from '../../../common/policy/access-
 import { fieldError } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../../common/validation/zod';
-import { buildXlsx, type XlsxCell, type XlsxSheet } from '../../../common/xlsx';
+import { buildXlsx, type XlsxCell, type XlsxSheet } from '@nexmind/shared/spreadsheet';
 import { AuditService } from '../../../core/audit/audit.service';
 import type { TenantRequestContext } from '../../../core/auth/auth.types';
 import { FilesService } from '../../../core/files/files.service';

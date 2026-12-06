@@ -14,7 +14,7 @@ import { ZodError } from 'zod';
 import { runDailyAlerts } from './alerts.js';
 import { clamdScan, processFileScan } from './antivirus.js';
 import { notifyCriticalOccurrence } from './inspection-alerts.js';
-import { createMailer, sendEmail } from './email.js';
+import { createMailer, createSecureMailer, sendEmail } from './email.js';
 import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
 import { DEFAULT_EXTRACT_OPTIONS } from './documents/extract.js';
@@ -22,8 +22,15 @@ import { tesseractOcr } from './documents/ocr.js';
 import { FilePendingError, markProcessingFailed, processDocumentRun } from './documents/process.js';
 import { markReportFailed, processReport } from './reports/process.js';
 import { PdfRenderer, findChromium } from './reports/render.js';
+import { runDueSchedules } from './reports/schedules.js';
 import { type OutboxEvent, relayOutbox } from './outbox-relay.js';
-import { DAILY_ALERTS_SCHEDULER, DEFAULT_JOB_OPTIONS, QUEUES, type QueueName } from './queues.js';
+import {
+  DAILY_ALERTS_SCHEDULER,
+  DEFAULT_JOB_OPTIONS,
+  QUEUES,
+  type QueueName,
+  REPORT_SCHEDULES_SCHEDULER,
+} from './queues.js';
 
 const env = loadEnv();
 const logger = pino({ level: env.LOG_LEVEL, base: { service: 'worker' } });
@@ -237,6 +244,66 @@ reportsWorker.on('failed', (job, err) => {
   ).catch((e: unknown) => logger.error({ err: e }, 'falha ao marcar relatório como falho'));
 });
 
+// Relatórios agendados: a cada volta, gera os vencidos com o alcance de cada destinatário. O
+// e-mail (só o link) usa o transporte seguro; sem ele, o aviso fica só no sistema.
+const secureMailer = createSecureMailer({
+  host: env.SMTP_HOST,
+  port: env.SMTP_PORT,
+  user: env.SMTP_USER,
+  pass: env.SMTP_PASS,
+  tls: env.SMTP_TLS,
+});
+const schedulesQueue = new Queue(QUEUES.reportSchedules, {
+  connection: redis,
+  defaultJobOptions: { ...DEFAULT_JOB_OPTIONS, attempts: 1, removeOnFail: { count: 100 } },
+});
+queues[QUEUES.reportSchedules] = schedulesQueue;
+const schedulesWorker = new Worker(
+  QUEUES.reportSchedules,
+  async (job) => {
+    if (!s3) throw new Error('armazenamento não configurado no worker');
+    const result = await runDueSchedules(pool, {
+      bucket: env.S3_BUCKET,
+      getObject: async (bucket, key) => {
+        const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+        return Buffer.from(await out.Body!.transformToByteArray());
+      },
+      putObject: async (bucket, key, body, contentType) => {
+        await s3.send(
+          new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+        );
+      },
+      render: renderer ? (html, code) => renderer.render(html, code) : null,
+      email: secureMailer
+        ? async (to, subject, text) => {
+            await secureMailer.sendMail({ from: env.MAIL_FROM, to, subject, text });
+          }
+        : null,
+      appUrl: env.APP_URL,
+    });
+    if (result.runs > 0 || result.failures.length > 0) {
+      logger.info({ jobId: job.id, ...result }, 'relatórios agendados processados');
+    }
+    return result;
+  },
+  { connection: redis, concurrency: 1 },
+);
+if (env.REPORT_SCHEDULES_ENABLED) {
+  void schedulesQueue
+    .upsertJobScheduler(
+      REPORT_SCHEDULES_SCHEDULER,
+      { every: env.REPORT_SCHEDULES_EVERY_S * 1000 },
+      { name: 'contracts.report_schedules.tick' },
+    )
+    .then(() =>
+      logger.info(
+        { everySeconds: env.REPORT_SCHEDULES_EVERY_S },
+        'volta dos relatórios agendados ativa',
+      ),
+    )
+    .catch((err: unknown) => logger.error({ err }, 'falha ao agendar os relatórios'));
+}
+
 // Processamento dos documentos do índice: texto (PDF, DOCX, XLSX), OCR opcional (OCR_MODE),
 // campos por regra e conferência do SHA-256. Arquivo ainda na verificação antivírus faz o job
 // esperar e tentar de novo; esgotadas as tentativas, o pedido fica como falha e pode ser refeito.
@@ -377,6 +444,7 @@ for (const w of [
   filesWorker,
   reportsWorker,
   documentsWorker,
+  schedulesWorker,
 ]) {
   w.on('failed', (job, err) =>
     logger.error({ jobId: job?.id, type: job?.name, err }, 'job falhou'),
@@ -442,6 +510,7 @@ async function shutdown(signal: string): Promise<void> {
     filesWorker.close(),
     reportsWorker.close(),
     documentsWorker.close(),
+    schedulesWorker.close(),
   ]);
   await renderer?.close();
   await Promise.all(Object.values(queues).map((q) => q?.close()));

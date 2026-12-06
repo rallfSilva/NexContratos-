@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildXlsx } from '../../../common/xlsx';
+import { buildXlsx } from '@nexmind/shared/spreadsheet';
 import { type InspectionTestApp, startInspectionTestApp } from '../inspection/testing/app';
 import { importDecimal } from './price-registration-structure.controller';
 
