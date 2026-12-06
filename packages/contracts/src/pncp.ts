@@ -65,7 +65,10 @@ export const PNCP_MAPPED_DOMAINS = {
   tipo_contrato: { label: 'Tipo de instrumento → tipo de contrato', local: INSTRUMENT_TYPES },
   tipo_documento: {
     label: 'Espécie do documento → tipo de documento',
-    local: CONTRACT_DOCUMENT_KINDS,
+    local: {
+      ...CONTRACT_DOCUMENT_KINDS,
+      ata_registro_precos: 'Ata de registro de preços (assinada)',
+    },
   },
   tipo_instrumento_cobranca: {
     label: 'Espécie da nota → tipo de instrumento de cobrança',
@@ -327,4 +330,142 @@ export interface PncpImportResult {
     supplierCreated: boolean;
     message: string;
   }[];
+}
+
+// ---------------------------------------------------------------------------
+// Preparação, validação e autorização (entrega 4)
+// ---------------------------------------------------------------------------
+
+export const PNCP_RECORD_TYPE_LABELS = {
+  contrato: 'Contrato',
+  termo: 'Termo (aditivo ou apostilamento)',
+  documento_contrato: 'Documento do contrato',
+  documento_termo: 'Documento do termo',
+  ata: 'Ata de registro de preços',
+  instrumento_cobranca: 'Instrumento de cobrança (nota fiscal)',
+} as const;
+export type PncpRecordTypeName = keyof typeof PNCP_RECORD_TYPE_LABELS;
+
+export const PNCP_OPERATION_KIND_LABELS = {
+  incluir: 'Inclusão',
+  retificar: 'Retificação',
+  excluir: 'Exclusão',
+} as const;
+export type PncpOperationKindName = keyof typeof PNCP_OPERATION_KIND_LABELS;
+
+export const PNCP_OPERATION_STATUS_LABELS = {
+  pendencias: 'Com pendências',
+  pronta: 'Pronta',
+  aguardando_autorizacao: 'Aguardando autorização',
+  autorizada: 'Autorizada (na fila)',
+  enviando: 'Enviando',
+  publicada: 'Concluída no PNCP',
+  rejeitada: 'Recusada pelo PNCP',
+  falha: 'Falha de comunicação',
+  incerta: 'Resultado incerto (conferindo)',
+  cancelada: 'Cancelada',
+} as const;
+export type PncpOperationStatus = keyof typeof PNCP_OPERATION_STATUS_LABELS;
+
+export const pncpOperationInputSchema = z
+  .object({
+    recordType: z.enum(keys(PNCP_RECORD_TYPE_LABELS)),
+    kind: z.enum(keys(PNCP_OPERATION_KIND_LABELS)),
+    contractId: z.uuid().nullable().optional(),
+    instrumentId: z.uuid().nullable().optional(),
+    contractDocumentId: z.uuid().nullable().optional(),
+    invoiceId: z.uuid().nullable().optional(),
+    priceRegistrationId: z.uuid().nullable().optional(),
+    justification: z.string().trim().max(255).nullable().optional(),
+  })
+  .strict()
+  .refine((v) => v.kind === 'incluir' || (v.justification?.length ?? 0) >= 10, {
+    path: ['justification'],
+    message: 'justifique a retificação ou exclusão (de 10 a 255 caracteres)',
+  });
+export type PncpOperationInput = z.infer<typeof pncpOperationInputSchema>;
+
+export const pncpAuthorizeSchema = z
+  .object({
+    /** Confirmação de que a pessoa conferiu o conteúdo exibido (o hash precisa ser o mesmo). */
+    payloadHash: z.string().regex(/^[0-9a-f]{64}$/, 'conteúdo conferido inválido'),
+    reason: z.string().trim().max(500).nullable().optional(),
+  })
+  .strict();
+
+export const pncpCancelSchema = z
+  .object({ reason: z.string().trim().min(5, 'explique o motivo').max(500) })
+  .strict();
+
+export interface PncpIssueView {
+  field: string;
+  message: string;
+  blocking: boolean;
+}
+
+export interface PncpOperationAttemptView {
+  id: string;
+  step: string;
+  outcome: string;
+  httpStatus: number | null;
+  durationMs: number | null;
+  error: string | null;
+  startedAt: string;
+}
+
+export interface PncpOperation {
+  id: string;
+  environment: PncpEnvironmentName;
+  recordType: PncpRecordTypeName;
+  kind: PncpOperationKindName;
+  status: PncpOperationStatus;
+  organizationId: string;
+  contractId: string | null;
+  contractNumber: string | null;
+  instrumentId: string | null;
+  contractDocumentId: string | null;
+  invoiceId: string | null;
+  priceRegistrationId: string | null;
+  label: string;
+  payload: Record<string, unknown> | null;
+  payloadHash: string | null;
+  issues: PncpIssueView[];
+  justification: string | null;
+  preparedBy: string;
+  preparedByName: string | null;
+  preparedAt: string;
+  authorizedBy: string | null;
+  authorizedByName: string | null;
+  authorizedAt: string | null;
+  sentAt: string | null;
+  finishedAt: string | null;
+  httpStatus: number | null;
+  resultMessage: string | null;
+  attempts: number;
+  controlNumber: string | null;
+  portalUrl: string | null;
+  attemptsLog?: PncpOperationAttemptView[];
+}
+
+export interface PncpRecordView {
+  id: string;
+  environment: PncpEnvironmentName;
+  recordType: PncpRecordTypeName;
+  controlNumber: string | null;
+  sequence: number;
+  childSequence: number | null;
+  url: string | null;
+  status: 'ativo' | 'excluido';
+  publishedAt: string;
+  imported: boolean;
+  divergent: boolean;
+  instrumentId: string | null;
+  contractDocumentId: string | null;
+  invoiceId: string | null;
+}
+
+export interface PncpContractPublication {
+  environment: PncpEnvironmentName;
+  records: PncpRecordView[];
+  operations: PncpOperation[];
 }

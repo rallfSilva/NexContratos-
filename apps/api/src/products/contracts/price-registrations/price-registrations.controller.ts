@@ -154,6 +154,9 @@ const COLUMNS: Record<string, string> = {
   allowsAccession: 'allows_accession',
   pncpControlNumber: 'pncp_control_number',
   pncpUrl: 'pncp_url',
+  pncpPurchaseCnpj: 'pncp_purchase_cnpj',
+  pncpPurchaseYear: 'pncp_purchase_year',
+  pncpPurchaseSequence: 'pncp_purchase_sequence',
   notes: 'notes',
 };
 
@@ -962,6 +965,9 @@ export class PriceRegistrationsController {
       allowsAccession: r.allows_accession as boolean,
       pncpControlNumber: r.pncp_control_number as string | null,
       pncpUrl: r.pncp_url as string | null,
+      pncpPurchaseCnpj: (r.pncp_purchase_cnpj as string | null) ?? null,
+      pncpPurchaseYear: (r.pncp_purchase_year as number | null) ?? null,
+      pncpPurchaseSequence: (r.pncp_purchase_sequence as number | null) ?? null,
       notes: r.notes as string | null,
       activatedAt: iso(r.activated_at as Date | null),
       maxEndsOn: maxEndsOn(pr.legal_regime, pr.starts_on),

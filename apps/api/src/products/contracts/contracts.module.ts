@@ -22,6 +22,8 @@ import { Module } from '@nestjs/common';
 import { PncpSettingsController } from './pncp/pncp-settings.controller';
 import { PncpConsultaController } from './pncp/pncp-consulta.controller';
 import { PncpPublicClient } from './pncp/pncp-public.client';
+import { PncpOperationsController } from './pncp/pncp-operations.controller';
+import { PncpPreparer } from './pncp/pncp-preparer.service';
 import { PriceRegistrationProceduresController } from './price-registrations/pr-procedures.controller';
 import { PriceRegistrationDocumentsController } from './price-registrations/price-registration-documents.controller';
 import { PriceRegistrationReportsController } from './price-registrations/price-registration-reports.controller';
@@ -77,6 +79,7 @@ import { SuppliersController } from './suppliers.controller';
     SuppliersController,
     PncpSettingsController,
     PncpConsultaController,
+    PncpOperationsController,
     SupplierRegistryController,
     ContractsController,
     ContractItemsController,
@@ -139,6 +142,7 @@ import { SuppliersController } from './suppliers.controller';
     DocumentsExtensions,
     WorkflowEngine,
     PncpPublicClient,
+    PncpPreparer,
   ],
   exports: [ContractAccess, ContractTimeline, IdempotencyService],
 })

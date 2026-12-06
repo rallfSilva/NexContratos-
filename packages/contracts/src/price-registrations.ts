@@ -233,6 +233,18 @@ const registrationFields = {
   allowsAccession: z.boolean().default(true),
   pncpControlNumber: optionalText(60),
   pncpUrl: optionalText(500),
+  // Contratação de origem no PNCP (cnpjCompra, anoCompra, sequencialCompra): exigida para
+  // publicar a ata pelo NexContratos.
+  pncpPurchaseCnpj: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[^0-9a-zA-Z]/g, '').toUpperCase())
+    .refine((v) => v === '' || /^[0-9A-Z]{12}\d{2}$/.test(v), 'CNPJ inválido (14 posições)')
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional(),
+  pncpPurchaseYear: z.coerce.number().int().min(1990).max(2200).nullable().optional(),
+  pncpPurchaseSequence: z.coerce.number().int().min(1).max(999999).nullable().optional(),
   notes: optionalText(4000),
 };
 
@@ -688,6 +700,9 @@ export interface PriceRegistrationDetail {
   allowsAccession: boolean;
   pncpControlNumber: string | null;
   pncpUrl: string | null;
+  pncpPurchaseCnpj: string | null;
+  pncpPurchaseYear: number | null;
+  pncpPurchaseSequence: number | null;
   notes: string | null;
   activatedAt: string | null;
   /** Fim máximo da vigência com a prorrogação (art. 84), quando a Lei 14.133 se aplica. */

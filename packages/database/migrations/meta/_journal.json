@@ -211,6 +211,13 @@
       "when": 1796564588285,
       "tag": "0029_integrations_pncp",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796566165320,
+      "tag": "0030_pncp_ata_purchase",
+      "breakpoints": true
     }
   ]
 }

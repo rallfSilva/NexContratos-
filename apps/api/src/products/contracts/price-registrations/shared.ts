@@ -140,6 +140,7 @@ const FIELDS: Record<string, string> = {
   price_registrations_manager_check: 'managerAgencyId',
   price_registrations_period_check: 'endsOn',
   price_registrations_irp_check: 'irpEndsOn',
+  price_registrations_pncp_purchase_check: 'pncpPurchaseCnpj',
   price_registrations_reason_check: 'reason',
   price_registrations_own_number_key: 'number',
   price_registrations_external_number_key: 'number',
