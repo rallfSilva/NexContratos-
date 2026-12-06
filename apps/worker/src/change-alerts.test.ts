@@ -92,8 +92,8 @@ describe('alertas das alterações', () => {
 
     // etapa de análise do gestor vencida: setor de contratos e gestor designado
     const late = await change(merenda.id, 'reajuste', 'reajuste', 'analise_gestor', -3, gestor);
-    // decisão vencida: autoridade
-    const deciding = await change(merenda.id, 'reajuste', 'reajuste', 'decisao', -1, gestor);
+    // decisão vencida: autoridade (dois dias, para não depender do fuso entre 0h e 3h UTC)
+    const deciding = await change(merenda.id, 'reajuste', 'reajuste', 'decisao', -2, gestor);
     await su.query(`update contracts.contract_changes set status = 'em_instrucao' where id = $1`, [
       deciding,
     ]);
@@ -187,7 +187,7 @@ describe('alertas das alterações', () => {
     // nova etapa, novo prazo: novo aviso
     await su.query(
       `update contracts.contract_changes set current_step = 'analise_financeira',
-         step_due_on = current_date - 1 where id = $1`,
+         step_due_on = current_date - 2 where id = $1`,
       [late],
     );
     await runTenantAlerts(app.pool, norte);
