@@ -234,6 +234,10 @@ export const priceRegistrations = contracts.table(
     allowsAccession: boolean().notNull().default(true),
     pncpControlNumber: text(),
     pncpUrl: text(),
+    /** Contratação de origem no PNCP (fase 11): a ata é publicada dentro dela. */
+    pncpPurchaseCnpj: text(),
+    pncpPurchaseYear: integer(),
+    pncpPurchaseSequence: integer(),
     notes: text(),
     dataOrigin: text().notNull().default('digitado'),
     activatedAt: tstz(),
@@ -285,6 +289,12 @@ export const priceRegistrations = contracts.table(
       sql`${t.irpEndsOn} is null or ${t.irpStartsOn} is null or ${t.irpEndsOn} >= ${t.irpStartsOn}`,
     ),
     check('price_registrations_year_check', sql`${t.year} between 2000 and 2200`),
+    check(
+      'price_registrations_pncp_purchase_check',
+      sql`(${t.pncpPurchaseCnpj} is null and ${t.pncpPurchaseYear} is null and ${t.pncpPurchaseSequence} is null)
+        or (${t.pncpPurchaseCnpj} ~ '^[0-9A-Z]{12}[0-9]{2}$' and ${t.pncpPurchaseYear} between 1990 and 2200
+          and ${t.pncpPurchaseSequence} > 0)`,
+    ),
     check(
       'price_registrations_reason_check',
       sql`${t.status} not in ('suspensa', 'cancelada') or nullif(btrim(${t.statusReason}), '') is not null`,
