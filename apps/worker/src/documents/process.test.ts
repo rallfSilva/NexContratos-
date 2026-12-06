@@ -149,6 +149,12 @@ describe('processamento dos documentos', () => {
       [d.indexId],
     );
     expect(hit.rowCount).toBe(1);
+    // a divisão por página fica guardada para a citação (fase 12)
+    const pages = await su.query<{ page_offsets: number[] }>(
+      `select page_offsets from contracts.document_index where id = $1`,
+      [d.indexId],
+    );
+    expect(pages.rows[0]!.page_offsets).toEqual([0]);
 
     // repetir o job não refaz
     expect(await processDocumentRun(app.pool, deps(), { tenantId: norte, runId: d.runId })).toEqual(

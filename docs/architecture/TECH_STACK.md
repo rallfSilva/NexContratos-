@@ -41,15 +41,15 @@ Stack padrão obrigatória de todos os produtos NexMind ([ADR-000](../decisions/
 
 ## Dados e infraestrutura
 
-| Componente              | Versão proposta                      | Observação                                                                                   |
-| ----------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- |
-| PostgreSQL              | 18 (imagem `pgvector/pgvector:pg18`) | `uuidv7()` nativo; extensões pgcrypto, vector 0.8, citext, ltree, btree_gist                 |
-| Redis                   | 8.x                                  | filas e cache                                                                                |
-| Keycloak                | 26.4                                 | realm `nexmind` importado automaticamente; banco PostgreSQL próprio                          |
-| S3 em desenvolvimento   | **SeaweedFS (ajustado)**             | o MinIO deixou de publicar imagens no Docker Hub; CONFLICTS.md T12. O código usa só a API S3 |
-| Mailpit                 | estável                              | captura de e-mails em desenvolvimento                                                        |
-| OpenTelemetry Collector | estável                              | `infrastructure/monitoring`                                                                  |
-| Docker / Compose        | 29 / v5                              | arquivos separados para desenvolvimento e produção                                           |
+| Componente              | Versão proposta                      | Observação                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PostgreSQL              | 18 (imagem `pgvector/pgvector:pg18`) | `uuidv7()` nativo; extensões pgcrypto, vector 0.8, citext, ltree, btree_gist. **Produção usa a mesma imagem**: a migração 0031 para se o pgvector faltar (busca por sentido do NexMind AI) |
+| Redis                   | 8.x                                  | filas e cache                                                                                                                                                                              |
+| Keycloak                | 26.4                                 | realm `nexmind` importado automaticamente; banco PostgreSQL próprio                                                                                                                        |
+| S3 em desenvolvimento   | **SeaweedFS (ajustado)**             | o MinIO deixou de publicar imagens no Docker Hub; CONFLICTS.md T12. O código usa só a API S3                                                                                               |
+| Mailpit                 | estável                              | captura de e-mails em desenvolvimento                                                                                                                                                      |
+| OpenTelemetry Collector | estável                              | `infrastructure/monitoring`                                                                                                                                                                |
+| Docker / Compose        | 29 / v5                              | arquivos separados para desenvolvimento e produção                                                                                                                                         |
 
 ## Qualidade
 

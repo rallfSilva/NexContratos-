@@ -41,16 +41,28 @@ export function zip(entries: Record<string, string | Buffer>): Buffer {
 
 /** PDF de uma página com as linhas de texto dadas (Helvetica, sem acentos). */
 export function pdfWithText(lines: string[]): Buffer {
-  const content = lines
-    .map((l, i) => `BT /F1 11 Tf 40 ${780 - i * 16} Td (${l.replace(/[()\\]/g, '\\$&')}) Tj ET`)
-    .join('\n');
+  return pdfWithPages([lines]);
+}
+
+/** PDF com várias páginas, cada uma com as suas linhas de texto. */
+export function pdfWithPages(pages: string[][]): Buffer {
+  const n = pages.length;
+  // objetos: 1 catálogo, 2 páginas, 3 fonte, depois (página, conteúdo) para cada página
+  const kids = pages.map((_, i) => `${4 + i * 2} 0 R`).join(' ');
   const objects = [
     '<</Type/Catalog/Pages 2 0 R>>',
-    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
-    `<</Length ${Buffer.byteLength(content)}>>\nstream\n${content}\nendstream`,
+    `<</Type/Pages/Kids[${kids}]/Count ${n}>>`,
     '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
   ];
+  pages.forEach((lines, i) => {
+    const content = lines
+      .map((l, j) => `BT /F1 11 Tf 40 ${780 - j * 16} Td (${l.replace(/[()\\]/g, '\\$&')}) Tj ET`)
+      .join('\n');
+    objects.push(
+      `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents ${5 + i * 2} 0 R/Resources<</Font<</F1 3 0 R>>>>>>`,
+      `<</Length ${Buffer.byteLength(content)}>>\nstream\n${content}\nendstream`,
+    );
+  });
   let out = '%PDF-1.4\n';
   const offsets: number[] = [];
   objects.forEach((o, i) => {

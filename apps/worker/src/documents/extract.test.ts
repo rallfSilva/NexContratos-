@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_EXTRACT_OPTIONS, type ExtractOptions, extractContent } from './extract.js';
-import { DOCX_MIME, XLSX_MIME, docx, pdfWithText, xlsx, zip } from './testing.js';
+import {
+  DEFAULT_EXTRACT_OPTIONS,
+  type ExtractOptions,
+  extractContent,
+  joinPages,
+  pageAt,
+} from './extract.js';
+import { DOCX_MIME, XLSX_MIME, docx, pdfWithPages, pdfWithText, xlsx, zip } from './testing.js';
 import { ZipLimitError, readZipEntries } from './zip.js';
 
 const noOcr: ExtractOptions = { ...DEFAULT_EXTRACT_OPTIONS, ocr: null };
@@ -8,7 +14,7 @@ const fakeOcr: ExtractOptions = {
   ...DEFAULT_EXTRACT_OPTIONS,
   ocr: {
     image: async () => 'Texto lido pelo OCR na imagem',
-    pdf: async () => 'Texto lido pelo OCR no PDF digitalizado com CNPJ 11.222.333/0001-81',
+    pdf: async () => ['Texto lido pelo OCR no PDF digitalizado com CNPJ 11.222.333/0001-81'],
   },
 };
 
@@ -28,6 +34,31 @@ describe('extração de texto', () => {
     expect(r.text).toContain('11.222.333/0001-81');
   });
 
+  it('guarda onde começa cada página do PDF', async () => {
+    const r = await extractContent(
+      pdfWithPages([
+        ['Clausula primeira - do objeto: prestação de serviços de limpeza'],
+        ['Clausula segunda - do prazo: doze meses contados da assinatura'],
+        ['Clausula terceira - das penalidades: multa de dez por cento'],
+      ]),
+      'application/pdf',
+      noOcr,
+    );
+    expect(r.pages).toBe(3);
+    expect(r.pageOffsets).toHaveLength(3);
+    const second = r.text.indexOf('Clausula segunda');
+    const third = r.text.indexOf('Clausula terceira');
+    expect(r.pageOffsets).toEqual([0, second, third]);
+    expect(pageAt(r.pageOffsets, third + 5)).toBe(3);
+    expect(pageAt(r.pageOffsets, second - 1)).toBe(1);
+  });
+
+  it('página vazia começa onde começaria a seguinte; sem divisão não há página', () => {
+    expect(joinPages(['  a  ', '', 'b'])).toEqual({ text: 'a\n\nb', offsets: [0, 1, 3] });
+    expect(pageAt(null, 10)).toBeNull();
+    expect(pageAt([0, 5], 0)).toBe(1);
+  });
+
   it('PDF sem texto: OCR quando ligado, ressalva quando desligado', async () => {
     const scanned = pdfWithText([]);
     const off = await extractContent(scanned, 'application/pdf', noOcr);
@@ -35,6 +66,8 @@ describe('extração de texto', () => {
     const on = await extractContent(scanned, 'application/pdf', fakeOcr);
     expect(on.method).toBe('ocr');
     expect(on.text).toContain('digitalizado');
+    expect(on.pageOffsets).toEqual([0]);
+    expect(off.pageOffsets).toBeNull();
   });
 
   it('imagem só com OCR', async () => {

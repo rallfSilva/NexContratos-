@@ -295,6 +295,8 @@ export const documentIndex = contracts.table(
     lifecycleStatus: text().notNull().default('ativo'),
     lifecycleReason: text(),
     extractedText: text(),
+    /** Onde cada página começa em `extracted_text` (PDF); a página N começa em `[N]` (base 1). */
+    pageOffsets: integer().array(),
     searchVector: tsvector(),
     ...auditColumns,
   },
