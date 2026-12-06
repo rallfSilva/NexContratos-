@@ -39,10 +39,18 @@
 
 ## 4. Integrações externas (fases futuras)
 
-| Sistema                           | Uso                                                        | Fase                                                       |
-| --------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------- |
-| PNCP (API oficial)                | Publicação de contratos, atas, aditivos; consulta de dados | 10 (consultar a documentação vigente antes de implementar) |
-| Login gov.br                      | Federação de identidade no Keycloak                        | ADR-003, implementação a definir                           |
-| ICP-Brasil                        | Assinatura com certificado digital                         | 05                                                         |
-| EFD-Reinf                         | Retenções                                                  | 08                                                         |
-| SIAFI / sistemas contábeis locais | Empenhos e pagamentos                                      | a definir por cliente                                      |
+| Sistema                           | Uso                                                                                      | Fase                                                     |
+| --------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| PNCP (API oficial)                | Publicação de contratos, termos, documentos, atas e notas fiscais; consulta e importação | **11, implementado** (ver [PNCP.md](../product/PNCP.md)) |
+| Login gov.br                      | Federação de identidade no Keycloak                                                      | ADR-003, implementação a definir                         |
+| ICP-Brasil                        | Assinatura com certificado digital                                                       | 05                                                       |
+| EFD-Reinf                         | Retenções                                                                                | 08                                                       |
+| SIAFI / sistemas contábeis locais | Empenhos e pagamentos                                                                    | a definir por cliente                                    |
+
+## 5. PNCP (fase 11)
+
+- **Quem fala com o PNCP**: o worker, para tudo que exige credencial (login, inclusão, retificação, exclusão, arquivos, teste de conexão e tabelas de domínio). A API só lê endpoints públicos (contratação, contratos publicados e API de Consultas) pelo `PncpPublicClient`.
+- **Caminho de um envio**: a API grava a operação autorizada e um evento na caixa de saída (`contracts.pncp.operation_authorized`); o worker consome da fila `integrations`, confere o hash do conteúdo, envia e grava o resultado, as tentativas e o registro em `contracts.pncp_records`.
+- **Tarefas periódicas**: tabelas de domínio às 6h30 e conferência dos envios incertos a cada 10 minutos (`PNCP_SCHEDULES_ENABLED`).
+- **Limites próprios**: `PNCP_TIMEOUT_MS` e `PNCP_RATE_PER_SECOND`; concorrência 2 na fila.
+- **Simulador**: `FakePncp`, usado em todos os testes.

@@ -251,8 +251,23 @@ Regras padrão, ativas por padrão e configuráveis por órgão em `sod_rules`. 
 | `role_assign_self`               | —                                                      | Atribuir perfil a si mesmo                                                 |
 | `admin_vs_business`              | Ter `tenant_admin`                                     | Ter perfil de aprovação no mesmo órgão (alerta configurável, não bloqueio) |
 | `workflow_start_vs_decide`       | Iniciar processo do fluxo genérico                     | Aprovar ou rejeitar etapa de aprovação ou autorização do mesmo processo    |
+| `pncp_prepare_vs_authorize`      | Preparar publicação no PNCP                            | Autorizar o envio da mesma publicação em produção (ligável por órgão)      |
 
 Toda tentativa bloqueada gera RFC 7807 `segregation-of-duties-violation` e registro em auditoria.
+
+### Integração PNCP (fase 11)
+
+| Permissão                  | Perfis com a permissão por padrão                                                                           |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `contracts:pncp:read`      | administração, contratos, autoridade, gestor, controle interno, financeiro, jurídico, agente de contratação |
+| `contracts:pncp:configure` | administração do órgão                                                                                      |
+| `contracts:pncp:consult`   | administração, contratos, gestor                                                                            |
+| `contracts:pncp:import`    | contratos                                                                                                   |
+| `contracts:pncp:prepare`   | contratos                                                                                                   |
+| `contracts:pncp:authorize` | contratos, autoridade competente                                                                            |
+| `contracts:pncp:delete`    | contratos, autoridade competente                                                                            |
+
+Liberar ou retirar produção do PNCP é do Painel NexMind (`platform_superadmin` e `platform_support`).
 
 ## 5. Escopo NexMind (Painel de plataforma)
 
