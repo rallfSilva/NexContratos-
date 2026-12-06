@@ -29,9 +29,11 @@ FROM node:${NODE_VERSION}-alpine AS runtime
 ARG APP
 ENV NODE_ENV=production TZ=America/Sao_Paulo
 WORKDIR /app
-# O worker gera os relatórios em PDF no Chromium (fontes DejaVu e Noto para acentos e símbolos).
+# O worker gera os relatórios em PDF no Chromium (fontes DejaVu e Noto para acentos e símbolos)
+# e faz o OCR dos documentos digitalizados com Tesseract (português) e Poppler (OCR_MODE=worker).
 RUN if [ "$APP" = "worker" ]; then \
-      apk add --no-cache chromium ttf-dejavu font-noto tzdata; \
+      apk add --no-cache chromium ttf-dejavu font-noto tzdata \
+        tesseract-ocr tesseract-ocr-data-por poppler-utils; \
     fi
 COPY --from=build --chown=node:node /deploy/package.json ./package.json
 COPY --from=build --chown=node:node /deploy/node_modules ./node_modules

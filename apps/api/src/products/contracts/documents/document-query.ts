@@ -84,7 +84,7 @@ export interface SummaryRow extends Record<string, unknown> {
 /** CPF no trecho exibido aparece mascarado (LGPD). CNPJ é dado público e fica como está. */
 export function maskCpf(text: string): string {
   return text.replace(
-    /(?<![\d./-])(\d{3})\.?(\d{3})\.?(\d{3})-?(\d{2})(?![\d./-])/g,
+    /(?<!\d|\d[./-])(\d{3})\.?(\d{3})\.?(\d{3})-?(\d{2})(?!\d|[./-]\d)/g,
     (_m, _a: string, _b: string, _c: string, d: string) => `***.***.***-${d}`,
   );
 }

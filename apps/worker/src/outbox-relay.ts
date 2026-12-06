@@ -16,14 +16,15 @@ export type EnqueueFn = (queue: QueueName, event: OutboxEvent) => Promise<void>;
 
 /**
  * Eventos de e-mail vão para a fila de notificações, os de arquivo para a de arquivos
- * (antivírus), os avisos imediatos da fiscalização para a de alertas e os demais para
- * integrações.
+ * (antivírus), os avisos imediatos da fiscalização para a de alertas, o processamento dos
+ * documentos para a de documentos e os demais para integrações.
  */
 export function queueFor(eventType: string): QueueName {
   if (eventType.startsWith('core.notification.')) return QUEUES.notifications;
   if (eventType.startsWith('core.file.')) return QUEUES.files;
   if (eventType.startsWith('contracts.occurrence.')) return QUEUES.alerts;
   if (eventType.startsWith('contracts.report.')) return QUEUES.reports;
+  if (eventType.startsWith('contracts.document.')) return QUEUES.documents;
   return QUEUES.integrations;
 }
 
