@@ -90,3 +90,42 @@ como falha sem travar a fila; erro de infraestrutura é retentado.
 Rotas: `GET documents/:id/processing`, `POST documents/:id/process` e
 `POST documents/process-pending` (acervo anterior à fase 10, 500 por chamada), ambas com
 `contracts:document:process`, e `PATCH document-fields/:id`.
+
+## Validade
+
+O aviso `document_expiry` cobre as versões vigentes e ativas com data de validade (garantias,
+certidões avulsas, documentos de contrato e de ata), com a antecedência da categoria (30 dias sem
+categoria), 7 dias, no dia e depois de vencido, uma vez por marco e pessoa. As certidões de
+fornecedor ficam com os avisos próprios (`supplier_certificate` e `pr_supplier_certificate`). Recebe
+quem tem `contracts:document:manage` no alcance da unidade ou da entidade do contrato; documento
+restrito vai só a quem vê restritos ou tem concessão, sigiloso só a quem tem concessão, e o aviso
+mostra o protocolo, não o título.
+
+## Temporalidade e destinação
+
+A categoria define o prazo na fase corrente, o prazo na intermediária, a destinação final
+(eliminação ou guarda permanente) e a fundamentação. Nenhum prazo vem preenchido: o órgão aplica a
+própria tabela de temporalidade.
+
+`contracts.document_retention(hoje)` calcula, por documento lógico, a data-base (a mais tardia entre
+a data do documento e o fim dos contratos e atas a que ele pertence, inclusive por vínculo), a data
+de elegibilidade (data-base + corrente + intermediária) e o motivo que impede a eliminação, nesta
+ordem: sem temporalidade, guarda permanente, contrato vigente ou em execução, ata em vigor,
+alteração contratual em aberto, exercício sem prestação de contas julgada
+(`fiscal_year_accounts`), prazo em curso e documento já em listagem.
+
+A listagem de eliminação (`retention_listings`, número `ELIM-AAAA-NNN`) só aceita documentos
+elegíveis no dia. Submetida, a elegibilidade é conferida de novo e os documentos passam a
+"destinação proposta". A decisão é tomada fora do sistema (comissão de avaliação e autoridade) e
+registrada com data e termo. Aprovada, o documento continua guardado com a decisão anotada; não
+aprovada ou cancelada, volta à situação anterior. **Nenhum arquivo é apagado nesta fase.** Tudo exige
+`contracts:document:retention` e fica na auditoria.
+
+Rotas: `GET document-retention`, `GET|POST|PATCH fiscal-year-accounts`,
+`GET|POST retention-listings`, `GET retention-listings/:id`,
+`POST|DELETE retention-listings/:id/items`, `POST retention-listings/:id/submit|decision|cancel`.
+
+## Calendário nos prazos
+
+O prazo de publicação do art. 94 (alertas da fase 07) passou a usar `core.deadline_on`, com os
+feriados nacionais e os feriados, pontos facultativos e dias sem expediente do órgão.

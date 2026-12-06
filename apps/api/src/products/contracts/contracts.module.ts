@@ -5,6 +5,7 @@ import { DocumentsController } from './documents/documents.controller';
 import { DocumentsExtensions } from './documents/documents-extensions';
 import { GeneralDocumentsController } from './documents/general-documents.controller';
 import { DocumentProcessingController } from './documents/document-processing.controller';
+import { DocumentRetentionController } from './documents/document-retention.controller';
 import { ContractInstrumentsController } from './changes/instruments.controller';
 import { ChangeSettingsController } from './changes/change-settings.controller';
 import { PriceAdjustmentsController } from './changes/adjustments.controller';
@@ -106,6 +107,7 @@ import { SuppliersController } from './suppliers.controller';
     DocumentsController,
     GeneralDocumentsController,
     DocumentProcessingController,
+    DocumentRetentionController,
     DocumentSettingsController,
   ],
   providers: [
