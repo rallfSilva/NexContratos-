@@ -51,7 +51,7 @@ relatórios.
 
 ## Pesquisa
 
-`search_vector` (tsvector em português sem acentos, por `core.immutable_unaccent`) com pesos: protocolo,
+`search_vector` (tsvector na configuração `core.portuguese_unaccent`: português, sem acentos na indexação e na consulta) com pesos: protocolo,
 título e número (A); descrição e etiquetas (B); texto extraído (C, até 200 mil caracteres).
 
 ## Calendário institucional

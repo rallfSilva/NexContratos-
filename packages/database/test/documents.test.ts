@@ -235,7 +235,7 @@ describe('índice documental', () => {
         .returning();
       const { rows } = await tx.execute<{ id: string }>(sql`
         select general_document_id as id from contracts.document_index
-        where search_vector @@ plainto_tsquery('portuguese', core.immutable_unaccent('MANUTENCAO predial'))`);
+        where search_vector @@ plainto_tsquery('core.portuguese_unaccent', 'MANUTENCAO predial')`);
       return { id: doc!.id, rows };
     });
     expect(hits.rows.map((r) => r.id)).toContain(hits.id);

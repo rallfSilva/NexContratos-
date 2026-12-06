@@ -272,6 +272,13 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE STRICT AS $$
   SELECT public.unaccent('public.unaccent'::regdictionary, $1)
 $$;
 --> statement-breakpoint
+-- Configuração de busca em português que ignora acentos na indexação e na consulta; o trecho
+-- destacado (ts_headline) sai do texto original, com acentos.
+CREATE TEXT SEARCH CONFIGURATION core.portuguese_unaccent (COPY = pg_catalog.portuguese);
+--> statement-breakpoint
+ALTER TEXT SEARCH CONFIGURATION core.portuguese_unaccent
+  ALTER MAPPING FOR hword, hword_part, word WITH public.unaccent, portuguese_stem;
+--> statement-breakpoint
 -- ---------------------------------------------------------------------------
 -- Calendário: feriados nacionais fixos calculados; os demais em core.holidays (RLS por órgão).
 -- Contagem de prazo (Lei 14.133, art. 183; Lei 9.784, art. 66): exclui o dia do começo, inclui o
@@ -432,9 +439,9 @@ CREATE FUNCTION contracts.document_index_search_vector() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   NEW.search_vector :=
-    setweight(to_tsvector('portuguese', core.immutable_unaccent(concat_ws(' ', NEW.protocol, NEW.title, NEW.document_number))), 'A')
-    || setweight(to_tsvector('portuguese', core.immutable_unaccent(concat_ws(' ', NEW.description, array_to_string(NEW.tags, ' ')))), 'B')
-    || setweight(to_tsvector('portuguese', core.immutable_unaccent(left(coalesce(NEW.extracted_text, ''), 200000))), 'C');
+    setweight(to_tsvector('core.portuguese_unaccent', concat_ws(' ', NEW.protocol, NEW.title, NEW.document_number)), 'A')
+    || setweight(to_tsvector('core.portuguese_unaccent', concat_ws(' ', NEW.description, array_to_string(NEW.tags, ' '))), 'B')
+    || setweight(to_tsvector('core.portuguese_unaccent', left(coalesce(NEW.extracted_text, ''), 200000)), 'C');
   RETURN NEW;
 END
 $$;
