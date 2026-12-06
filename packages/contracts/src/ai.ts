@@ -537,3 +537,85 @@ export type AiAnalysisRequest = z.infer<typeof aiAnalysisRequestSchema>;
 export const aiAnalysisListQuerySchema = z
   .object({ entityType: z.enum(['contrato', 'documento']), entityId: z.uuid() })
   .strict();
+
+// Minutas assistidas (fase 12, entrega 6) -------------------------------------------------------
+
+export const AI_DRAFT_KIND_LABELS = {
+  comunicacao_contratada: 'Comunicação à contratada',
+  pedido_esclarecimento: 'Pedido de esclarecimento',
+  resumo_alteracoes: 'Resumo de alterações do contrato',
+  relatorio_acompanhamento: 'Relatório de acompanhamento',
+} as const;
+export type AiDraftKind = keyof typeof AI_DRAFT_KIND_LABELS;
+
+/** Aviso fixo de toda minuta: a IA redige, a pessoa revisa e assina fora do sistema. */
+export const AI_DRAFT_NOTICE =
+  'Minuta elaborada com apoio de IA a partir dos registros do sistema. Revise todo o texto, complete os trechos marcados com [preencher: ...] e confira valores e datas antes de usar. Nada é enviado, assinado ou publicado pelo sistema.';
+
+export interface AiDraftSummary {
+  id: string;
+  kind: AiDraftKind;
+  title: string;
+  contracts: { id: string; number: string }[];
+  version: number;
+  edited: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AiDraftView extends AiDraftSummary {
+  periodStart: string | null;
+  periodEnd: string | null;
+  guidance: string | null;
+  generatedBody: string;
+  body: string;
+  sources: AiSource[];
+  flags: {
+    removedCitations?: number;
+    removedLinks?: number;
+    noSources?: boolean;
+    /** Trechos que a pessoa precisa completar ("[preencher: ...]") no texto atual. */
+    gaps?: number;
+  };
+  model: string | null;
+  promptVersion: string;
+  notice: string;
+}
+
+export const aiDraftCreateSchema = z
+  .object({
+    kind: z.enum([
+      'comunicacao_contratada',
+      'pedido_esclarecimento',
+      'resumo_alteracoes',
+      'relatorio_acompanhamento',
+    ]),
+    contractIds: z.array(z.uuid()).min(1).max(5),
+    title: z.string().trim().min(3).max(200).optional(),
+    periodStart: z.iso.date().optional(),
+    periodEnd: z.iso.date().optional(),
+    guidance: z.string().trim().max(2_000).optional(),
+  })
+  .strict()
+  .refine((v) => v.kind === 'relatorio_acompanhamento' || v.contractIds.length === 1, {
+    message: 'Esta minuta é sobre um contrato só; o relatório de acompanhamento aceita até 5.',
+    path: ['contractIds'],
+  })
+  .refine((v) => !v.periodStart || !v.periodEnd || v.periodEnd >= v.periodStart, {
+    message: 'O fim do período deve ser igual ou posterior ao início.',
+    path: ['periodEnd'],
+  });
+export type AiDraftCreate = z.infer<typeof aiDraftCreateSchema>;
+
+export const aiDraftUpdateSchema = z
+  .object({
+    title: z.string().trim().min(3).max(200),
+    body: z.string().max(100_000),
+    /** Versão que a pessoa editou (conflito se outra pessoa salvou antes). */
+    version: z.number().int().min(1),
+  })
+  .strict();
+export type AiDraftUpdate = z.infer<typeof aiDraftUpdateSchema>;
+
+export const aiDraftListQuerySchema = z.object({ contractId: z.uuid().optional() }).strict();

@@ -605,7 +605,9 @@ export class ReportCenterController {
       issuedAt: iso(r.issued_at),
       sizeBytes: r.size_bytes === null ? null : Number(r.size_bytes),
       // O arquivo tem o alcance de quem pediu: só ele baixa pela central.
-      downloadable: r.kind in CENTER_REPORT_KINDS && r.created_by === tenant.userId,
+      // Minuta com apoio de IA: exportada pela tela da minuta, baixada pela central.
+      downloadable:
+        (r.kind in CENTER_REPORT_KINDS || r.kind === 'minuta_ia') && r.created_by === tenant.userId,
     };
   }
 }

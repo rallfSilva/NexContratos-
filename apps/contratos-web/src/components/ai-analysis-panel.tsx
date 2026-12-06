@@ -3,7 +3,7 @@ import {
   type AiAnalysisKind,
   type AiAnalysisView,
 } from '@nexmind/contracts';
-import { Card, CardHeader } from '@nexmind/ui';
+import { buttonClass, Card, CardHeader } from '@nexmind/ui';
 import Link from 'next/link';
 import { runAnalysis } from '@/app/(app)/inteligencia/nexmind-ai/actions';
 import { ActionForm } from '@/components/action-form';
@@ -28,7 +28,10 @@ export async function AiAnalysisPanel({
   /** Documento com versão anterior (comparação). */
   canCompare?: boolean;
 }) {
-  if (!can(me, 'contracts:ai:analyze') || !me.modules.includes('contracts.ai')) return null;
+  if (!me.modules.includes('contracts.ai')) return null;
+  const analyze = can(me, 'contracts:ai:analyze');
+  const draft = entityType === 'contrato' && can(me, 'contracts:ai:draft');
+  if (!analyze && !draft) return null;
   const list = await load(() =>
     api<AiAnalysisView[]>(`/v1/ai/analyses?entityType=${entityType}&entityId=${entityId}`),
   );
@@ -47,7 +50,7 @@ export async function AiAnalysisPanel({
     extracao: 'Sugerir campos',
     pontos_atencao: 'Sugerir pontos de atenção',
   };
-  const done = list.error ? [] : list.data;
+  const done = list.error || !analyze ? [] : list.data;
   return (
     <Card>
       <CardHeader
@@ -55,7 +58,7 @@ export async function AiAnalysisPanel({
         description="A IA lê o texto do documento e cita os trechos. Confira antes de usar: nada é aplicado ao cadastro sem confirmação."
       />
       <div className="flex flex-wrap gap-2 p-5">
-        {kinds.map((k) => (
+        {(analyze ? kinds : []).map((k) => (
           <ActionForm
             key={k}
             action={runAnalysis}
@@ -64,6 +67,14 @@ export async function AiAnalysisPanel({
             variant="secondary"
           />
         ))}
+        {draft ? (
+          <Link
+            href={`/inteligencia/nexmind-ai/minutas?contrato=${entityId}`}
+            className={buttonClass('secondary')}
+          >
+            Redigir minuta com IA
+          </Link>
+        ) : null}
       </div>
       {done.length ? (
         <ul className="divide-y divide-line border-t border-line text-sm">

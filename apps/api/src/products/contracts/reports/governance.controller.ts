@@ -32,6 +32,7 @@ const REPORT_KIND_LABELS: Record<string, string> = {
   fotografico: 'Relatório fotográfico',
   consolidado: 'Relatório consolidado da fiscalização',
   minuta_documento: 'Minuta de documento',
+  minuta_ia: 'Minuta com apoio de IA',
 };
 
 /**

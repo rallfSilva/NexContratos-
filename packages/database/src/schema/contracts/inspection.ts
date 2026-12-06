@@ -148,6 +148,8 @@ export const REPORT_KINDS = [
   'alteracoes_contrato',
   'alteracoes_consolidado',
   'minuta_documento',
+  // Fase 12: minuta elaborada com apoio de IA (NexMind AI).
+  'minuta_ia',
   // Fase 08: relatórios das atas de registro de preços.
   'atas_relacao',
   'atas_itens_saldos',

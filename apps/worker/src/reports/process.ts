@@ -6,7 +6,7 @@ import { type ReportRequest, buildReportHtml } from './builders.js';
 
 /** Tela onde quem pediu acompanha a emissão. */
 export const reportHref = (kind: string, id: string) =>
-  kind in GENERAL_REPORT_KINDS
+  kind in GENERAL_REPORT_KINDS || kind === 'minuta_ia'
     ? `/inteligencia/relatorios/emissoes/${id}`
     : kind.startsWith('financeiro_')
       ? `/financeiro/relatorios`
