@@ -129,6 +129,13 @@ describe('processamento dos documentos', () => {
     expect(r).toMatchObject({ outcome: 'concluido', method: 'texto' });
     const run = await runOf(d.runId);
     expect(run).toMatchObject({ status: 'concluido', integrity_ok: true, attempts: 1 });
+    // com o NexMind AI no plano, o documento vai para a fila de indexação
+    const ai = await su.query(
+      `select 1 from core.outbox_events where event_type = 'contracts.ai.document_index_requested'
+         and payload->>'documentId' = $1`,
+      [d.indexId],
+    );
+    expect(ai.rowCount).toBe(1);
     const { rows: fields } = await su.query<{ field_type: string; value: string; status: string }>(
       `select field_type, value, status from contracts.document_extracted_fields
        where run_id = $1 order by field_type, value`,

@@ -232,6 +232,13 @@
       "when": 1796579701498,
       "tag": "0032_ai_core",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796580772320,
+      "tag": "0033_ai_document_chunks",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,8 @@ export const QUEUES = {
   reports: 'reports',
   /** Extração de texto, OCR opcional e campos por regra dos documentos (fase 10). */
   documents: 'documents',
+  /** NexMind AI: indexação dos documentos para a busca por sentido (fase 12). */
+  ai: 'ai',
   /** Volta dos relatórios agendados (fase 10). */
   reportSchedules: 'report-schedules',
 } as const;

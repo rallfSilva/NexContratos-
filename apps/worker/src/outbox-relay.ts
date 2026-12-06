@@ -25,6 +25,7 @@ export function queueFor(eventType: string): QueueName {
   if (eventType.startsWith('contracts.occurrence.')) return QUEUES.alerts;
   if (eventType.startsWith('contracts.report.')) return QUEUES.reports;
   if (eventType.startsWith('contracts.document.')) return QUEUES.documents;
+  if (eventType.startsWith('contracts.ai.')) return QUEUES.ai;
   return QUEUES.integrations;
 }
 

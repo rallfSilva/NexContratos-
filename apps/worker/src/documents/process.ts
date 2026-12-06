@@ -151,6 +151,14 @@ export async function processDocumentRun(
        where id = $1 and file_id = $3`,
       [r.document_id, extraction.text || null, r.file_id, extraction.pageOffsets],
     );
+    // NexMind AI: com o módulo no plano, o documento entra na fila de indexação (fragmentos e,
+    // se puder ir à IA, embeddings). O worker de IA confere tudo de novo na hora.
+    await client.query(
+      `insert into core.outbox_events (tenant_id, event_type, payload)
+       select $1, 'contracts.ai.document_index_requested', jsonb_build_object('documentId', $2::uuid)
+       where core.module_enabled('contracts.ai')`,
+      [job.tenantId, r.document_id],
+    );
     for (const f of fields) {
       await client.query(
         `insert into contracts.document_extracted_fields (tenant_id, document_id, run_id,
