@@ -28,6 +28,8 @@ export interface ChunkSearchInput {
    */
   forModel?: { allowRestricted: boolean };
   limit: number;
+  /** Corte de distância (AI_SEARCH_MAX_DISTANCE); padrão MAX_VECTOR_DISTANCE. */
+  maxDistance?: number;
 }
 
 export interface ChunkHit {
@@ -97,7 +99,7 @@ export async function searchChunks(tx: Transaction, input: ChunkSearchInput): Pr
         from contracts.ai_document_chunks c
         join vis on vis.id = c.document_id and vis.file_id = c.file_id
         where c.embedding is not null and c.embedding_model = ${input.embeddingModel}
-          and c.embedding <=> ${vectorLiteral}::halfvec < ${MAX_VECTOR_DISTANCE}
+          and c.embedding <=> ${vectorLiteral}::halfvec < ${input.maxDistance ?? MAX_VECTOR_DISTANCE}
         order by c.embedding <=> ${vectorLiteral}::halfvec
         limit ${CANDIDATES})`
     : sql``;

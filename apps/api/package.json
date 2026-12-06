@@ -10,7 +10,8 @@
     "start": "node dist/main.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ai:eval": "AI_EVAL=1 vitest run src/products/contracts/ai/eval"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",

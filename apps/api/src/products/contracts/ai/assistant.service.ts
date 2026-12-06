@@ -245,6 +245,7 @@ export class AssistantService {
       perms,
       modules,
       allowRestricted,
+      searchMaxDistance: this.ai.searchMaxDistance,
       run: (work) => this.tenantDb.run(tenant, work),
       contractWhere: async (tx) =>
         readsContracts ? (await this.contracts.visibility(tx, tenant)).where : null,

@@ -109,6 +109,11 @@ export const envSchema = z.object({
   GEMINI_API_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
   AI_EMBEDDING_MODEL: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
   AI_TIMEOUT_MS: z.coerce.number().int().min(5_000).max(600_000).default(120_000),
+  /**
+   * Distância de cosseno máxima na busca por sentido (padrão 0,6). Calibre com o conjunto de
+   * avaliação (`AI_EVAL=1`) depois de ligar o provedor de embeddings real.
+   */
+  AI_SEARCH_MAX_DISTANCE: z.coerce.number().min(0.05).max(2).default(0.6),
   /** Publica a documentação OpenAPI em /docs (padrão: ligada fora de produção). */
   API_DOCS_ENABLED: z
     .enum(['true', 'false'])

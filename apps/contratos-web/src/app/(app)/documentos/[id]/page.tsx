@@ -35,6 +35,7 @@ import {
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
 import { AiAnalysisPanel } from '@/components/ai-analysis-panel';
+import { AskAiButton } from '@/components/ask-ai-button';
 import type { ReactNode } from 'react';
 import { ActionForm } from '@/components/action-form';
 
@@ -131,6 +132,7 @@ export default async function DocumentPage({
         description={`${d.protocol} · ${DOCUMENT_SOURCES[d.source]}${d.version > 1 ? ` · versão ${d.version}` : ''}`}
         action={
           <div className="flex flex-wrap gap-2">
+            <AskAiButton me={me} contextType="documento" contextId={d.id} />
             {d.file ? (
               <a href={`/documentos/${d.id}/arquivo`} className={buttonClass('primary')}>
                 Baixar arquivo

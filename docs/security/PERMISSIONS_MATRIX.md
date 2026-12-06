@@ -282,6 +282,8 @@ A IA nunca amplia o acesso: cada ferramenta e cada trecho enviado passa pelas me
 
 Análises (`contracts:ai:analyze`, entrega 4): resumo, cláusulas por tema, comparação de versões e sugestão de campos. A análise registrada só aparece a quem ainda vê o contrato ou documento **e** todos os documentos cujo texto foi usado. A comparação é feita por algoritmo; a IA só resume os blocos. Campo sugerido pela IA entra como "Sugestão da IA" e só vale depois de confirmado, corrigido ou descartado por quem tem `contracts:document:manage`; o valor sugerido, o trecho e a página não mudam (gatilho `contracts.document_field_guard`).
 
+Minutas (`contracts:ai:draft`, entrega 6): comunicação à contratada, pedido de esclarecimento, resumo de alterações e relatório de acompanhamento. A minuta é só de quem a pediu e só abre enquanto a pessoa ainda vê todos os contratos dela. O texto gerado fica guardado como veio e cada edição gera nova versão (gatilho `contracts.ai_draft_guard`); a exportação congela a versão revisada num PDF `minuta_ia` com a marca MINUTA, baixado só por quem pediu. Nada é enviado, assinado ou publicado pelo sistema.
+
 ### Pontos de atenção (fase 12, módulo `contracts.risks`)
 
 | Permissão                    | Perfis com a permissão por padrão                                                                                  |

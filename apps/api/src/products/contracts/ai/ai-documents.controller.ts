@@ -75,6 +75,7 @@ export class AiDocumentsController {
         embeddingModel: vector ? (embedder?.model ?? null) : null,
         filters,
         limit: limit * 3,
+        maxDistance: this.ai.searchMaxDistance,
       }),
     );
     return {

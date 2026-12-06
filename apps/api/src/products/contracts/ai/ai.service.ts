@@ -41,7 +41,13 @@ export class AiService {
   constructor(
     @Inject(AI_PROVIDERS) readonly providers: AiProviders,
     private readonly tenantDb: TenantDb,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /** Corte de distância da busca por sentido (calibrável por ambiente). */
+  get searchMaxDistance(): number {
+    return this.env.AI_SEARCH_MAX_DISTANCE;
+  }
 
   withQuery(tenant: TenantRequestContext): WithQuery {
     return (work) => this.tenantDb.run(tenant, (tx: Transaction) => work(sqlRunner(tx)));
