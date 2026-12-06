@@ -4,6 +4,7 @@ import {
   DOCUMENT_REVIEW_STATUSES,
   DOCUMENT_SOURCES,
   DOCUMENT_VALIDITY,
+  type AiDocumentSearchResult,
   type DocumentCategory,
   type DocumentSummary,
   type Page,
@@ -36,6 +37,8 @@ const PAGE = 25;
 
 type Params = {
   busca?: string;
+  /** `sentido`: busca por sentido do NexMind AI. */
+  modo?: string;
   origem?: string;
   categoria?: string;
   tipo?: string;
@@ -97,9 +100,28 @@ export default async function RepositoryPage({ searchParams }: { searchParams: P
   set('to', p.ate, isDate);
   if (p.versoes === 'sim') qs.set('versions', 'true');
 
-  const [result, categories] = await Promise.all([
+  // Busca por sentido (NexMind AI): mesmos filtros principais, sempre dentro do alcance da pessoa.
+  const aiAvailable = can(me, 'contracts:ai:use') && me.modules.includes('contracts.ai');
+  const busca = p.busca?.trim() ?? '';
+  const semantic = aiAvailable && p.modo === 'sentido' && busca.length >= 3;
+  const sqs = new URLSearchParams({ q: busca.slice(0, 500), limit: '20' });
+  for (const [from, to] of [
+    ['source', 'origem'],
+    ['categoryId', 'categoria'],
+    ['kind', 'tipo'],
+    ['from', 'de'],
+    ['to', 'ate'],
+  ] as const) {
+    const v = qs.get(from);
+    if (v && p[to]) sqs.set(from, v);
+  }
+
+  const [result, categories, semanticResult] = await Promise.all([
     load(() => api<Page<DocumentSummary>>(`/v1/documents?${qs}`)),
     load(() => api<{ items: DocumentCategory[] }>('/v1/document-categories')),
+    semantic
+      ? load(() => api<AiDocumentSearchResult>(`/v1/ai/documents/search?${sqs}`))
+      : Promise.resolve(null),
   ]);
   const keep: Params = { ...p, pagina: undefined };
   const hrefFor = (n: number) => listHref('/documentos/repositorio', keep, { pagina: String(n) });
@@ -142,6 +164,14 @@ export default async function RepositoryPage({ searchParams }: { searchParams: P
               placeholder="Ex.: certidão FGTS, 014/2026, CNPJ"
             />
           </Field>
+          {aiAvailable ? (
+            <Field label="Tipo de pesquisa" htmlFor="modo">
+              <select id="modo" name="modo" defaultValue={p.modo ?? ''} className={inputClass}>
+                <option value="">Por palavras</option>
+                <option value="sentido">Por sentido (NexMind AI)</option>
+              </select>
+            </Field>
+          ) : null}
           {select('origem', 'Módulo de origem', DOCUMENT_SOURCES)}
           {select(
             'categoria',
@@ -231,7 +261,9 @@ export default async function RepositoryPage({ searchParams }: { searchParams: P
         </div>
       </form>
 
-      {result.error ? (
+      {semanticResult ? (
+        <SemanticResults result={semanticResult} />
+      ) : result.error ? (
         <Problem error={result.error} />
       ) : (
         <Card>
@@ -323,5 +355,66 @@ export default async function RepositoryPage({ searchParams }: { searchParams: P
         </Card>
       )}
     </>
+  );
+}
+
+function SemanticResults({
+  result,
+}: {
+  result: Awaited<ReturnType<typeof load<AiDocumentSearchResult>>>;
+}) {
+  if (result.error) return <Problem error={result.error} />;
+  const r = result.data;
+  return (
+    <Card>
+      <div className="border-b border-line px-5 py-3 text-sm text-fg-muted">
+        {r.mode === 'sentido'
+          ? 'Resultados por sentido, com os trechos mais próximos da pesquisa. Confira sempre no documento.'
+          : r.notice}
+      </div>
+      {r.items.length === 0 ? (
+        <EmptyState
+          title="Nenhum trecho encontrado"
+          description="Tente outras palavras ou tire filtros. Documentos sem texto extraído não entram nesta busca."
+        />
+      ) : (
+        <ul className="divide-y divide-line" data-testid="semantic-results">
+          {r.items.map((d) => (
+            <li key={d.documentId} className="space-y-2 p-5">
+              <div>
+                <Link
+                  href={`/documentos/${d.documentId}`}
+                  className="font-medium text-primary hover:underline"
+                >
+                  {d.title}
+                </Link>
+                <p className="text-xs text-fg-muted">
+                  {d.protocol}
+                  {d.documentDate ? ` · ${formatDay(d.documentDate)}` : ''}
+                  {d.accessLevel !== 'interno'
+                    ? ` · ${DOCUMENT_ACCESS_LEVELS[d.accessLevel].toLowerCase()}`
+                    : ''}
+                </p>
+              </div>
+              {d.passages.map((x) => (
+                <blockquote
+                  key={x.chunkId}
+                  className="border-l-2 border-line pl-3 text-sm text-fg-subtle"
+                >
+                  {x.pageStart ? (
+                    <span className="mr-1 text-xs font-medium text-fg-muted">
+                      {x.pageEnd && x.pageEnd !== x.pageStart
+                        ? `pp. ${x.pageStart}–${x.pageEnd}`
+                        : `p. ${x.pageStart}`}
+                    </span>
+                  ) : null}
+                  {x.excerpt}
+                </blockquote>
+              ))}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

@@ -1,5 +1,6 @@
 import { ContractChangesController } from './changes/changes.controller';
 import { AiSettingsController } from './ai/ai-settings.controller';
+import { AiDocumentsController } from './ai/ai-documents.controller';
 import { AiService, aiProvidersFactory } from './ai/ai.service';
 import { DocumentAccess } from './documents/document-access.service';
 import { DocumentSettingsController } from './documents/document-settings.controller';
@@ -133,6 +134,7 @@ import { SuppliersController } from './suppliers.controller';
     GovernanceController,
     DocumentSettingsController,
     AiSettingsController,
+    AiDocumentsController,
   ],
   providers: [
     ContractAccess,

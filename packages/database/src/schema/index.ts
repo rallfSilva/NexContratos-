@@ -8,3 +8,4 @@ export * from './contracts/documents.js';
 export * from './contracts/workflows.js';
 export * from './contracts/report-builder.js';
 export * from './contracts/pncp.js';
+export * from './contracts/ai.js';

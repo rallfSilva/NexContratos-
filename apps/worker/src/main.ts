@@ -19,6 +19,8 @@ import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
 import { DEFAULT_EXTRACT_OPTIONS } from './documents/extract.js';
 import { tesseractOcr } from './documents/ocr.js';
+import { runAiIndexJob } from './ai/index-documents.js';
+import { createAiProviders } from '@nexmind/shared/ai';
 import { FilePendingError, markProcessingFailed, processDocumentRun } from './documents/process.js';
 import { markReportFailed, processReport } from './reports/process.js';
 import { PdfRenderer, findChromium } from './reports/render.js';
@@ -417,6 +419,35 @@ documentsWorker.on('failed', (job, err) => {
   ).catch((e: unknown) => logger.error({ err: e }, 'falha ao marcar processamento como falho'));
 });
 
+// NexMind AI: indexação dos documentos para a busca por sentido. Sem chave do provedor de
+// embeddings, os fragmentos são gravados (busca por palavras) e o documento fica pendente.
+const aiProviders = createAiProviders(env);
+queues[QUEUES.ai] = new Queue(QUEUES.ai, {
+  connection: redis,
+  defaultJobOptions: {
+    ...DEFAULT_JOB_OPTIONS,
+    attempts: 6,
+    backoff: { type: 'exponential', delay: 30_000 },
+    priority: 10,
+  },
+});
+const aiWorker = new Worker(
+  QUEUES.ai,
+  async (job) => {
+    const data = job.data as { tenantId: string; payload: { documentId?: unknown } };
+    if (typeof data.payload?.documentId !== 'string') {
+      throw new UnrecoverableError('evento sem documentId');
+    }
+    const result = await runAiIndexJob(pool, aiProviders.embedding, data);
+    logger.info(
+      { jobId: job.id, tenantId: data.tenantId, documentId: data.payload.documentId, ...result },
+      'documento indexado para a IA',
+    );
+    return result;
+  },
+  { connection: redis, concurrency: 2 },
+);
+
 // Rotina diária de alertas (vigência de contratos e certidões de fornecedores). O agendador do
 // BullMQ é único por nome: várias réplicas do worker não geram execuções duplicadas, e a tabela
 // contracts.alert_deliveries garante um aviso por marco e pessoa mesmo se a rotina repetir.
@@ -493,6 +524,7 @@ for (const w of [
   filesWorker,
   reportsWorker,
   documentsWorker,
+  aiWorker,
   schedulesWorker,
 ]) {
   w.on('failed', (job, err) =>
@@ -559,6 +591,7 @@ async function shutdown(signal: string): Promise<void> {
     filesWorker.close(),
     reportsWorker.close(),
     documentsWorker.close(),
+    aiWorker.close(),
     schedulesWorker.close(),
   ]);
   await renderer?.close();

@@ -1,6 +1,8 @@
 import {
   AI_BLOCK_REASON_LABELS,
   AI_FEATURE_LABELS,
+  AI_INDEX_STATUS_LABELS,
+  type AiIndexOverview,
   AI_REQUEST_STATUS_LABELS,
   type AiFeatureName,
   type AiSettingsView,
@@ -27,13 +29,14 @@ import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
-import { acceptAiTerms, saveAiSettings } from './actions';
+import { acceptAiTerms, reindexDocuments, saveAiSettings } from './actions';
 
 export const metadata = { title: 'Configurações do NexMind AI · NexContratos' };
 
 const FLASH: Record<string, string> = {
   config: 'Configuração salva.',
   termo: 'Termo aceito. O aceite ficou registrado na auditoria.',
+  reindexacao: 'Indexação pedida. Os documentos entram na fila em segundo plano.',
 };
 
 const reais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -54,11 +57,12 @@ export default async function AiSettingsPage({
     return <Denied />;
   }
   const month = sp.mes && /^\d{4}-\d{2}$/.test(sp.mes) ? sp.mes : undefined;
-  const [status, settings, terms, usage] = await Promise.all([
+  const [status, settings, terms, usage, index] = await Promise.all([
     load(() => api<AiStatus>('/v1/ai/status')),
     load(() => api<AiSettingsView>('/v1/ai/settings')),
     load(() => api<AiTerms>('/v1/ai/terms')),
     load(() => api<AiUsageSummary>(`/v1/ai/usage${month ? `?month=${month}` : ''}`)),
+    load(() => api<AiIndexOverview>('/v1/ai/documents/index')),
   ]);
   if (settings.error) return <Problem error={settings.error} />;
   if (status.error) return <Problem error={status.error} />;
@@ -218,6 +222,8 @@ export default async function AiSettingsPage({
           </ActionForm>
         </Card>
 
+        <IndexCard index={index} />
+
         <UsageCard usage={usage} />
       </div>
     </>
@@ -230,6 +236,69 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
       <dt className="text-xs text-fg-muted">{label}</dt>
       <dd className="font-medium">{children}</dd>
     </div>
+  );
+}
+
+const REINDEX: [string, string][] = [
+  ['pendentes', 'Indexar pendentes'],
+  ['falhas', 'Tentar de novo as falhas'],
+  ['modelo', 'Refazer pelo modelo atual'],
+  ['todos', 'Reindexar tudo'],
+];
+
+function IndexCard({ index }: { index: Awaited<ReturnType<typeof load<AiIndexOverview>>> }) {
+  if (index.error) return <Problem error={index.error} />;
+  const o = index.data;
+  const count = (s: keyof typeof AI_INDEX_STATUS_LABELS) =>
+    o.byStatus.find((b) => b.status === s)?.documents ?? 0;
+  return (
+    <Card>
+      <CardHeader
+        title="Indexação dos documentos"
+        description="Base da busca por sentido e das respostas do assistente. Sigilosos entram só na busca por palavras; restritos também, a menos que o órgão permita."
+      />
+      <dl className="grid gap-4 p-5 sm:grid-cols-6">
+        <Item label="Indexados">{count('indexado')}</Item>
+        <Item label="Só por palavras">{count('somente_texto')}</Item>
+        <Item label="Pendentes">{count('pendente') + o.notQueued}</Item>
+        <Item label="Sem texto">{count('sem_texto')}</Item>
+        <Item label="Com falha">{count('falha')}</Item>
+        <Item label="Modelo">
+          {o.embeddingConfigured ? o.embeddingModel : 'pendente de configuração'}
+        </Item>
+      </dl>
+      {o.outdatedChunks > 0 ? (
+        <p className="border-t border-line px-5 py-3 text-sm text-fg-muted">
+          {o.outdatedChunks} trecho(s) foram indexados com outro modelo e precisam ser refeitos.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2 border-t border-line p-5">
+        {REINDEX.map(([scope, label]) => (
+          <ActionForm
+            key={scope}
+            action={reindexDocuments}
+            hidden={{ scope }}
+            submitLabel={label}
+            variant="secondary"
+            className="inline"
+          />
+        ))}
+      </div>
+      {o.failures.length ? (
+        <div className="border-t border-line p-5">
+          <h3 className="mb-2 text-sm font-semibold">Pendências e falhas recentes</h3>
+          <ul className="space-y-1 text-sm">
+            {o.failures.map((f) => (
+              <li key={f.documentId}>
+                <span className="font-medium">{f.protocol}</span> · {f.title} ·{' '}
+                {AI_INDEX_STATUS_LABELS[f.status]}
+                {f.detail ? <span className="text-fg-muted"> · {f.detail}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </Card>
   );
 }
 

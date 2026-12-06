@@ -61,3 +61,7 @@ export async function acceptAiTerms(_p: FormState, fd: FormData): Promise<FormSt
     'termo',
   );
 }
+
+export async function reindexDocuments(_p: FormState, fd: FormData): Promise<FormState> {
+  return send(fd, 'POST', '/v1/ai/documents/reindex', { scope: text(fd, 'scope') }, 'reindexacao');
+}
