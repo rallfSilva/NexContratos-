@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg';
+import { type AttentionSyncResult, syncAttentionPoints } from './attention.js';
 import { runChangeAlerts } from './change-alerts.js';
 import { runDocumentAlerts } from './document-alerts.js';
 import { runWorkflowAlerts } from './workflow-alerts.js';
@@ -56,6 +57,8 @@ export interface TenantAlertResult {
   purgedIdempotencyKeys?: number;
   /** Adesões a atas de registro de preços expiradas na rotina diária. */
   expiredAccessions?: number;
+  /** Pontos de atenção abertos, atualizados e encerrados (módulo contracts.risks). */
+  attention?: AttentionSyncResult;
 }
 
 export interface AlertRunResult {
@@ -333,6 +336,7 @@ export async function runTenantAlerts(
       price_registration: boolean;
       documents: boolean;
       workflows: boolean;
+      risks: boolean;
     }>(
       `select core.module_enabled('contracts.alerts') as alerts,
          core.module_enabled('contracts.inspection') as inspection,
@@ -340,7 +344,8 @@ export async function runTenantAlerts(
          core.module_enabled('contracts.amendments') as amendments,
          core.module_enabled('contracts.price_registration') as price_registration,
          core.module_enabled('contracts.documents') as documents,
-         core.module_enabled('contracts.workflows') as workflows`,
+         core.module_enabled('contracts.workflows') as workflows,
+         core.module_enabled('contracts.risks') as risks`,
     );
     const modules = mod.rows[0];
     // Atas de registro de preços: adesão autorizada com prazo vencido expira e libera a reserva
@@ -407,6 +412,14 @@ export async function runTenantAlerts(
       });
       result.notifications += r.notifications;
       result.emails += r.emails;
+    }
+    // Pontos de atenção (fase 12): não dependem do módulo de alertas nem do NexMind AI.
+    if (modules.risks) {
+      result.attention = await syncAttentionPoints(client, tenantId, today, {
+        inspection: modules.inspection,
+        finance: modules.finance,
+        amendments: modules.amendments,
+      });
     }
     if (!modules.alerts) {
       await client.query('commit');

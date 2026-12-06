@@ -21,3 +21,4 @@ export * from './report-center.js';
 export * from './report-builder.js';
 export * from './pncp.js';
 export * from './ai.js';
+export * from './attention.js';

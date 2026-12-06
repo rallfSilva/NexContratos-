@@ -358,6 +358,7 @@ export const AI_ANALYSIS_KIND_LABELS = {
   clausulas: 'Cláusulas por tema',
   comparacao: 'Comparação de versões',
   extracao: 'Sugestão de campos',
+  pontos_atencao: 'Sugestão de pontos de atenção',
 } as const;
 export type AiAnalysisKind = keyof typeof AI_ANALYSIS_KIND_LABELS;
 export type AiAnalysisEntity = 'contrato' | 'documento';
@@ -460,8 +461,21 @@ export interface AiExtractionOutput {
   discarded: number;
 }
 
+export interface AiAttentionSuggestion extends AiCitedItem {
+  title: string;
+  category: 'prazo' | 'financeiro' | 'execucao' | 'documental' | 'governanca';
+  level: 'informativo' | 'baixo' | 'moderado' | 'alto' | 'critico';
+  suggestion: string;
+  confidence: 'alta' | 'media' | 'baixa';
+}
+
+export interface AiAttentionOutput {
+  kind: 'pontos_atencao';
+  suggestions: AiAttentionSuggestion[];
+}
+
 export type AiAnalysisOutput =
-  AiSummaryOutput | AiClausesOutput | AiComparisonOutput | AiExtractionOutput;
+  AiSummaryOutput | AiClausesOutput | AiComparisonOutput | AiExtractionOutput | AiAttentionOutput;
 
 export interface AiAnalysisView {
   id: string;
@@ -490,13 +504,15 @@ export interface AiAnalysisView {
   promptVersion: string;
   /** Devolvida do registro (mesma entrada e mesma instrução), sem nova chamada. */
   reused: boolean;
+  /** Sugestões de pontos de atenção já aceitas: posição da sugestão e id do ponto. */
+  accepted: { index: number; pointId: string }[];
   requestedBy: string;
   createdAt: string;
 }
 
 export const aiAnalysisRequestSchema = z
   .object({
-    kind: z.enum(['resumo', 'clausulas', 'comparacao', 'extracao']),
+    kind: z.enum(['resumo', 'clausulas', 'comparacao', 'extracao', 'pontos_atencao']),
     entityType: z.enum(['contrato', 'documento']),
     entityId: z.uuid(),
     /** Comparação: outro documento do mesmo contrato (padrão: versão anterior). */
@@ -505,10 +521,17 @@ export const aiAnalysisRequestSchema = z
     redo: z.boolean().optional(),
   })
   .strict()
-  .refine((v) => v.entityType === 'documento' || ['resumo', 'clausulas'].includes(v.kind), {
-    message: 'Comparação e sugestão de campos são feitas a partir de um documento.',
-    path: ['kind'],
-  });
+  .refine(
+    (v) =>
+      v.entityType === 'documento'
+        ? v.kind !== 'pontos_atencao'
+        : ['resumo', 'clausulas', 'pontos_atencao'].includes(v.kind),
+    {
+      message:
+        'Comparação e sugestão de campos são feitas a partir de um documento; pontos de atenção, a partir de um contrato.',
+      path: ['kind'],
+    },
+  );
 export type AiAnalysisRequest = z.infer<typeof aiAnalysisRequestSchema>;
 
 export const aiAnalysisListQuerySchema = z
