@@ -5,6 +5,7 @@ import { DocumentsController } from './documents/documents.controller';
 import { WorkflowDefinitionsController } from './workflows/workflow-definitions.controller';
 import { WorkflowEngine } from './workflows/workflow-engine.service';
 import { WorkflowInstancesController } from './workflows/workflow-instances.controller';
+import { MyTasksController } from './my-tasks/my-tasks.controller';
 import { DocumentsExtensions } from './documents/documents-extensions';
 import { GeneralDocumentsController } from './documents/general-documents.controller';
 import { DocumentProcessingController } from './documents/document-processing.controller';
@@ -113,6 +114,7 @@ import { SuppliersController } from './suppliers.controller';
     DocumentRetentionController,
     WorkflowDefinitionsController,
     WorkflowInstancesController,
+    MyTasksController,
     DocumentSettingsController,
   ],
   providers: [

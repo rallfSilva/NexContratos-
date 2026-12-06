@@ -71,3 +71,21 @@ unidade do processo e registra "escalonamento" no histórico. Um aviso por prazo
 `POST workflow-definition-versions/:id/publish|preview`, `GET|POST workflow-instances`,
 `GET workflow-instances/:id`, `POST workflow-instances/:id/complement|suspend|resume|cancel`,
 `POST workflow-tasks/:id/claim|release|decide|forward|extend`.
+
+## Minhas tarefas (entrega 6)
+
+`GET /v1/my-tasks` junta as pendências de quem está logado em todos os módulos ativos. Cada fonte só entra se o módulo estiver no plano e a pessoa tiver a permissão de leitura dele, com o mesmo alcance das telas de origem (entidade, unidade ou designação no contrato):
+
+| Fonte                | Quando é sua                                                                                                                                             | Abre em                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Alteração contratual | etapa encaminhada a você, a um perfil seu (no alcance do contrato), à análise do gestor designado ou, sem designação, ao setor da trilha ou à autoridade | `/contratos/alteracoes/:id`      |
+| Pedido da ata        | rascunho seu, etapa do seu perfil, ou setor de contratos e autoridade no alcance da ata                                                                  | `/atas/procedimentos/:id`        |
+| Nota fiscal          | conferência pelo setor financeiro (`contracts:invoice:create` no alcance); atesto pela designação no contrato                                            | `/financeiro/notas/:id`          |
+| Comunicação          | rascunho seu; aprovação pelo gestor designado; envio e resposta pela designação                                                                          | `/fiscalizacao/comunicacoes/:id` |
+| Providência          | responsável é você; responsável externo fica com a designação, aguardando terceiros                                                                      | `/fiscalizacao/providencias/:id` |
+| Inspeção             | agendada ou em andamento com você como responsável                                                                                                       | `/fiscalizacao/inspecoes/:id`    |
+| Fluxo genérico       | tarefa designada a você, ao seu perfil ou à sua unidade                                                                                                  | `/fluxos/processos/:id`          |
+
+Grupos, nesta ordem de precedência: **concluídas** (seus atos nos últimos 30 dias), **vencidas** (prazo anterior a hoje, em Brasília), **aguardando terceiros** (documentos, fornecedor, gerenciador, correção da nota, resposta da comunicação, complementação), **devolvidas** (última movimentação foi devolução), **em andamento** (você já agiu na etapa ou assumiu) e **pendentes**. Filtros: `group`, `source` e `q`. Cada fonte traz até 200 itens.
+
+**Assumir.** `POST /v1/my-tasks/:fonte/:id/claim` vale para pendência de perfil, unidade ou designação (não para a designada a uma pessoa). A trava fica em `contracts.task_claims`, uma por pendência, com a etapa em que foi feita: outra pessoa recebe 409 e deixa de ver a pendência, e a trava cai sozinha quando a pendência muda de etapa. `POST .../release` libera (só quem assumiu). Tarefas do fluxo genérico continuam travadas na própria tarefa (`workflow-tasks/:id/claim`). A trava organiza a fila; a permissão para agir continua sendo conferida pela tela do módulo.
