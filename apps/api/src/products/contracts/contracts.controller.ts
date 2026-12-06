@@ -30,6 +30,7 @@ import {
   contractListQuerySchema,
   contractStatusActionSchema,
   contractUpdateSchema,
+  pncpPurchaseControlNumber,
 } from '@nexmind/contracts';
 import { type Transaction, sql } from '@nexmind/database';
 import type { Response } from 'express';
@@ -89,6 +90,10 @@ interface DetailRow extends ContractRow {
   legal_item: string | null;
   pncp_control_number: string | null;
   pncp_url: string | null;
+  pncp_purchase_cnpj: string | null;
+  pncp_purchase_year: number | null;
+  pncp_purchase_sequence: number | null;
+  pncp_ata_sequence: number | null;
   estimated_value: string | null;
   currency: string;
   base_date: string | null;
@@ -171,6 +176,10 @@ const FIELDS = {
   legalItem: ['legal_item', 'inciso'],
   pncpControlNumber: ['pncp_control_number', 'identificação no PNCP'],
   pncpUrl: ['pncp_url', 'link do PNCP'],
+  pncpPurchaseCnpj: ['pncp_purchase_cnpj', 'CNPJ da contratação no PNCP'],
+  pncpPurchaseYear: ['pncp_purchase_year', 'ano da contratação no PNCP'],
+  pncpPurchaseSequence: ['pncp_purchase_sequence', 'sequencial da contratação no PNCP'],
+  pncpAtaSequence: ['pncp_ata_sequence', 'sequencial da ata no PNCP'],
   globalValue: ['global_value', 'valor global'],
   estimatedValue: ['estimated_value', 'valor estimado'],
   currency: ['currency', 'moeda'],
@@ -227,6 +236,10 @@ const CONSTRAINTS = {
     conflict: true,
   },
   contracts_term_check: { field: 'termQuantity', message: 'informe o prazo e a unidade juntos' },
+  contracts_pncp_purchase_check: {
+    field: 'pncpPurchaseCnpj',
+    message: 'informe CNPJ, ano e sequencial da contratação no PNCP juntos',
+  },
   contracts_expected_end_check: {
     field: 'expectedEndOn',
     message: 'o encerramento previsto deve ser posterior ao início da vigência',
@@ -776,7 +789,8 @@ export class ContractsController {
         s.email as supplier_email, s.phone as supplier_phone,
         c.procurement_number, c.instrument_type, c.instrument_number, c.object_details,
         c.bidding_number, c.bidding_year, c.legal_regime, c.legal_basis, c.legal_article,
-        c.legal_item, c.pncp_control_number, c.pncp_url, c.estimated_value::text as estimated_value,
+        c.legal_item, c.pncp_control_number, c.pncp_url, c.pncp_purchase_cnpj,
+        c.pncp_purchase_year, c.pncp_purchase_sequence, c.pncp_ata_sequence, c.estimated_value::text as estimated_value,
         c.currency, c.base_date::text as base_date, c.financial_notes,
         c.signed_on::text as signed_on, c.published_on::text as published_on,
         c.execution_starts_on::text as execution_starts_on,
@@ -899,6 +913,15 @@ export class ContractsController {
       legalItem: r.legal_item,
       pncpControlNumber: r.pncp_control_number,
       pncpUrl: r.pncp_url,
+      pncpPurchaseCnpj: r.pncp_purchase_cnpj,
+      pncpPurchaseYear: r.pncp_purchase_year,
+      pncpPurchaseSequence: r.pncp_purchase_sequence,
+      pncpAtaSequence: r.pncp_ata_sequence,
+      pncpPurchaseControlNumber: pncpPurchaseControlNumber(
+        r.pncp_purchase_cnpj,
+        r.pncp_purchase_year,
+        r.pncp_purchase_sequence,
+      ),
       estimatedValue: showValues ? r.estimated_value : null,
       currency: r.currency,
       baseDate: r.base_date,

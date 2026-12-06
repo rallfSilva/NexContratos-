@@ -36,6 +36,40 @@ export const envSchema = z.object({
       .refine((v) => Buffer.from(v, 'base64').length === 32, 'precisa ter 32 bytes em base64')
       .optional(),
   ),
+  /**
+   * Rotação da chave de cifragem: identificador da chave atual (vai no valor cifrado) e chaves
+   * anteriores, só para leitura, no formato `id:base64,id:base64`. O índice cego (busca e
+   * unicidade de CPF) continua derivado da chave de `DATA_ENCRYPTION_INDEX_KEY_ID` até ser
+   * recalculado; por padrão, a atual.
+   */
+  DATA_ENCRYPTION_KEY_ID: z
+    .string()
+    .regex(/^[a-z0-9_-]{1,20}$/i)
+    .default('k1'),
+  DATA_ENCRYPTION_PREVIOUS_KEYS: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .refine(
+        (v) =>
+          v
+            .split(',')
+            .every(
+              (pair) =>
+                /^[a-z0-9_-]{1,20}:/i.test(pair) &&
+                Buffer.from(pair.split(':')[1] ?? '', 'base64').length === 32,
+            ),
+        'use id:chave-base64 (32 bytes), separados por vírgula',
+      )
+      .optional(),
+  ),
+  DATA_ENCRYPTION_INDEX_KEY_ID: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .regex(/^[a-z0-9_-]{1,20}$/i)
+      .optional(),
+  ),
   /** Conta de serviço do Keycloak para criar usuários e enviar o e-mail de ativação. */
   KEYCLOAK_ADMIN_URL: z.url().optional(),
   KEYCLOAK_REALM: z.string().min(1).default('nexmind'),

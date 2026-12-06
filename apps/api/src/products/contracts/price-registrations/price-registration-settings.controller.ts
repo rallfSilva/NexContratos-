@@ -123,7 +123,8 @@ export class PriceRegistrationSettingsController {
   ): Promise<{ items: ExternalAgency[] }> {
     return this.tenantDb.run(tenant, async (tx) => {
       const term = likePattern(q?.slice(0, 200));
-      const digits = q?.replace(/\D/g, '') ?? '';
+      // Busca por CNPJ, inclusive o alfanumérico: só letras e dígitos, em maiúsculas.
+      const digits = q?.replace(/[^0-9a-zA-Z]/g, '').toUpperCase() ?? '';
       const { rows } = await tx.execute<AgencyRow>(sql`
         select id, name, cnpj, sphere, uf, city, ibge_code, unit_code, email, phone, notes, active
         from contracts.external_agencies

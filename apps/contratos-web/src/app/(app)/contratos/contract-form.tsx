@@ -103,6 +103,10 @@ const STEPS = [
       'legalItem',
       'pncpControlNumber',
       'pncpUrl',
+      'pncpPurchaseCnpj',
+      'pncpPurchaseYear',
+      'pncpPurchaseSequence',
+      'pncpAtaSequence',
     ],
   },
   {
@@ -442,6 +446,14 @@ export function ContractForm({
           {field('legalItem', 'Inciso', 'text')}
           {field('pncpControlNumber', 'Número de controle no PNCP', 'text')}
           {field('pncpUrl', 'Link no PNCP', 'text', { hint: 'Endereço https' })}
+          {field('pncpPurchaseCnpj', 'CNPJ da contratação no PNCP', 'text', {
+            hint: 'Contratação de origem (cnpjCompra). Necessária para publicar o contrato.',
+          })}
+          {field('pncpPurchaseYear', 'Ano da contratação no PNCP', 'number')}
+          {field('pncpPurchaseSequence', 'Sequencial da contratação no PNCP', 'number')}
+          {field('pncpAtaSequence', 'Sequencial da ata no PNCP', 'number', {
+            hint: 'Só para contratação por registro de preços.',
+          })}
         </div>
       </fieldset>
 

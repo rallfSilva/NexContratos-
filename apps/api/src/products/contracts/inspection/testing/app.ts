@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { Readable } from 'node:stream';
 import { type INestApplication, VersioningType } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { devSubject } from '@nexmind/database/seed';
 import { startTestDatabase, type TestDatabase } from '@nexmind/database/testing';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
@@ -33,7 +33,10 @@ export class MemoryStorage implements ObjectStorage {
  * API de teste da fiscalização: banco real em container, módulo de contratos, JWT assinado
  * localmente e armazenamento em memória. Usado pelos testes de integração da fase 05.
  */
-export async function startInspectionTestApp(env: Record<string, string> = {}) {
+export async function startInspectionTestApp(
+  env: Record<string, string> = {},
+  configure: (builder: TestingModuleBuilder) => TestingModuleBuilder = (b) => b,
+) {
   const db: TestDatabase = await startTestDatabase();
   Object.assign(process.env, {
     NODE_ENV: 'test',
@@ -49,14 +52,15 @@ export async function startInspectionTestApp(env: Record<string, string> = {}) {
   const pair = await generateKeyPair('RS256');
   const jwk = { ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
   const storage = new MemoryStorage();
-  const moduleRef = await Test.createTestingModule({
-    imports: [ConfigModule, DatabaseModule, CoreModule, ContractsModule],
-  })
-    .overrideProvider(JWKS_RESOLVER)
-    .useValue(createLocalJWKSet({ keys: [jwk] }))
-    .overrideProvider(OBJECT_STORAGE)
-    .useValue(storage)
-    .compile();
+  const moduleRef = await configure(
+    Test.createTestingModule({
+      imports: [ConfigModule, DatabaseModule, CoreModule, ContractsModule],
+    })
+      .overrideProvider(JWKS_RESOLVER)
+      .useValue(createLocalJWKSet({ keys: [jwk] }))
+      .overrideProvider(OBJECT_STORAGE)
+      .useValue(storage),
+  ).compile();
   const app: INestApplication = moduleRef.createNestApplication();
   app.enableVersioning({ type: VersioningType.URI });
   await app.init();

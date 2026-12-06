@@ -197,6 +197,9 @@ services:
       OIDC_JWKS_URL: http://keycloak:8080/realms/nexmind/protocol/openid-connect/certs
       # Sem chave, CPF e dados bancários respondem 503 (nunca gravam em claro).
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY:-}
+      DATA_ENCRYPTION_KEY_ID: ${DATA_ENCRYPTION_KEY_ID:-k1}
+      DATA_ENCRYPTION_PREVIOUS_KEYS: ${DATA_ENCRYPTION_PREVIOUS_KEYS:-}
+      DATA_ENCRYPTION_INDEX_KEY_ID: ${DATA_ENCRYPTION_INDEX_KEY_ID:-}
       S3_ENDPOINT: http://s3:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?defina no .env}
@@ -247,6 +250,11 @@ services:
       CLAMAV_PORT: 3310
       S3_BUCKET: ${S3_BUCKET:-nexmind-files}
       OCR_MODE: ${OCR_MODE:-off}
+      # Credencial da plataforma no PNCP (vazia: integração pendente de credencial).
+      PNCP_TREINAMENTO_LOGIN: ${PNCP_TREINAMENTO_LOGIN:-}
+      PNCP_TREINAMENTO_PASSWORD: ${PNCP_TREINAMENTO_PASSWORD:-}
+      PNCP_PRODUCAO_LOGIN: ${PNCP_PRODUCAO_LOGIN:-}
+      PNCP_PRODUCAO_PASSWORD: ${PNCP_PRODUCAO_PASSWORD:-}
     depends_on:
       redis: { condition: service_healthy }
       postgres: { condition: service_healthy }

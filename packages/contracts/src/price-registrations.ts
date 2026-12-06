@@ -169,8 +169,9 @@ const reason = z.string().trim().min(10, 'informe o motivo (mínimo de 10 caract
 const cnpj = z
   .string()
   .trim()
-  .transform((v) => v.replace(/\D/g, ''))
-  .refine((v) => /^\d{14}$/.test(v), 'CNPJ inválido (14 dígitos)');
+  .transform((v) => v.replace(/[^0-9a-zA-Z]/g, '').toUpperCase())
+  // Aceita o CNPJ alfanumérico (IN RFB 2.229/2024): 12 posições com letras e 2 dígitos.
+  .refine((v) => /^[0-9A-Z]{12}\d{2}$/.test(v), 'CNPJ inválido (14 posições)');
 
 export const externalAgencyInputSchema = z
   .object({

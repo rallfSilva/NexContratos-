@@ -270,6 +270,11 @@ const optionalDate = isoDate
   .optional()
   .or(z.literal('').transform(() => null));
 const optionalYear = z.coerce.number().int().min(1990).max(2200).nullable().optional();
+/** Sequencial gerado pelo PNCP (inteiro positivo); vazio vira nulo. */
+const optionalSequence = z
+  .union([z.literal('').transform(() => null), z.coerce.number().int().min(1).max(999999)])
+  .nullable()
+  .optional();
 const optionalUuid = z
   .uuid()
   .nullable()
@@ -331,6 +336,19 @@ const contractFields = {
   legalArticle: optionalText(30),
   legalItem: optionalText(30),
   pncpControlNumber: optionalText(60),
+  // Contratação de origem no PNCP (cnpjCompra, anoCompra, sequencialCompra): sem ela o contrato
+  // não pode ser publicado. Sequencial da ata só quando a contratação é por registro de preços.
+  pncpPurchaseCnpj: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[^0-9a-zA-Z]/g, '').toUpperCase())
+    .refine((v) => v === '' || /^[0-9A-Z]{12}\d{2}$/.test(v), 'CNPJ inválido (14 posições)')
+    .transform((v) => (v === '' ? null : v))
+    .nullable()
+    .optional(),
+  pncpPurchaseYear: optionalYear,
+  pncpPurchaseSequence: optionalSequence,
+  pncpAtaSequence: optionalSequence,
   pncpUrl: z
     .url({ protocol: /^https$/, message: 'informe um endereço https' })
     .max(500)
@@ -374,7 +392,39 @@ type ContractShape = {
   termQuantity?: number | null | undefined;
   termUnit?: string | null | undefined;
   expectedEndOn?: string | null | undefined;
+  pncpPurchaseCnpj?: string | null | undefined;
+  pncpPurchaseYear?: number | null | undefined;
+  pncpPurchaseSequence?: number | null | undefined;
+  pncpAtaSequence?: number | null | undefined;
 };
+
+/** Referência da contratação no PNCP: CNPJ, ano e sequencial juntos; ata só com contratação. */
+function pncpPurchaseRule(v: ContractShape, ctx: z.RefinementCtx) {
+  const cnpj = v.pncpPurchaseCnpj ?? null;
+  const year = v.pncpPurchaseYear ?? null;
+  const sequence = v.pncpPurchaseSequence ?? null;
+  const filled = [cnpj, year, sequence].filter((x) => x !== null).length;
+  if (filled !== 0 && filled !== 3) {
+    const missing =
+      cnpj === null
+        ? 'pncpPurchaseCnpj'
+        : year === null
+          ? 'pncpPurchaseYear'
+          : 'pncpPurchaseSequence';
+    ctx.addIssue({
+      code: 'custom',
+      message: 'informe CNPJ, ano e sequencial da contratação no PNCP juntos',
+      path: [missing],
+    });
+  }
+  if (filled === 0 && v.pncpAtaSequence) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'o sequencial da ata depende da contratação no PNCP',
+      path: ['pncpAtaSequence'],
+    });
+  }
+}
 
 /** Regras entre campos, compartilhadas pelo cadastro e pela edição. */
 function contractRules(v: ContractShape, ctx: z.RefinementCtx) {
@@ -406,6 +456,11 @@ function contractRules(v: ContractShape, ctx: z.RefinementCtx) {
       path: ['biddingModality'],
     });
   }
+  if (
+    [v.pncpPurchaseCnpj, v.pncpPurchaseYear, v.pncpPurchaseSequence].every((x) => x !== undefined)
+  ) {
+    pncpPurchaseRule(v, ctx);
+  }
   const hasQty = v.termQuantity !== undefined && v.termQuantity !== null;
   const hasUnit = v.termUnit !== undefined && v.termUnit !== null;
   if (v.termQuantity !== undefined && v.termUnit !== undefined && hasQty !== hasUnit) {
@@ -419,6 +474,11 @@ function contractRules(v: ContractShape, ctx: z.RefinementCtx) {
 
 export const contractInputSchema = z.object(contractFields).superRefine((v, ctx) => {
   contractRules(v, ctx);
+  if (
+    [v.pncpPurchaseCnpj, v.pncpPurchaseYear, v.pncpPurchaseSequence].some((x) => x === undefined)
+  ) {
+    pncpPurchaseRule(v, ctx);
+  }
   if (v.procurementOrigin === 'licitacao' && v.biddingModality === undefined) {
     ctx.addIssue({ code: 'custom', message: 'informe a modalidade', path: ['biddingModality'] });
   }
@@ -654,6 +714,12 @@ export interface ContractDetail extends ContractSummary {
   legalItem: string | null;
   pncpControlNumber: string | null;
   pncpUrl: string | null;
+  pncpPurchaseCnpj: string | null;
+  pncpPurchaseYear: number | null;
+  pncpPurchaseSequence: number | null;
+  pncpAtaSequence: number | null;
+  /** Número de controle da contratação no PNCP, montado a partir da referência. */
+  pncpPurchaseControlNumber: string | null;
   estimatedValue: string | null;
   currency: string;
   baseDate: string | null;
@@ -891,4 +957,14 @@ export interface ContractDocument {
 
 export interface ContractDocumentList {
   items: ContractDocument[];
+}
+
+/** Número de controle da contratação no PNCP (`CNPJ-1-sequencial/ano`, sequencial com 6 dígitos). */
+export function pncpPurchaseControlNumber(
+  cnpj: string | null,
+  year: number | null,
+  sequence: number | null,
+): string | null {
+  if (!cnpj || !year || !sequence) return null;
+  return `${cnpj}-1-${String(sequence).padStart(6, '0')}/${year}`;
 }

@@ -128,6 +128,7 @@ export const unitInputSchema = z.object({
   isManagingUnit: z.boolean().default(false),
   uasgCode: optionalText(20),
   siafiCode: optionalText(20),
+  pncpUnitCode: optionalText(20),
   phone: optionalText(30),
   email: optionalEmail,
 });
@@ -151,6 +152,7 @@ export const unitSchema = z.object({
   isManagingUnit: z.boolean(),
   uasgCode: z.string().nullable(),
   siafiCode: z.string().nullable(),
+  pncpUnitCode: z.string().nullable(),
   phone: z.string().nullable(),
   email: z.string().nullable(),
   status: z.string(),

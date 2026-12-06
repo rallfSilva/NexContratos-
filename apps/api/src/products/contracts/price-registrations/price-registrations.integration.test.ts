@@ -493,5 +493,16 @@ describe('atas de registro de preços (API)', () => {
     expect(dup.status).toBe(422);
     const found = await t.get(CONTRATOS, '/v1/external-agencies?q=920000');
     expect(found.body.items.map((a: { id: string }) => a.id)).toContain(federal.body.id);
+    // CNPJ alfanumérico (inscrições a partir de julho de 2026), aceito também pelo PNCP.
+    const alnum = await t.post(CONTRATOS, '/v1/external-agencies', {
+      name: '[FICTÍCIO] Autarquia com CNPJ alfanumérico',
+      cnpj: '12.abc.345/01de-35',
+      sphere: 'federal',
+    });
+    ok(alnum);
+    const byCnpj = await t.get(CONTRATOS, '/v1/external-agencies?q=12abc345');
+    expect(byCnpj.body.items).toEqual([
+      expect.objectContaining({ id: alnum.body.id, cnpj: '12ABC34501DE35' }),
+    ]);
   });
 });

@@ -25,6 +25,14 @@ import { PdfRenderer, findChromium } from './reports/render.js';
 import { runDueSchedules } from './reports/schedules.js';
 import { type OutboxEvent, relayOutbox } from './outbox-relay.js';
 import {
+  PNCP_SCHEDULER,
+  PNCP_TICK,
+  type PncpJobData,
+  type PncpJobDeps,
+  createPncpClient,
+  handlePncpJob,
+} from './pncp/jobs.js';
+import {
   DAILY_ALERTS_SCHEDULER,
   DEFAULT_JOB_OPTIONS,
   QUEUES,
@@ -132,14 +140,28 @@ const notificationsWorker = new Worker(
   { connection: redis, concurrency: env.WORKER_CONCURRENCY },
 );
 
-// Eventos de integração ainda sem consumidor real (PNCP e demais entram nas próximas fases).
+// Integrações externas (fase 11): PNCP. A credencial da plataforma só existe aqui.
+const pncpClient = createPncpClient(env);
+const pncpDeps: PncpJobDeps = { pool, client: pncpClient, logger };
 const integrationsWorker = new Worker(
   QUEUES.integrations,
   async (job) => {
-    logger.info({ jobId: job.id, type: job.name }, 'evento de integração recebido');
+    const handled = await handlePncpJob(pncpDeps, job.name, job.data as PncpJobData);
+    if (!handled)
+      logger.info({ jobId: job.id, type: job.name }, 'evento de integração sem consumidor');
   },
-  { connection: redis, concurrency: env.WORKER_CONCURRENCY },
+  // Concorrência baixa: o PNCP não publica limite e o cliente já limita as chamadas por segundo.
+  { connection: redis, concurrency: 2 },
 );
+if (env.PNCP_SCHEDULES_ENABLED) {
+  void queues[QUEUES.integrations]!.upsertJobScheduler(
+    PNCP_SCHEDULER,
+    { pattern: '30 6 * * *', tz: env.ALERTS_TIMEZONE },
+    { name: PNCP_TICK, data: { tenantId: '', payload: {} } },
+  )
+    .then(() => logger.info('tarefas periódicas do PNCP agendadas'))
+    .catch((err: unknown) => logger.error({ err }, 'falha ao agendar as tarefas do PNCP'));
+}
 
 // Verificação antivírus dos arquivos recebidos (API com ANTIVIRUS_MODE=worker). Sem ClamAV ou
 // armazenamento configurado, o job falha e é retentado; o arquivo segue pendente e sem download.

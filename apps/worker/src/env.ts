@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+/** Variável vazia (repassada pelo Compose sem valor) conta como ausente. */
+const optionalSecret = z.preprocess(
+  (v) => (v === '' ? undefined : v),
+  z.string().min(1).optional(),
+);
+
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
@@ -73,6 +79,21 @@ export const envSchema = z.object({
     .default(50 * 1024 * 1024),
   DOCUMENT_PROCESSING_MAX_PAGES: z.coerce.number().int().min(1).max(5_000).default(300),
   DOCUMENT_PROCESSING_TIMEOUT_MS: z.coerce.number().int().min(5_000).default(180_000),
+  /**
+   * Credencial da plataforma no PNCP (fase 11), uma por ambiente. Só o worker a conhece; sem ela,
+   * o teste de conexão e os envios ficam "pendente de credencial".
+   */
+  PNCP_TREINAMENTO_LOGIN: optionalSecret,
+  PNCP_TREINAMENTO_PASSWORD: optionalSecret,
+  PNCP_PRODUCAO_LOGIN: optionalSecret,
+  PNCP_PRODUCAO_PASSWORD: optionalSecret,
+  PNCP_TIMEOUT_MS: z.coerce.number().int().min(2_000).max(300_000).default(30_000),
+  PNCP_RATE_PER_SECOND: z.coerce.number().min(0.1).max(20).default(2),
+  /** "false" desliga as tarefas periódicas do PNCP (réplicas extras do worker). */
+  PNCP_SCHEDULES_ENABLED: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;
