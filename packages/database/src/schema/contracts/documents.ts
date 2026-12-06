@@ -553,3 +553,143 @@ export const documentAccessGrants = contracts.table(
     index('document_access_grants_chain_idx').on(t.tenantId, t.chainId),
   ],
 );
+
+export const DOCUMENT_PROCESSING_STATUSES = [
+  'aguardando',
+  'processando',
+  'concluido',
+  'concluido_ressalvas',
+  'falha',
+  'cancelado',
+] as const;
+export const DOCUMENT_PROCESSING_METHODS = ['texto', 'ocr', 'sem_texto'] as const;
+export const DOCUMENT_FIELD_TYPES = [
+  'cnpj',
+  'cpf',
+  'data',
+  'valor',
+  'processo',
+  'contrato',
+] as const;
+export const DOCUMENT_FIELD_STATUSES = [
+  'automatico',
+  'confirmado',
+  'corrigido',
+  'descartado',
+] as const;
+
+/**
+ * Processamento de um arquivo do índice no worker (extração de texto, OCR opcional, campos por
+ * regra e conferência de integridade). Uma linha por pedido; falha não trava a fila.
+ */
+export const documentProcessingRuns = contracts.table(
+  'document_processing_runs',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    documentId: uuid().notNull(),
+    fileId: uuid().notNull(),
+    status: text().notNull().default('aguardando'),
+    trigger: text().notNull().default('automatico'),
+    method: text(),
+    pages: integer(),
+    chars: integer(),
+    warnings: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    error: text(),
+    attempts: integer().notNull().default(0),
+    integrityOk: boolean(),
+    requestedBy: uuid(),
+    startedAt: tstz(),
+    finishedAt: tstz(),
+    createdAt: tstz().defaultNow().notNull(),
+    updatedAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('document_processing_runs_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'document_processing_runs_document_fk',
+      columns: [t.tenantId, t.documentId],
+      foreignColumns: [documentIndex.tenantId, documentIndex.id],
+    }),
+    foreignKey({
+      name: 'document_processing_runs_file_fk',
+      columns: [t.tenantId, t.fileId],
+      foreignColumns: [files.tenantId, files.id],
+    }),
+    check(
+      'document_processing_runs_status_check',
+      sql`${t.status} in (${oneOf(DOCUMENT_PROCESSING_STATUSES)})`,
+    ),
+    check(
+      'document_processing_runs_method_check',
+      sql`${t.method} is null or ${t.method} in (${oneOf(DOCUMENT_PROCESSING_METHODS)})`,
+    ),
+    check('document_processing_runs_trigger_check', sql`${t.trigger} in ('automatico', 'manual')`),
+    /** Um pedido em aberto por documento. */
+    uniqueIndex('document_processing_runs_open_key')
+      .on(t.documentId)
+      .where(sql`${t.status} in ('aguardando', 'processando')`),
+    index('document_processing_runs_document_idx').on(t.tenantId, t.documentId, t.createdAt),
+  ],
+);
+
+/**
+ * Campo achado no texto por regra determinística. Fica como "extração automática" até alguém
+ * autorizado confirmar, corrigir (o valor achado fica guardado) ou descartar.
+ */
+export const documentExtractedFields = contracts.table(
+  'document_extracted_fields',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    documentId: uuid().notNull(),
+    runId: uuid().notNull(),
+    fieldType: text().notNull(),
+    /** Como apareceu no texto. */
+    rawValue: text().notNull(),
+    /** Forma normalizada achada pela regra (dígitos, data ISO, valor com ponto). */
+    value: text().notNull(),
+    occurrences: integer().notNull().default(1),
+    status: text().notNull().default('automatico'),
+    /** Valor informado na correção. */
+    correctedValue: text(),
+    /** Usuário que confirmou, corrigiu ou descartou. */
+    reviewedBy: uuid(),
+    reviewedAt: tstz(),
+    createdAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    unique('document_extracted_fields_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'document_extracted_fields_document_fk',
+      columns: [t.tenantId, t.documentId],
+      foreignColumns: [documentIndex.tenantId, documentIndex.id],
+    }),
+    foreignKey({
+      name: 'document_extracted_fields_run_fk',
+      columns: [t.tenantId, t.runId],
+      foreignColumns: [documentProcessingRuns.tenantId, documentProcessingRuns.id],
+    }),
+    check(
+      'document_extracted_fields_type_check',
+      sql`${t.fieldType} in (${oneOf(DOCUMENT_FIELD_TYPES)})`,
+    ),
+    check(
+      'document_extracted_fields_status_check',
+      sql`${t.status} in (${oneOf(DOCUMENT_FIELD_STATUSES)})`,
+    ),
+    check(
+      'document_extracted_fields_correction_check',
+      sql`(${t.status} = 'corrigido') = (${t.correctedValue} is not null)`,
+    ),
+    check(
+      'document_extracted_fields_review_check',
+      sql`(${t.status} = 'automatico') = (${t.reviewedAt} is null)`,
+    ),
+    unique('document_extracted_fields_value_key').on(t.runId, t.fieldType, t.value),
+    index('document_extracted_fields_document_idx').on(t.tenantId, t.documentId),
+  ],
+);

@@ -40,6 +40,25 @@ export const envSchema = z.object({
   CLAMAV_HOST: z.string().min(1).optional(),
   CLAMAV_PORT: z.coerce.number().int().positive().default(3310),
   CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1_000).default(60_000),
+  /**
+   * OCR das imagens e dos PDFs digitalizados (Tesseract). "off": só extrai o texto que o arquivo já
+   * tem, e a tela informa que o OCR está desativado; "worker": roda o Tesseract neste worker.
+   */
+  OCR_MODE: z.enum(['off', 'worker']).default('off'),
+  OCR_LANG: z
+    .string()
+    .regex(/^[a-z_+]+$/)
+    .default('por'),
+  /** Páginas passadas no OCR por arquivo. */
+  OCR_MAX_PAGES: z.coerce.number().int().min(1).max(500).default(30),
+  /** Limites por arquivo do processamento documental (tamanho, páginas com texto e tempo). */
+  DOCUMENT_PROCESSING_MAX_BYTES: z.coerce
+    .number()
+    .int()
+    .min(1_024)
+    .default(50 * 1024 * 1024),
+  DOCUMENT_PROCESSING_MAX_PAGES: z.coerce.number().int().min(1).max(5_000).default(300),
+  DOCUMENT_PROCESSING_TIMEOUT_MS: z.coerce.number().int().min(5_000).default(180_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

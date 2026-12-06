@@ -17,6 +17,9 @@ import { notifyCriticalOccurrence } from './inspection-alerts.js';
 import { createMailer, sendEmail } from './email.js';
 import { createInAppNotification } from './in-app.js';
 import { loadEnv } from './env.js';
+import { DEFAULT_EXTRACT_OPTIONS } from './documents/extract.js';
+import { tesseractOcr } from './documents/ocr.js';
+import { FilePendingError, markProcessingFailed, processDocumentRun } from './documents/process.js';
 import { markReportFailed, processReport } from './reports/process.js';
 import { PdfRenderer, findChromium } from './reports/render.js';
 import { type OutboxEvent, relayOutbox } from './outbox-relay.js';
@@ -234,6 +237,70 @@ reportsWorker.on('failed', (job, err) => {
   ).catch((e: unknown) => logger.error({ err: e }, 'falha ao marcar relatório como falho'));
 });
 
+// Processamento dos documentos do índice: texto (PDF, DOCX, XLSX), OCR opcional (OCR_MODE),
+// campos por regra e conferência do SHA-256. Arquivo ainda na verificação antivírus faz o job
+// esperar e tentar de novo; esgotadas as tentativas, o pedido fica como falha e pode ser refeito.
+queues[QUEUES.documents] = new Queue(QUEUES.documents, {
+  connection: redis,
+  defaultJobOptions: {
+    ...DEFAULT_JOB_OPTIONS,
+    attempts: 8,
+    backoff: { type: 'exponential', delay: 15_000 },
+  },
+});
+const ocr =
+  env.OCR_MODE === 'worker'
+    ? tesseractOcr({ lang: env.OCR_LANG, timeoutMs: env.DOCUMENT_PROCESSING_TIMEOUT_MS })
+    : null;
+const documentsWorker = new Worker(
+  QUEUES.documents,
+  async (job) => {
+    const data = job.data as { tenantId: string; payload: { runId?: unknown } };
+    const runId = data.payload?.runId;
+    if (typeof runId !== 'string') throw new UnrecoverableError('evento sem runId');
+    if (!s3) throw new Error('armazenamento não configurado no worker');
+    const result = await processDocumentRun(
+      pool,
+      {
+        getObject: async (bucket, key) => {
+          const out = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          return Buffer.from(await out.Body!.transformToByteArray());
+        },
+        extract: {
+          ...DEFAULT_EXTRACT_OPTIONS,
+          maxPages: env.DOCUMENT_PROCESSING_MAX_PAGES,
+          ocrMaxPages: env.OCR_MAX_PAGES,
+          ocr,
+        },
+        maxBytes: env.DOCUMENT_PROCESSING_MAX_BYTES,
+        timeoutMs: env.DOCUMENT_PROCESSING_TIMEOUT_MS,
+      },
+      { tenantId: data.tenantId, runId },
+    );
+    logger.info(
+      { jobId: job.id, tenantId: data.tenantId, runId, ...result },
+      'documento processado',
+    );
+    return result;
+  },
+  { connection: redis, concurrency: 1 },
+);
+documentsWorker.on('failed', (job, err) => {
+  if (!job) return;
+  const final = err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
+  const data = job.data as { tenantId: string; payload: { runId?: unknown } };
+  if (!final || typeof data.payload?.runId !== 'string') return;
+  const message =
+    err instanceof FilePendingError
+      ? 'o arquivo não saiu da verificação antivírus a tempo; peça o processamento de novo'
+      : err.message;
+  void markProcessingFailed(
+    pool,
+    { tenantId: data.tenantId, runId: data.payload.runId },
+    message,
+  ).catch((e: unknown) => logger.error({ err: e }, 'falha ao marcar processamento como falho'));
+});
+
 // Rotina diária de alertas (vigência de contratos e certidões de fornecedores). O agendador do
 // BullMQ é único por nome: várias réplicas do worker não geram execuções duplicadas, e a tabela
 // contracts.alert_deliveries garante um aviso por marco e pessoa mesmo se a rotina repetir.
@@ -309,6 +376,7 @@ for (const w of [
   alertsWorker,
   filesWorker,
   reportsWorker,
+  documentsWorker,
 ]) {
   w.on('failed', (job, err) =>
     logger.error({ jobId: job?.id, type: job?.name, err }, 'job falhou'),
@@ -373,6 +441,7 @@ async function shutdown(signal: string): Promise<void> {
     alertsWorker.close(),
     filesWorker.close(),
     reportsWorker.close(),
+    documentsWorker.close(),
   ]);
   await renderer?.close();
   await Promise.all(Object.values(queues).map((q) => q?.close()));

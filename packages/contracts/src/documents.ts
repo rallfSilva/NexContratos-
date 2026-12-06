@@ -386,3 +386,98 @@ export interface Holiday {
   legalBasis: string | null;
   active: boolean;
 }
+
+// ------------------------------------------------------------ processamento (entrega 3)
+
+export const DOCUMENT_PROCESSING_STATUSES = {
+  aguardando: 'Aguardando',
+  processando: 'Em processamento',
+  concluido: 'Concluído',
+  concluido_ressalvas: 'Concluído com ressalvas',
+  falha: 'Falha',
+  cancelado: 'Cancelado',
+} as const;
+export type DocumentProcessingStatus = keyof typeof DOCUMENT_PROCESSING_STATUSES;
+
+export const DOCUMENT_PROCESSING_METHODS = {
+  texto: 'Texto do arquivo',
+  ocr: 'OCR',
+  sem_texto: 'Sem texto',
+} as const;
+
+/** Ressalvas do processamento, como aparecem na tela. */
+export const DOCUMENT_PROCESSING_WARNINGS: Record<string, string> = {
+  ocr_desativado: 'OCR desativado neste ambiente: o arquivo é imagem ou digitalização',
+  ocr_paginas_limitadas: 'Só as primeiras páginas passaram pelo OCR',
+  paginas_excedidas: 'O arquivo passa do limite de páginas; o restante não foi lido',
+  texto_truncado: 'Texto muito longo; só o início foi guardado',
+  formato_sem_extracao: 'Formato sem extração de texto',
+  sem_texto: 'Nenhum texto encontrado no arquivo',
+  tamanho_excedido: 'Arquivo acima do tamanho máximo do processamento',
+};
+
+export const DOCUMENT_FIELD_TYPES = {
+  cnpj: 'CNPJ',
+  cpf: 'CPF',
+  data: 'Data',
+  valor: 'Valor (R$)',
+  processo: 'Número do processo',
+  contrato: 'Número do contrato',
+} as const;
+export type DocumentFieldType = keyof typeof DOCUMENT_FIELD_TYPES;
+
+export const DOCUMENT_FIELD_STATUSES = {
+  automatico: 'Extração automática',
+  confirmado: 'Confirmado',
+  corrigido: 'Corrigido',
+  descartado: 'Descartado',
+} as const;
+export type DocumentFieldStatus = keyof typeof DOCUMENT_FIELD_STATUSES;
+
+export const documentFieldReviewSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('confirmar') }),
+  z.object({ action: z.literal('descartar'), reason: optionalText(500) }),
+  z.object({
+    action: z.literal('corrigir'),
+    value: z.string().trim().min(1, 'informe o valor correto').max(200),
+  }),
+]);
+export type DocumentFieldReviewInput = z.input<typeof documentFieldReviewSchema>;
+
+export interface DocumentProcessingRun {
+  id: string;
+  status: DocumentProcessingStatus;
+  trigger: 'automatico' | 'manual';
+  method: keyof typeof DOCUMENT_PROCESSING_METHODS | null;
+  pages: number | null;
+  chars: number | null;
+  warnings: string[];
+  error: string | null;
+  integrityOk: boolean | null;
+  attempts: number;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface DocumentExtractedField {
+  id: string;
+  fieldType: DocumentFieldType;
+  rawValue: string;
+  value: string;
+  occurrences: number;
+  status: DocumentFieldStatus;
+  correctedValue: string | null;
+  reviewedBy: { id: string; name: string } | null;
+  reviewedAt: string | null;
+}
+
+export interface DocumentProcessing {
+  /** Último pedido; null quando o documento ainda não foi processado. */
+  current: DocumentProcessingRun | null;
+  history: DocumentProcessingRun[];
+  /** Campos do último pedido concluído. */
+  fields: DocumentExtractedField[];
+  /** Trecho inicial do texto extraído (CPF mascarado), para conferência. */
+  textPreview: string | null;
+  textChars: number;
+}

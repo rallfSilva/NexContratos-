@@ -14,6 +14,8 @@ export const QUEUES = {
   files: 'files',
   /** Geração dos relatórios em PDF da fiscalização. */
   reports: 'reports',
+  /** Extração de texto, OCR opcional e campos por regra dos documentos (fase 10). */
+  documents: 'documents',
 } as const;
 
 /** Agendador da rotina diária de alertas do NexContratos (um só, mesmo com várias réplicas). */

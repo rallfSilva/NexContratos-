@@ -62,3 +62,31 @@ cadastrados pelo órgão em `core.holidays` (estadual, municipal, ponto facultat
 opcionalmente só para uma entidade. A contagem exclui o dia do começo e inclui o do vencimento; se o
 vencimento cair em dia sem expediente, passa para o primeiro dia útil seguinte (Lei 14.133, art. 183;
 Lei 9.784, art. 66).
+
+## Processamento (extração de texto e OCR)
+
+Todo arquivo que entra no índice (inclusão, versão nova ou troca de arquivo) gera um pedido em
+`document_processing_runs` e um evento `contracts.document.process_requested` no outbox. O worker
+processa na fila `documents`, um arquivo por vez:
+
+1. Só arquivo liberado pelo antivírus (`stored`). Pendente, o job espera e tenta de novo; barrado ou
+   removido, o pedido é cancelado. Arquivo substituído no meio do caminho também cancela.
+2. Conferência de integridade: o SHA-256 do arquivo guardado precisa bater com o registrado. Se não
+   bater, o pedido fica como falha e nada é indexado.
+3. Extração: PDF com texto (pdf.js), DOCX e XLSX (leitura própria do ZIP, com limite de entradas e
+   de tamanho real descompactado contra arquivo-bomba) e texto puro. Imagem e PDF digitalizado
+   passam pelo Tesseract (`por`) só com `OCR_MODE=worker`; desligado, o pedido conclui com a
+   ressalva "OCR desativado". Limites por arquivo: tamanho, páginas, páginas de OCR e tempo.
+4. Campos por regra (sem IA): CNPJ e CPF com dígito verificador, datas, valores em reais, número de
+   processo e de contrato. Ficam como "extração automática" até alguém com
+   `contracts:document:manage` confirmar, corrigir (o valor achado é mantido ao lado da correção,
+   com quem e quando) ou descartar. Tudo vai para a auditoria.
+
+O texto fica na própria linha do índice, então herda o nível de acesso e a temporalidade do
+documento. CPF aparece mascarado no trecho da pesquisa, na prévia do texto e, para quem só consulta,
+na lista de campos. Erro do arquivo (corrompido, acima dos limites, tempo esgotado) encerra o pedido
+como falha sem travar a fila; erro de infraestrutura é retentado.
+
+Rotas: `GET documents/:id/processing`, `POST documents/:id/process` e
+`POST documents/process-pending` (acervo anterior à fase 10, 500 por chamada), ambas com
+`contracts:document:process`, e `PATCH document-fields/:id`.
