@@ -210,6 +210,8 @@ describe('preparação e pendências', () => {
     const list = await t.get(CONTRATOS, `/v1/pncp/contracts/${contract.id}`);
     expect(list.status).toBe(200);
     expect(list.body.operations).toHaveLength(2);
+    expect(list.body.publishable.documents.map((d: { id: string }) => d.id)).toContain(doc.id);
+    expect(list.body.publishable.invoices).toEqual([]);
     const cancel = await t.post(CONTRATOS, `/v1/pncp/operations/${op.id}/cancel`, {
       reason: 'Aguardar a publicação do contrato',
     });

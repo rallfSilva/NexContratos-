@@ -12,6 +12,7 @@ const ITEMS: NavItem[] = [
   { href: '/', label: 'Resumo', icon: 'dashboard' },
   { href: '/clientes', label: 'Clientes', icon: 'building' },
   { href: '/planos', label: 'Planos e módulos', icon: 'document' },
+  { href: '/integracoes', label: 'Integração PNCP', icon: 'activity' },
 ];
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -28,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <NexMindLogo variant="dark" className="h-10 w-auto" />
         </Link>
         <Nav items={ITEMS} />
-        <p className="mt-auto text-xs text-slate-300">Painel NexMind · somente leitura</p>
+        <p className="mt-auto text-xs text-slate-300">Painel NexMind</p>
       </aside>
 
       <div className="flex min-w-0 flex-col">

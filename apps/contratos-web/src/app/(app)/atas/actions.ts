@@ -35,6 +35,9 @@ const OPTIONAL_TEXT = [
   'irpNumber',
   'pncpControlNumber',
   'pncpUrl',
+  'pncpPurchaseCnpj',
+  'pncpPurchaseYear',
+  'pncpPurchaseSequence',
   'notes',
 ] as const;
 const OPTIONAL_DATE = ['irpStartsOn', 'irpEndsOn', 'signedOn', 'pncpPublishedOn'] as const;

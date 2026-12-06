@@ -90,6 +90,9 @@ const STEPS = [
       'allowsAccession',
       'pncpControlNumber',
       'pncpUrl',
+      'pncpPurchaseCnpj',
+      'pncpPurchaseYear',
+      'pncpPurchaseSequence',
     ],
   },
   { key: 'revisao', title: 'Revisão', fields: ['notes', 'reason'] },
@@ -406,6 +409,11 @@ export function RegistrationForm({
           })}
           {field('pncpControlNumber', 'Número de controle no PNCP', 'text')}
           {field('pncpUrl', 'Endereço no PNCP', 'text')}
+          {field('pncpPurchaseCnpj', 'Contratação no PNCP: CNPJ do órgão', 'text', {
+            hint: 'Necessário para publicar a ata pelo NexContratos',
+          })}
+          {field('pncpPurchaseYear', 'Contratação no PNCP: ano', 'number')}
+          {field('pncpPurchaseSequence', 'Contratação no PNCP: sequencial', 'number')}
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
             <input type="checkbox" name="allowsAccession" defaultChecked={accessionInitial} />
             Admite adesão de órgãos não participantes

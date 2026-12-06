@@ -464,8 +464,21 @@ export interface PncpRecordView {
   invoiceId: string | null;
 }
 
+/** Item do contrato que pode ser publicado (termo, documento ou nota fiscal). */
+export interface PncpPublishable {
+  id: string;
+  label: string;
+  /** Para documentos: o termo a que pertencem (vira documento do termo). */
+  instrumentId?: string | null;
+}
+
 export interface PncpContractPublication {
   environment: PncpEnvironmentName;
   records: PncpRecordView[];
   operations: PncpOperation[];
+  publishable: {
+    instruments: PncpPublishable[];
+    documents: PncpPublishable[];
+    invoices: PncpPublishable[];
+  };
 }

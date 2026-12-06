@@ -1,6 +1,8 @@
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
+  INSTRUMENT_KINDS,
+  type InstrumentKind,
   PNCP_RECORD_TYPE_LABELS,
   type PncpContractPublication,
   type PncpEnvironmentName,
@@ -324,7 +326,38 @@ export class PncpOperationsController {
         order by created_at desc limit 50`);
       const operations: PncpOperation[] = [];
       for (const o of ops) operations.push(await this.load(tx, o.id, false));
-      return { environment: env, records, operations };
+      const { rows: inst } = await tx.execute<{ id: string; kind: string; number: number }>(sql`
+        select id, kind, number from contracts.contract_instruments
+        where contract_id = ${contractId} and kind <> 'registro' and status <> 'cancelado'
+        order by kind, number`);
+      const { rows: docs } = await tx.execute<{
+        id: string;
+        title: string;
+        instrument_id: string | null;
+      }>(sql`
+        select d.id, d.title,
+          (select ch.instrument_id from contracts.contract_changes ch where ch.id = d.change_id)
+            as instrument_id
+        from contracts.contract_documents d
+        where d.contract_id = ${contractId} and d.deleted_at is null and d.status = 'current'
+        order by d.created_at`);
+      const { rows: invs } = await tx.execute<{ id: string; number: string; series: string }>(sql`
+        select id, number, series from contracts.invoices
+        where contract_id = ${contractId} and status not in ('rejeitada', 'cancelada')
+        order by issued_on desc, created_at desc limit 100`);
+      return {
+        environment: env,
+        records,
+        operations,
+        publishable: {
+          instruments: inst.map((i) => ({
+            id: i.id,
+            label: `${INSTRUMENT_KINDS[i.kind as InstrumentKind] ?? i.kind} nº ${i.number}`,
+          })),
+          documents: docs.map((d) => ({ id: d.id, label: d.title, instrumentId: d.instrument_id })),
+          invoices: invs.map((v) => ({ id: v.id, label: `Nota ${v.number}/${v.series}` })),
+        },
+      };
     });
   }
 
