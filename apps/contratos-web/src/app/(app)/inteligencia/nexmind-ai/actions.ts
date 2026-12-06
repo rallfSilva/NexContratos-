@@ -1,9 +1,10 @@
 'use server';
 
-import type { AiConversationSummary } from '@nexmind/contracts';
+import type { AiAnalysisView, AiConversationSummary } from '@nexmind/contracts';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
+import { type FormState, stateFromError } from '@/lib/form-state';
 
 const BASE = '/inteligencia/nexmind-ai';
 const CONTEXTS = ['contrato', 'ata', 'fornecedor', 'documento'];
@@ -56,4 +57,39 @@ export async function sendFeedback(
   } catch {
     return false;
   }
+}
+
+const ANALYSIS_KINDS = ['resumo', 'clausulas', 'comparacao', 'extracao'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Pede uma análise ao NexMind AI e abre o resultado (o erro aparece no próprio botão). */
+export async function runAnalysis(_p: FormState, fd: FormData): Promise<FormState> {
+  const kind = String(fd.get('kind') ?? '');
+  const entityType = String(fd.get('entityType') ?? '');
+  const entityId = String(fd.get('entityId') ?? '');
+  const other = String(fd.get('otherDocumentId') ?? '');
+  if (
+    !ANALYSIS_KINDS.includes(kind) ||
+    !['contrato', 'documento'].includes(entityType) ||
+    !UUID.test(entityId)
+  ) {
+    return { message: 'Pedido inválido.' };
+  }
+  let created: AiAnalysisView;
+  try {
+    created = await api<AiAnalysisView>('/v1/ai/analyses', {
+      method: 'POST',
+      body: JSON.stringify({
+        kind,
+        entityType,
+        entityId,
+        ...(UUID.test(other) ? { otherDocumentId: other } : {}),
+        ...(fd.get('redo') === '1' ? { redo: true } : {}),
+      }),
+    });
+  } catch (error) {
+    return stateFromError(error, {});
+  }
+  if (kind === 'extracao') revalidatePath(`/documentos/${entityId}`);
+  redirect(`${BASE}/analises/${created.id}`);
 }

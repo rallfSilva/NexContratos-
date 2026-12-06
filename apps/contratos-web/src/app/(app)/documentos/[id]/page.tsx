@@ -34,6 +34,7 @@ import {
 } from '@nexmind/ui';
 import { Breadcrumb } from '@nexmind/ui/next';
 import Link from 'next/link';
+import { AiAnalysisPanel } from '@/components/ai-analysis-panel';
 import type { ReactNode } from 'react';
 import { ActionForm } from '@/components/action-form';
 
@@ -214,7 +215,15 @@ export default async function DocumentPage({
         processing.error ? (
           <Problem error={processing.error} />
         ) : (
-          <ProcessingTab d={d} p={processing.data} canProcess={can(me, DOC_PROCESS)} />
+          <div className="space-y-4">
+            <AiAnalysisPanel
+              me={me}
+              entityType="documento"
+              entityId={d.id}
+              canCompare={d.version > 1}
+            />
+            <ProcessingTab d={d} p={processing.data} canProcess={can(me, DOC_PROCESS)} />
+          </div>
         )
       ) : null}
       {tab === 'historico' ? <HistoryTab d={d} instances={instances?.data?.items ?? []} /> : null}
@@ -511,6 +520,8 @@ function ReviewTab({
   );
 }
 
+const FIELD_CONFIDENCE = { alta: 'alta', media: 'média', baixa: 'baixa' } as const;
+
 function ProcessingTab({
   d,
   p,
@@ -602,11 +613,26 @@ function ProcessingTab({
             <tbody>
               {p.fields.map((f) => (
                 <tr key={f.id}>
-                  <Td>{DOCUMENT_FIELD_TYPES[f.fieldType]}</Td>
+                  <Td>
+                    {f.label ?? DOCUMENT_FIELD_TYPES[f.fieldType]}
+                    {f.method === 'ia' ? (
+                      <p className="mt-1">
+                        <Badge tone="info">
+                          Sugestão da IA
+                          {f.confidence ? ` · confiança ${FIELD_CONFIDENCE[f.confidence]}` : ''}
+                        </Badge>
+                      </p>
+                    ) : null}
+                  </Td>
                   <Td className="font-mono text-sm">
                     {f.correctedValue ?? f.value}
                     {f.occurrences > 1 ? (
                       <span className="text-xs text-fg-muted"> ({f.occurrences}×)</span>
+                    ) : null}
+                    {f.excerpt ? (
+                      <p className="mt-1 max-w-md font-sans text-xs text-fg-muted">
+                        “{f.excerpt}”{f.page ? ` (p. ${f.page})` : ''}
+                      </p>
                     ) : null}
                   </Td>
                   <Td>
