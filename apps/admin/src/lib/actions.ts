@@ -33,3 +33,21 @@ export async function submit(
   const sep = back.includes('?') ? '&' : '?';
   redirect(`${back}${sep}ok=${ok}`);
 }
+
+/** Valor em reais digitado no formulário ("1.234,56") em centavos; vazio vira nulo. */
+export function cents(fd: FormData, name: string): number | null {
+  const raw = field(fd, name)
+    .replace(/[R$\s.]/g, '')
+    .replace(',', '.');
+  if (raw === '') return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.round(n * 100) : Number.NaN;
+}
+
+/** Número inteiro opcional; vazio vira nulo. */
+export function int(fd: FormData, name: string): number | null {
+  const raw = field(fd, name);
+  if (raw === '') return null;
+  const n = Number(raw);
+  return Number.isInteger(n) ? n : Number.NaN;
+}

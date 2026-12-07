@@ -130,8 +130,12 @@ export class PlatformTenantsController {
         [tenantId, req.platformUser!.id],
       );
       await tx.query(
-        `insert into core.subscriptions (tenant_id, plan_id, status, starts_on, created_by, updated_by)
-         values ($1, $2, 'trial', current_date, $3, $3)`,
+        `insert into core.subscriptions (tenant_id, plan_id, status, starts_on, ends_on, terms,
+           status_reason, created_by, updated_by)
+         select $1, p.id, 'trial', current_date,
+                case when p.trial_days > 0 then current_date + p.trial_days end,
+                core.plan_terms(p.id), 'Avaliação inicial', $3, $3
+           from core.plans p where p.id = $2`,
         [tenantId, plan.id, req.platformUser!.id],
       );
       await tx.query(
@@ -192,6 +196,15 @@ export class PlatformTenantsController {
     await this.platform.transaction(async (tx) => {
       await tx.query(
         'update core.tenants set bootstrapped_at = now(), updated_by = $2 where id = $1',
+        [tenant.id, req.platformUser!.id],
+      );
+      // O histórico é só de inserção: entra depois do passo que pode ser desfeito.
+      await tx.query(
+        `insert into core.subscription_events (tenant_id, subscription_id, kind, ends_on, details,
+           reason, platform_user_id)
+         select tenant_id, id, 'created', ends_on, jsonb_build_object('status', status,
+           'planCode', terms->>'planCode'), 'Avaliação inicial', $2
+           from core.subscriptions where tenant_id = $1`,
         [tenant.id, req.platformUser!.id],
       );
       await this.audit.record(tx, req, {

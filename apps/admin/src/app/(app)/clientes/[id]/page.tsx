@@ -5,13 +5,8 @@ import { Flash } from '@/components/flash';
 import { ApiError, api } from '@/lib/api';
 import { getPlatformUser } from '@/lib/platform';
 import { type TenantLifecycle, TenantLifecycleCards } from './lifecycle';
-import {
-  formatBytes,
-  formatDate,
-  LIMIT_LABEL,
-  SUBSCRIPTION_STATUS,
-  TENANT_STATUS,
-} from '@/lib/format';
+import { SubscriptionSection, type SubscriptionView } from './subscription';
+import { formatDate, TENANT_STATUS } from '@/lib/format';
 
 interface TenantDetail extends Omit<TenantLifecycle, 'subscriptions'> {
   id: string;
@@ -49,6 +44,15 @@ const FLASH: Record<string, string> = {
   criado: 'Cliente cadastrado. O administrador do órgão recebeu o convite.',
   atualizado: 'Dados atualizados.',
   situacao: 'Situação alterada.',
+  contratacao: 'Contratação registrada.',
+  aditivo: 'Termo aditivo registrado.',
+  plano: 'Plano trocado.',
+  termos: 'Termos do plano aplicados.',
+  assinatura: 'Situação da assinatura alterada.',
+  nota: 'Nota fiscal registrada.',
+  pagamento: 'Pagamento registrado.',
+  adicional: 'Módulo adicional salvo.',
+  limite: 'Limite salvo.',
 };
 
 export default async function TenantDetailPage({
@@ -64,7 +68,13 @@ export default async function TenantDetailPage({
     throw error;
   });
   const status = TENANT_STATUS[t.status] ?? { label: t.status, tone: 'neutral' as const };
-  const current = t.subscriptions[0];
+  const [subscription, plans] = await Promise.all([
+    api<SubscriptionView>(`/v1/platform/tenants/${id}/subscription`),
+    api<{
+      items: { code: string; name: string; isActive: boolean }[];
+      modules: { code: string; name: string }[];
+    }>('/v1/platform/plans'),
+  ]);
 
   return (
     <>
@@ -87,84 +97,29 @@ export default async function TenantDetailPage({
       <Flash ok={sp.ok} erro={sp.erro} messages={FLASH} />
       <TenantLifecycleCards t={t} user={user} />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Assinatura" />
-          {current ? (
-            <dl className="grid grid-cols-2 gap-4 p-5 text-sm">
-              <div>
-                <dt className="text-fg-muted">Plano</dt>
-                <dd className="font-medium">{current.plan.name}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Situação</dt>
-                <dd>
-                  <Badge tone={SUBSCRIPTION_STATUS[current.status]?.tone ?? 'neutral'}>
-                    {SUBSCRIPTION_STATUS[current.status]?.label ?? current.status}
-                  </Badge>
-                </dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Início</dt>
-                <dd>{formatDate(current.startsOn)}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Fim</dt>
-                <dd>{current.endsOn ? formatDate(current.endsOn) : 'Sem data de término'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Usuários no plano</dt>
-                <dd className="tabular-nums">{current.maxUsers ?? 'Ilimitado'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Armazenamento no plano</dt>
-                <dd>{formatBytes(current.maxStorageBytes)}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="p-5 text-sm text-fg-muted">Sem assinatura.</p>
-          )}
-        </Card>
+      <SubscriptionSection
+        tenantId={t.id}
+        view={subscription}
+        plans={plans.items}
+        modules={plans.modules}
+        user={user}
+      />
 
-        <Card>
-          <CardHeader
-            title="Limites e uso"
-            description="Limites próprios do cliente e o uso mais recente."
-          />
-          <div className="space-y-4 p-5 text-sm">
-            <div>
-              <p className="font-medium text-fg">Limites do cliente</p>
-              {t.limits.length === 0 ? (
-                <p className="text-fg-muted">Segue os limites do plano.</p>
-              ) : (
-                <ul className="mt-1 space-y-1">
-                  {t.limits.map((l) => (
-                    <li key={l.code} className="flex justify-between">
-                      <span>{LIMIT_LABEL[l.code] ?? l.code}</span>
-                      <span className="tabular-nums">{l.value.toLocaleString('pt-BR')}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div>
-              <p className="font-medium text-fg">Uso</p>
-              {t.usage.length === 0 ? (
-                <p className="text-fg-muted">Sem medições ainda.</p>
-              ) : (
-                <ul className="mt-1 space-y-1">
-                  {t.usage.map((u) => (
-                    <li key={u.counter} className="flex justify-between">
-                      <span>{u.counter}</span>
-                      <span className="tabular-nums">{u.value.toLocaleString('pt-BR')}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader title="Uso" description="Medição mais recente de cada contador." />
+        {t.usage.length === 0 ? (
+          <p className="p-5 text-sm text-fg-muted">Sem medições ainda.</p>
+        ) : (
+          <ul className="space-y-1 p-5 text-sm">
+            {t.usage.map((u) => (
+              <li key={u.counter} className="flex justify-between">
+                <span>{u.counter}</span>
+                <span className="tabular-nums">{u.value.toLocaleString('pt-BR')}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <Card className="mt-6">
         <CardHeader

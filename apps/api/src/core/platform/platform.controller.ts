@@ -221,38 +221,4 @@ export class PlatformController {
       })),
     };
   }
-
-  @Get('plans')
-  async plans() {
-    const rows = await this.db.query<{
-      code: string;
-      name: string;
-      description: string | null;
-      max_users: number | null;
-      max_storage_bytes: string | null;
-      is_active: boolean;
-      modules: string[];
-      tenants: number;
-    }>(`
-      select p.code, p.name, p.description, p.max_users, p.max_storage_bytes::text, p.is_active,
-             coalesce((select array_agg(pm.code order by pm.code)
-                         from core.plan_modules x join core.product_modules pm on pm.id = x.product_module_id
-                        where x.plan_id = p.id), '{}') as modules,
-             (select count(distinct s.tenant_id)::int from core.subscriptions s
-               where s.plan_id = p.id and s.status in ('trial', 'active')) as tenants
-      from core.plans p order by p.code
-    `);
-    return {
-      items: rows.map((r) => ({
-        code: r.code,
-        name: r.name,
-        description: r.description,
-        maxUsers: r.max_users,
-        maxStorageBytes: r.max_storage_bytes === null ? null : Number(r.max_storage_bytes),
-        isActive: r.is_active,
-        modules: r.modules,
-        tenantCount: r.tenants,
-      })),
-    };
-  }
 }

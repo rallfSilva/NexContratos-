@@ -318,9 +318,13 @@ async function seedTenantSaas(
     .innerJoin(s.productModules, eq(s.productModules.id, s.planModules.productModuleId))
     .where(eq(s.planModules.planId, plan!.id));
 
-  await platform
-    .insert(s.subscriptions)
-    .values({ tenantId, planId: plan!.id, status: 'active', startsOn: '2026-12-01' });
+  await platform.insert(s.subscriptions).values({
+    tenantId,
+    planId: plan!.id,
+    status: 'active',
+    startsOn: '2026-12-01',
+    terms: sql`core.plan_terms(${plan!.id})`,
+  });
   await platform.insert(s.tenantProducts).values({ tenantId, productId: product!.id });
   await platform
     .insert(s.tenantModules)

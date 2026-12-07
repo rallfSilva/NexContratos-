@@ -481,6 +481,15 @@ const alertsWorker = new Worker(
     }
     const result = await runDailyAlerts(pool, { appUrl: env.APP_URL });
     logger.info({ jobId: job.id, ...result }, 'alertas diários processados');
+    // Painel NexMind: vigência da assinatura vencida sem aditivo vira "em regularização"
+    // (não suspende o órgão; os avisos de 120/90/60/30 dias aparecem no painel).
+    const { rows: expired } = await pool.query<{ n: number }>(
+      'select core.subscriptions_mark_expired() as n',
+    );
+    logger.info(
+      { jobId: job.id, subscriptions: expired[0]?.n ?? 0 },
+      'vigências de assinatura conferidas',
+    );
     // Retenção das conversas do NexMind AI (padrão 90 dias, configurável pelo órgão).
     const purge = await purgeAllAiConversations(pool);
     logger.info({ jobId: job.id, ...purge }, 'conversas do NexMind AI fora da retenção apagadas');

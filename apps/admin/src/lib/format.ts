@@ -13,11 +13,28 @@ export const SUBSCRIPTION_STATUS: Record<
   string,
   { label: string; tone: 'ok' | 'info' | 'warn' | 'critical' }
 > = {
+  trial: { label: 'Em avaliação', tone: 'info' },
   active: { label: 'Ativa', tone: 'ok' },
-  trial: { label: 'Em teste', tone: 'info' },
-  past_due: { label: 'Em atraso', tone: 'warn' },
+  irregular: { label: 'Em regularização', tone: 'warn' },
+  suspended: { label: 'Suspensa', tone: 'warn' },
   cancelled: { label: 'Cancelada', tone: 'critical' },
+  ended: { label: 'Encerrada', tone: 'critical' },
 };
+
+export const INVOICE_STATUS: Record<
+  string,
+  { label: string; tone: 'ok' | 'info' | 'warn' | 'critical' }
+> = {
+  issued: { label: 'Emitida', tone: 'info' },
+  paid: { label: 'Paga', tone: 'ok' },
+  overdue: { label: 'Em atraso', tone: 'critical' },
+};
+
+/** Valor em centavos como moeda; nulo quando o usuário não pode ver preços. */
+export function formatCents(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) return '—';
+  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 export const SPHERE: Record<string, string> = {
   municipal: 'Municipal',
@@ -28,8 +45,9 @@ export const SPHERE: Record<string, string> = {
 };
 
 export const LIMIT_LABEL: Record<string, string> = {
-  max_users: 'Usuários',
-  max_storage_bytes: 'Armazenamento',
+  users: 'Usuários',
+  storage_bytes: 'Armazenamento (bytes)',
+  ai_monthly_cents: 'NexMind AI por mês (centavos)',
 };
 
 export function formatBytes(bytes: number | null): string {

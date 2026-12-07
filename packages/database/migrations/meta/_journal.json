@@ -281,6 +281,13 @@
       "when": 1796655283126,
       "tag": "0039_tenant_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796656083384,
+      "tag": "0040_subscription_contracts",
+      "breakpoints": true
     }
   ]
 }
