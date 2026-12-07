@@ -6,7 +6,7 @@ import { ApiError, api } from '@/lib/api';
 import { getPlatformUser } from '@/lib/platform';
 import { type TenantLifecycle, TenantLifecycleCards } from './lifecycle';
 import { SubscriptionSection, type SubscriptionView } from './subscription';
-import { formatDate, TENANT_STATUS } from '@/lib/format';
+import { formatBytes, formatCents, formatDate, TENANT_STATUS } from '@/lib/format';
 
 interface TenantDetail extends Omit<TenantLifecycle, 'subscriptions'> {
   id: string;
@@ -32,6 +32,25 @@ interface TenantDetail extends Omit<TenantLifecycle, 'subscriptions'> {
   }[];
   limits: { code: string; value: number }[];
   usage: { counter: string; period: string; value: number }[];
+  limitsStatus: {
+    code: string;
+    limit: number | null;
+    used: number;
+    percent: number | null;
+    overridden: boolean;
+  }[];
+}
+
+const LIMIT_NAME: Record<string, string> = {
+  users: 'Usuários (ativos e convidados)',
+  storage_bytes: 'Armazenamento',
+  ai_monthly_cents: 'NexMind AI no mês',
+};
+
+function amount(code: string, n: number): string {
+  if (code === 'storage_bytes') return formatBytes(n);
+  if (code === 'ai_monthly_cents') return formatCents(n);
+  return n.toLocaleString('pt-BR');
 }
 
 const SOURCE: Record<string, string> = {
@@ -104,6 +123,30 @@ export default async function TenantDetailPage({
         modules={plans.modules}
         user={user}
       />
+
+      <Card className="mb-6">
+        <CardHeader
+          title="Limites contratados e uso atual"
+          description="Ao atingir 100%, o órgão não cria novos usuários nem envia novos arquivos. Nada é apagado."
+        />
+        <ul className="space-y-2 p-5 text-sm">
+          {t.limitsStatus.map((l) => (
+            <li key={l.code} className="flex items-center justify-between gap-2">
+              <span>
+                {LIMIT_NAME[l.code] ?? l.code}
+                {l.overridden ? ' (exceção do cliente)' : ''}
+              </span>
+              <span className="flex items-center gap-2 tabular-nums">
+                {amount(l.code, l.used)}
+                {l.limit === null ? ' · sem limite' : ` de ${amount(l.code, l.limit)}`}
+                {l.percent !== null && l.percent >= 80 ? (
+                  <Badge tone={l.percent >= 100 ? 'critical' : 'warn'}>{l.percent}%</Badge>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
 
       <Card>
         <CardHeader title="Uso" description="Medição mais recente de cada contador." />

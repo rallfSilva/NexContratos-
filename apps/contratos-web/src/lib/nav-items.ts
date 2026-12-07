@@ -318,6 +318,12 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         icon: 'settings',
         permission: 'core:settings:read',
       },
+      {
+        href: '/plano-e-uso',
+        label: 'Plano e uso',
+        icon: 'gauge',
+        permission: 'core:settings:read',
+      },
     ],
   },
 ];

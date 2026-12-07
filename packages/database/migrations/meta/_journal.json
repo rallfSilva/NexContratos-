@@ -288,6 +288,13 @@
       "when": 1796656083384,
       "tag": "0040_subscription_contracts",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796656987633,
+      "tag": "0041_entitlements",
+      "breakpoints": true
     }
   ]
 }

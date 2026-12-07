@@ -82,7 +82,11 @@ const iso = (v: unknown): string | null =>
 
 export async function loadAiSettings(q: ReportQuery): Promise<AiSettings> {
   const rows = await q<Record<string, unknown>>(
-    `select features, monthly_budget_brl, per_user_monthly_brl, per_user_per_minute,
+    // O orçamento do órgão nunca passa do teto contratado do NexMind AI (fase 14).
+    `select features,
+       least(monthly_budget_brl,
+             core.effective_limit(tenant_id, 'ai_monthly_cents') / 100.0) as monthly_budget_brl,
+       per_user_monthly_brl, per_user_per_minute,
        allow_restricted, conversation_retention_days, terms_version, terms_accepted_at,
        terms_accepted_by, platform_blocked_at, platform_blocked_reason
      from core.ai_tenant_settings where tenant_id = core.current_tenant_id()`,

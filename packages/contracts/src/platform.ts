@@ -299,7 +299,7 @@ export const platformAmendmentSchema = z
     reason,
   })
   .strict()
-  .refine((v) => v.endsOn != null || v.contractValueCents != null || v.monthlyValueCents != null, {
+  .refine((v) => (v.endsOn ?? v.contractValueCents ?? v.monthlyValueCents ?? null) !== null, {
     message: 'Informe a nova vigência ou o novo valor.',
   });
 

@@ -30,6 +30,7 @@ import { fieldError, mapConstraint } from '../../common/problem/db-errors';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../common/validation/zod';
 import { AccessService } from '../access/access.service';
+import { EntitlementsService } from '../access/entitlements.service';
 import { SegregationOfDutiesService } from '../access/sod.service';
 import { AuditService } from '../audit/audit.service';
 import type { TenantRequestContext } from '../auth/auth.types';
@@ -73,6 +74,7 @@ export class UsersController {
     private readonly access: AccessService,
     private readonly sod: SegregationOfDutiesService,
     private readonly users: UsersService,
+    private readonly entitlements: EntitlementsService,
     @Inject(IDENTITY_PROVISIONER) private readonly idp: IdentityProvisioner,
   ) {}
 
@@ -149,6 +151,12 @@ export class UsersController {
     const body = parseBody(inviteInputSchema, raw);
     if (body.cpf && !isValidCpf(body.cpf)) fieldError('cpf', 'CPF inválido');
 
+    // Confere o limite de usuários antes de criar a conta no provedor de identidade; a
+    // conferência que vale é a de dentro da transação, com trava.
+    await this.tenantDb.run(tenant, (tx) =>
+      this.entitlements.assertLimit(tx, tenant.tenantId, 'users', 1),
+    );
+
     let subject: string | null = null;
     let createdInIdp = false;
     if (this.idp.configured) {
@@ -161,6 +169,7 @@ export class UsersController {
 
     const membershipId = await this.tenantDb.run(tenant, async (tx) => {
       await this.users.assertLotacao(tx, tenant, 'core:user:invite', body.organizationalUnitId);
+      await this.entitlements.assertLimit(tx, tenant.tenantId, 'users', 1);
       const grants = [];
       for (const g of body.roles)
         grants.push({ g, scope: await this.users.assertGrant(tx, tenant, g) });
@@ -360,6 +369,10 @@ export class UsersController {
           'invalidState',
           'O vínculo fica ativo quando a pessoa aceita o convite.',
         );
+      }
+      // Reativar volta a ocupar uma vaga do limite contratado de usuários.
+      if (body.status === 'active' && !['active', 'invited'].includes(m.status)) {
+        await this.entitlements.assertLimit(tx, tenant.tenantId, 'users', 1);
       }
       await tx.execute(sql`update core.memberships set status = ${body.status},
         updated_by = ${tenant.userId} where id = ${id}`);

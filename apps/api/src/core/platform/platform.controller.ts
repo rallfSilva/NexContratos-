@@ -1,9 +1,11 @@
 import { Controller, Get, Param, Req } from '@nestjs/common';
+import type { TenantLimitCode } from '@nexmind/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { Platform, PlatformPermission } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseInput } from '../../common/validation/zod';
+import { toStatus } from '../access/entitlements.service';
 import { PlatformDb } from './platform-db.service';
 
 const idSchema = z.uuid();
@@ -126,6 +128,15 @@ export class PlatformController {
       organizations: number;
       contracts: number;
     }>('select * from core.tenant_onboarding_status($1)', [id]);
+    const limitsStatus = await this.db.query<{
+      limit_code: TenantLimitCode;
+      limit_value: string | null;
+      used: string;
+      overridden: boolean;
+    }>(
+      'select limit_code, limit_value::text, used::text, overridden from core.tenant_limits_status($1)',
+      [id],
+    );
 
     const [subscriptions, modules, limits, usage] = await Promise.all([
       this.db.query<{
@@ -197,6 +208,10 @@ export class PlatformController {
         organizations: onboarding?.organizations ?? 0,
         contracts: onboarding?.contracts ?? 0,
       },
+      limitsStatus: limitsStatus.map((l) => ({
+        ...toStatus(l.limit_code, l.limit_value, l.used),
+        overridden: l.overridden,
+      })),
       subscriptions: subscriptions.map((s) => ({
         status: s.status,
         startsOn: s.starts_on,
