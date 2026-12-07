@@ -57,6 +57,15 @@ Fluxo de navegador `nexmind-browser`: usuário e senha, depois OTP **somente** p
 - A tentativa de senha no login do portal é protegida pela detecção de força bruta do Keycloak (realm `nexmind`); a API limita o que vem depois do login.
 - O Painel NexMind continua com o limite em memória (`PLATFORM_RATE_LIMIT_PER_MINUTE`).
 
+## Portal do Contratado (fase 13)
+
+- **Cliente próprio** `portal-contratado` no realm `nexmind` (PKCE, audiência `api`) e papel de realm `external`. O convite acrescenta `external` e `mfa-required` à conta e manda o e-mail com `VERIFY_EMAIL`, `UPDATE_PASSWORD` e `CONFIGURE_TOTP`. Quem já tem conta no Keycloak (ex.: contratada de outro órgão) não recebe novo e-mail de ativação.
+- **Separação por token:** o `TenancyGuard` recusa (403, com `access_denied` no log) qualquer token com `azp = PORTAL_CLIENT_ID` nas rotas internas e no Painel NexMind. As rotas `@Portal()` (`/v1/portal/*`) só aceitam esse cliente; o servidor recebe 403.
+- **PortalGuard** (depois dos guards do Core): exige `otp` no `amr` (`PORTAL_MFA_REQUIRED`, padrão ligado em produção), resolve as contas do `sub`, escolhe o órgão pelo `X-Tenant`, barra conta suspensa (403 `user-blocked`), exige o módulo `contracts.supplier_portal` ativo e, no primeiro acesso, ativa a conta convidada. Com `PORTAL_ENABLED=false`, as rotas do portal respondem 503.
+- **Convite sem conta de serviço do Keycloak:** 503, e nada é gravado. Servidor do órgão não vira conta externa no mesmo órgão (422).
+- **Suspender e revogar** barram a conta na próxima requisição e encerram as sessões no Keycloak (`POST /users/{id}/logout`). Sem conta de serviço, a resposta traz `sessionsEnded: false`; o bloqueio na API vale do mesmo jeito.
+- **Logs de acesso:** `POST /v1/portal/session` registra a entrada (`login`) ou a troca de órgão (`tenant_selected`); acesso negado fica como `access_denied` com conta, rota e recurso.
+
 ## Convites e ativação de contas (fase 03)
 
 1. O administrador convida por `POST /v1/users/invite` (exige `core:user:invite` e `core:role:assign`), já com lotação e perfis com escopo.

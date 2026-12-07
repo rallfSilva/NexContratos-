@@ -368,6 +368,19 @@ export const CONTRACTS_PERMISSIONS = [
     requiresReason: true,
   },
   {
+    code: 'contracts:portal:read',
+    moduleCode: 'contracts.supplier_portal',
+    description: 'Ver os acessos da contratada ao portal e a atividade deles',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:portal:manage',
+    moduleCode: 'contracts.supplier_portal',
+    description:
+      'Convidar representantes da contratada e conceder, alterar, suspender e revogar acessos ao portal',
+    requiresReason: true,
+  },
+  {
     code: 'contracts:ai:use',
     moduleCode: 'contracts.ai',
     description: 'Usar o assistente e as consultas do NexMind AI, no alcance de cada pessoa',
@@ -1105,6 +1118,16 @@ export const ATTENTION_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   internal_control: ['contracts:attention:read'],
 };
 
+/** Portal do Contratado (fase 13): quem vê e quem administra os acessos externos. */
+export const PORTAL_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  contract_manager: ['contracts:portal:read', 'contracts:portal:manage'],
+  technical_inspector: ['contracts:portal:read'],
+  sector_inspector: ['contracts:portal:read'],
+  administrative_inspector: ['contracts:portal:read'],
+  contracts_office: ['contracts:portal:read', 'contracts:portal:manage'],
+  internal_control: ['contracts:portal:read'],
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
@@ -1115,6 +1138,7 @@ const GRANT_TABLES = [
   PNCP_ROLE_GRANTS,
   AI_ROLE_GRANTS,
   ATTENTION_ROLE_GRANTS,
+  PORTAL_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [

@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ProblemFilter } from '../common/problem/problem.filter';
-import { AccessLogService } from './audit/access-log.service';
 import { AccessLogsController } from './audit/access-logs.controller';
 import { AuditController } from './audit/audit.controller';
 import { AuditService } from './audit/audit.service';
@@ -56,10 +55,10 @@ import { TenancyModule } from './tenancy/tenancy.module';
   exports: [
     AuditService,
     OutboxService,
-    AccessLogService,
     ExtensionRegistry,
     FieldCrypto,
     FilesService,
+    IDENTITY_PROVISIONER,
   ],
   controllers: [
     MeController,
@@ -97,7 +96,6 @@ import { TenancyModule } from './tenancy/tenancy.module';
     { provide: IDENTITY_PROVISIONER, useClass: KeycloakAdminService },
     PlatformDb,
     PlatformAuditService,
-    AccessLogService,
     OutboxService,
     RateLimiterService,
     { provide: APP_FILTER, useClass: ProblemFilter },

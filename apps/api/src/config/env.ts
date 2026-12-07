@@ -100,6 +100,18 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** Cliente Keycloak do portal: só tokens dele entram em /v1/portal, e nunca nas rotas internas. */
+  PORTAL_CLIENT_ID: z.string().min(1).default('portal-contratado'),
+  /** Para onde o e-mail de ativação da contratada leva depois de definir senha e MFA. */
+  PORTAL_INVITE_REDIRECT_URL: z.url().optional(),
+  /**
+   * Exige segundo fator (claim `amr` com `otp`) da pessoa externa. Padrão: ligado em produção,
+   * desligado fora dela.
+   */
+  PORTAL_MFA_REQUIRED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
   /** Limite de requisições do portal por conta e por IP, por minuto (Redis, janela fixa). */
   PORTAL_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(10_000).default(120),
   PORTAL_RATE_LIMIT_IP_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(300),

@@ -51,20 +51,50 @@ export class KeycloakAdminService implements IdentityProvisioner {
     return id;
   }
 
-  async sendActivation(subject: string, target: 'tenant' | 'platform' = 'tenant'): Promise<void> {
-    const platform = target === 'platform';
-    const params = new URLSearchParams({
-      client_id: platform ? this.env.PLATFORM_INVITE_CLIENT_ID : this.env.INVITE_CLIENT_ID,
-      lifespan: '259200',
-    });
-    const redirect = platform
-      ? this.env.PLATFORM_INVITE_REDIRECT_URL
-      : this.env.INVITE_REDIRECT_URL;
+  async sendActivation(
+    subject: string,
+    target: 'tenant' | 'platform' | 'portal' = 'tenant',
+  ): Promise<void> {
+    const client = {
+      tenant: this.env.INVITE_CLIENT_ID,
+      platform: this.env.PLATFORM_INVITE_CLIENT_ID,
+      portal: this.env.PORTAL_CLIENT_ID,
+    }[target];
+    const redirect = {
+      tenant: this.env.INVITE_REDIRECT_URL,
+      platform: this.env.PLATFORM_INVITE_REDIRECT_URL,
+      portal: this.env.PORTAL_INVITE_REDIRECT_URL,
+    }[target];
+    const params = new URLSearchParams({ client_id: client, lifespan: '259200' });
     if (redirect) params.set('redirect_uri', redirect);
+    // A contratada já cadastra o segundo fator na ativação (MFA obrigatório para externos).
+    const actions =
+      target === 'portal'
+        ? ['VERIFY_EMAIL', 'UPDATE_PASSWORD', 'CONFIGURE_TOTP']
+        : ['VERIFY_EMAIL', 'UPDATE_PASSWORD'];
     await this.call(`/users/${encodeURIComponent(subject)}/execute-actions-email?${params}`, {
       method: 'PUT',
-      body: JSON.stringify(['VERIFY_EMAIL', 'UPDATE_PASSWORD']),
+      body: JSON.stringify(actions),
     });
+  }
+
+  async addRealmRoles(subject: string, roles: string[]): Promise<void> {
+    const reps: { id: string; name: string }[] = [];
+    for (const name of roles) {
+      const role = (await (await this.call(`/roles/${encodeURIComponent(name)}`)).json()) as {
+        id: string;
+        name: string;
+      };
+      reps.push({ id: role.id, name: role.name });
+    }
+    await this.call(`/users/${encodeURIComponent(subject)}/role-mappings/realm`, {
+      method: 'POST',
+      body: JSON.stringify(reps),
+    });
+  }
+
+  async endSessions(subject: string): Promise<void> {
+    await this.call(`/users/${encodeURIComponent(subject)}/logout`, { method: 'POST' });
   }
 
   async requireMfa(subject: string): Promise<void> {

@@ -26,9 +26,27 @@ export interface TenantRequestContext {
    * `userId` é o do membro da equipe e o `membershipId` é `SUPPORT_MEMBERSHIP_ID`.
    */
   support?: { grantId: string; fullName: string; email: string; expiresAt: string } | undefined;
+  /**
+   * Pessoa externa do Portal do Contratado (fase 13). O `userId` é o id da conta externa e o
+   * `membershipId` é `PORTAL_MEMBERSHIP_ID`: nenhuma permissão interna vale para ela.
+   */
+  external?: { accountId: string; supplierId: string } | undefined;
   correlationId: string | undefined;
   ip: string | undefined;
   userAgent: string | undefined;
+}
+
+/** Conta externa do portal escolhida na requisição (uma por órgão). */
+export interface PortalIdentity {
+  accountId: string;
+  accountStatus: string;
+  supplierId: string;
+  fullName: string;
+  email: string;
+  tenantId: string;
+  tenantSlug: string;
+  tenantName: string;
+  tenantStatus: string;
 }
 
 /** Alcance de uma permissão: sem restrição, ou limitado a entidades (CNPJ) e unidades. */
@@ -54,6 +72,10 @@ declare global {
       tenant?: TenantRequestContext;
       scopes?: Record<string, PermissionScope>;
       platformUser?: PlatformIdentity;
+      /** Conta externa do portal na rota `@Portal()` com órgão escolhido. */
+      portal?: PortalIdentity;
+      /** Todas as contas externas da pessoa (rota `@Portal({ tenant: false })`). */
+      portalAccounts?: PortalIdentity[];
     }
   }
 }

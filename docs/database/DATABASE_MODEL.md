@@ -521,3 +521,12 @@ Histórico: `commitments`, `invoices`, `liquidations`, `payments` e `glosas` gra
 - Saldo contratual = valor atualizado − (atestado − glosado).
 
 `contract_items.executed_quantity` (fase 04) nunca foi alimentada e deixa de ser usada: a execução vem de `contract_item_execution`.
+
+## Portal do Contratado (fase 13, migração 0045)
+
+| Tabela                             | Conteúdo                                                                                                                                                                                           | Regras                                                                                                                                                                                                      |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contracts.portal_accounts`        | pessoa externa por órgão: fornecedor, contato, e-mail, `sub` do Keycloak, situação (`invited`, `active`, `suspended`, `revoked`), datas de convite, ativação, suspensão, revogação e último acesso | RLS por órgão; sem DELETE; uma conta viva por contato e por `sub` no órgão; o contato precisa ser do fornecedor; `sub`, fornecedor e contato não mudam; revogada não volta (gatilho `portal_account_guard`) |
+| `contracts.portal_contract_grants` | concessão por contrato: perfil (`consulta`, `atuacao`), validade, motivo, quem concedeu, quem revogou e por quê                                                                                    | RLS por órgão; sem DELETE; uma ativa por conta e contrato; só contrato do fornecedor da conta; depois de gravada só mudam perfil, validade e revogação (gatilho `portal_grant_guard`)                       |
+
+Também: `core.access_logs` ganhou `portal_account_id`, `details` (rota e recurso de acesso negado) e os eventos `tenant_selected` e `access_denied`; `core.audit_logs.actor_type` aceita `external`. Funções: `contracts.portal_can_access(conta, contrato)` e `contracts.portal_resolve_accounts(sub)`.

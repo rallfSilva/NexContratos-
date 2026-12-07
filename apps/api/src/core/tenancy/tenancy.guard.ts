@@ -1,12 +1,16 @@
-import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
+import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ProblemException } from '../../common/problem/problem.exception';
 import {
   ALLOW_READ_ONLY_TENANT,
+  IS_PORTAL,
   IS_PUBLIC,
   NO_TENANT,
 } from '../../common/policy/access-policy.decorators';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { AccessLogService } from '../audit/access-log.service';
 import { SUPPORT_MEMBERSHIP_ID } from '../access/access.service';
 import { IdentityService, type SupportAccess } from './identity.service';
 
@@ -23,14 +27,33 @@ export class TenancyGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly identities: IdentityService,
+    private readonly accessLogs: AccessLogService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
-    if (this.reflector.getAllAndOverride<boolean>(NO_TENANT, targets)) return true;
+    // Rotas do portal: a identidade externa é resolvida pelo PortalGuard.
+    if (this.reflector.getAllAndOverride<boolean>(IS_PORTAL, targets)) return true;
 
     const req = context.switchToHttp().getRequest<Request>();
+    // Token do portal da contratada nunca entra nas rotas internas nem no Painel NexMind.
+    if (req.auth && req.auth.clientId === this.env.PORTAL_CLIENT_ID) {
+      await this.accessLogs.record({
+        event: 'access_denied',
+        details: {
+          route: `${req.method} ${req.route?.path ?? req.path}`,
+          reason: 'token_do_portal',
+        },
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+        correlationId: typeof req.id === 'string' ? req.id : undefined,
+      });
+      throw new ProblemException('forbidden', 'O acesso da contratada é só pelo portal.');
+    }
+    if (this.reflector.getAllAndOverride<boolean>(NO_TENANT, targets)) return true;
+
     if (!req.auth) throw new ProblemException('unauthenticated');
 
     await this.identities.acceptInvitations(
