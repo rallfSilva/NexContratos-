@@ -318,4 +318,4 @@ Fase 14: quatro papéis fixos, com o mapa de permissões no código (`apps/api/s
 
 O antigo `platform_billing` virou `platform_commercial` (migração 0038). Toda alteração feita pela equipe exige motivo e vai para a trilha da plataforma (`core.platform_audit_logs`); quando afeta um órgão, entra também na trilha do órgão com `actor_type = platform`.
 
-Acesso de suporte: concedido por `support_access_grants` com motivo, início e expiração, aprovado por superadmin, e todas as ações registradas na auditoria do órgão com `actor_type = support`.
+Acesso de suporte (entrega 5): pedido com `platform:support:request` e aprovado pelo administrador do órgão com `core:support_access:approve` (dada ao perfil administrador do órgão). O acesso aprovado recebe só as permissões `:read` dos módulos ativos, menos `core:user:read_sensitive` e `contracts:supplier_bank:read`, dura até 4 horas e toda ação sai na trilha do órgão com `actor_type = support`. Detalhes em `docs/security/SUPPORT_ACCESS.md`.

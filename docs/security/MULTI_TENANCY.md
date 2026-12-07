@@ -70,3 +70,7 @@ Os testes sobem um PostgreSQL 18 real com Testcontainers, rodam o mesmo script d
 - `contracts.alert_tenants()` só devolve órgãos que podem gravar, então alertas, envios ao PNCP, indexação da IA e relatórios agendados param no órgão suspenso.
 - Suspender ou encerrar **nunca** apaga dados. Retenção e eliminação ficam fora da fase 14.
 - Provisionamento: o papel de plataforma grava o cliente, a assinatura e os módulos. A estrutura do órgão (entidade principal, perfis, catálogos e o convite do administrador) é gravada pelo papel da aplicação, no contexto RLS do novo órgão, com a mesma rotina do seed (`createTenantStructure`). Se essa segunda parte falha, a primeira é desfeita.
+
+## Acesso de suporte (fase 14)
+
+O suporte NexMind só lê dados de um órgão com aprovação do administrador do órgão, e pelo contexto RLS desse órgão, nunca pelo papel `nexmind_platform`. A transação usa a participação sentinela `SUPPORT_MEMBERSHIP_ID` (uuid nulo), toda escrita recebe 423 e cada requisição fica em `core.access_logs`. Ver `docs/security/SUPPORT_ACCESS.md`.
