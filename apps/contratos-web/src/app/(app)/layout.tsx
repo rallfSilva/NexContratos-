@@ -117,6 +117,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </>
       }
     >
+      {me.tenant.readOnly ? (
+        <p
+          role="status"
+          data-testid="tenant-read-only"
+          className="mb-4 rounded-lg bg-warn-soft p-3 text-sm text-warn-fg"
+        >
+          O acesso de {me.tenant.name} está suspenso: é possível consultar e exportar, mas não
+          alterar dados. Nada foi apagado. Fale com a NexMind para regularizar.
+        </p>
+      ) : null}
       {children}
     </AppShell>
   );

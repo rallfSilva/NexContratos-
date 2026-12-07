@@ -7,6 +7,7 @@ export const ANY_MEMBER = 'nexmind:any-member';
 export const REQUIRED_PERMISSIONS = 'nexmind:permissions';
 export const REQUIRED_MODULE = 'nexmind:module';
 export const IS_PLATFORM = 'nexmind:platform';
+export const ALLOW_READ_ONLY_TENANT = 'nexmind:allow-read-only-tenant';
 export const PLATFORM_PERMISSIONS_KEY = 'nexmind:platform-permissions';
 
 /** Rota sem autenticação (ex.: health checks). */
@@ -41,3 +42,9 @@ export const Platform = () =>
  */
 export const PlatformPermission = (...codes: PlatformPermissionCode[]) =>
   SetMetadata(PLATFORM_PERMISSIONS_KEY, codes);
+
+/**
+ * Rota que não grava dados de negócio, mas usa POST/PATCH (ex.: prévia, simulação, exportação,
+ * marcar notificação como lida). Continua liberada para órgão suspenso, que é somente leitura.
+ */
+export const AllowWhenReadOnly = () => SetMetadata(ALLOW_READ_ONLY_TENANT, true);

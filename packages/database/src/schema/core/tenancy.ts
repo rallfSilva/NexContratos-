@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { addressColumns, auditColumns, core, pk, softDelete, tstz } from './_columns.js';
 
 /**
@@ -16,6 +16,19 @@ export const tenants = core.table(
     sphere: text().notNull(),
     status: text().notNull().default('trial'),
     timezone: text().notNull().default('America/Sao_Paulo'),
+    // Fase 14: dados comerciais e operacionais do cliente (os institucionais ficam em organizations).
+    statusReason: text(),
+    statusChangedAt: tstz(),
+    contactName: text(),
+    contactEmail: text(),
+    contactPhone: text(),
+    contractedOn: date({ mode: 'string' }),
+    usageStartedOn: date({ mode: 'string' }),
+    endedOn: date({ mode: 'string' }),
+    implementationOwnerId: uuid(),
+    notes: text(),
+    /** Estrutura inicial do órgão (papéis, catálogos, admin convidado) criada pelo provisionamento. */
+    bootstrappedAt: tstz(),
     ...auditColumns,
     terminatedAt: tstz(),
   },
@@ -28,7 +41,7 @@ export const tenants = core.table(
     ),
     check(
       'tenants_status_check',
-      sql`${t.status} in ('trial', 'active', 'suspended', 'terminated')`,
+      sql`${t.status} in ('implementation', 'trial', 'active', 'suspended', 'terminated')`,
     ),
   ],
 );

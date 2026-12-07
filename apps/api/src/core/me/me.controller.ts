@@ -26,7 +26,11 @@ export class MeController {
     );
     const identity = await this.identities.resolve(auth.subject);
     return {
-      items: (identity?.memberships ?? []).map((m) => ({ slug: m.tenantSlug, name: m.tenantName })),
+      items: (identity?.memberships ?? []).map((m) => ({
+        slug: m.tenantSlug,
+        name: m.tenantName,
+        status: m.tenantStatus,
+      })),
     };
   }
 
@@ -46,7 +50,12 @@ export class MeController {
       `);
       return {
         user: { id: tenant.userId, email: auth.email ?? null, name: auth.name ?? null },
-        tenant: { slug: tenant.tenantSlug, name: tenant.tenantName },
+        tenant: {
+          slug: tenant.tenantSlug,
+          name: tenant.tenantName,
+          status: tenant.tenantStatus ?? 'active',
+          readOnly: tenant.tenantStatus === 'suspended',
+        },
         permissions,
         modules: rows.map((r) => r.code),
       };

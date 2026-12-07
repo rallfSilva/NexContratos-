@@ -94,11 +94,38 @@ export class PlatformController {
       status: string;
       timezone: string;
       created_at: Date;
+      billing_cnpj: string | null;
+      status_reason: string | null;
+      status_changed_at: Date | null;
+      contact_name: string | null;
+      contact_email: string | null;
+      contact_phone: string | null;
+      contracted_on: string | null;
+      usage_started_on: string | null;
+      ended_on: string | null;
+      implementation_owner_id: string | null;
+      implementation_owner_name: string | null;
+      notes: string | null;
+      bootstrapped_at: Date | null;
     }>(
-      'select id, slug, name, sphere, status, timezone, created_at from core.tenants where id = $1',
+      `select t.id, t.slug, t.name, t.sphere, t.status, t.timezone, t.created_at, t.billing_cnpj,
+              t.status_reason, t.status_changed_at, t.contact_name, t.contact_email, t.contact_phone,
+              t.contracted_on::text, t.usage_started_on::text, t.ended_on::text,
+              t.implementation_owner_id, u.full_name as implementation_owner_name, t.notes,
+              t.bootstrapped_at
+       from core.tenants t left join core.platform_users u on u.id = t.implementation_owner_id
+       where t.id = $1`,
       [id],
     );
     if (!tenant) throw new ProblemException('notFound');
+    const [onboarding] = await this.db.query<{
+      members_active: number;
+      members_invited: number;
+      admins_active: number;
+      admins_invited: number;
+      organizations: number;
+      contracts: number;
+    }>('select * from core.tenant_onboarding_status($1)', [id]);
 
     const [subscriptions, modules, limits, usage] = await Promise.all([
       this.db.query<{
@@ -148,6 +175,28 @@ export class PlatformController {
       status: tenant.status,
       timezone: tenant.timezone,
       createdAt: new Date(tenant.created_at).toISOString(),
+      billingCnpj: tenant.billing_cnpj,
+      statusReason: tenant.status_reason,
+      statusChangedAt: tenant.status_changed_at?.toISOString() ?? null,
+      contactName: tenant.contact_name,
+      contactEmail: tenant.contact_email,
+      contactPhone: tenant.contact_phone,
+      contractedOn: tenant.contracted_on,
+      usageStartedOn: tenant.usage_started_on,
+      endedOn: tenant.ended_on,
+      implementationOwner: tenant.implementation_owner_id
+        ? { id: tenant.implementation_owner_id, fullName: tenant.implementation_owner_name }
+        : null,
+      notes: tenant.notes,
+      bootstrappedAt: tenant.bootstrapped_at?.toISOString() ?? null,
+      onboarding: {
+        membersActive: onboarding?.members_active ?? 0,
+        membersInvited: onboarding?.members_invited ?? 0,
+        adminsActive: onboarding?.admins_active ?? 0,
+        adminsInvited: onboarding?.admins_invited ?? 0,
+        organizations: onboarding?.organizations ?? 0,
+        contracts: onboarding?.contracts ?? 0,
+      },
       subscriptions: subscriptions.map((s) => ({
         status: s.status,
         startsOn: s.starts_on,

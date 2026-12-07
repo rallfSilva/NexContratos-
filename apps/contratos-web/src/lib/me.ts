@@ -4,7 +4,7 @@ import { api } from './api';
 
 export interface Me {
   user: { id: string; email: string | null; name: string | null };
-  tenant: { slug: string; name: string };
+  tenant: { slug: string; name: string; status?: string; readOnly?: boolean };
   permissions: string[];
   modules: string[];
 }

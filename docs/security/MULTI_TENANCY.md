@@ -54,3 +54,19 @@ O isolamento **entre clientes** é garantido pelo banco (RLS). O isolamento **en
 | +   | Estrutura: RLS forçado em todas as tabelas, papéis sem BYPASSRLS, trilha imutável, plataforma sem dados de negócio, resolução de identidade | ✓        |
 
 Os testes sobem um PostgreSQL 18 real com Testcontainers, rodam o mesmo script de inicialização do Docker Compose, aplicam as migrações e populam os dados fictícios com os papéis reais.
+
+## Situação do cliente (fase 14)
+
+| Situação         | Usuários do órgão                                | Rotinas do worker |
+| ---------------- | ------------------------------------------------ | ----------------- |
+| `implementation` | entram e configuram                              | rodam             |
+| `trial`          | uso normal                                       | rodam             |
+| `active`         | uso normal                                       | rodam             |
+| `suspended`      | entram e **consultam**; toda gravação recebe 423 | não rodam         |
+| `terminated`     | não entram                                       | não rodam         |
+
+- Só a equipe NexMind muda a situação (`POST /v1/platform/tenants/:id/status`, com motivo). O papel da aplicação perdeu o `UPDATE` em `core.tenants`: o órgão não altera a própria situação.
+- O bloqueio de gravação fica no `TenancyGuard` (métodos diferentes de GET/HEAD/OPTIONS). Rotas que usam POST sem gravar dados de negócio (prévias, simulações, exportações, marcar notificação como lida) levam `@AllowWhenReadOnly()`.
+- `contracts.alert_tenants()` só devolve órgãos que podem gravar, então alertas, envios ao PNCP, indexação da IA e relatórios agendados param no órgão suspenso.
+- Suspender ou encerrar **nunca** apaga dados. Retenção e eliminação ficam fora da fase 14.
+- Provisionamento: o papel de plataforma grava o cliente, a assinatura e os módulos. A estrutura do órgão (entidade principal, perfis, catálogos e o convite do administrador) é gravada pelo papel da aplicação, no contexto RLS do novo órgão, com a mesma rotina do seed (`createTenantStructure`). Se essa segunda parte falha, a primeira é desfeita.

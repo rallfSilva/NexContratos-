@@ -26,10 +26,16 @@ export class FakeProvisioner implements IdentityProvisioner {
   readonly accounts = new Map<string, string>();
   readonly activations: { subject: string; target: string }[] = [];
   readonly mfa: string[] = [];
+  /** Liga para simular falha do provedor na próxima criação de conta. */
+  failNextCreate = false;
   async findByEmail(email: string) {
     return this.accounts.get(email) ?? null;
   }
   async create(input: { email: string }) {
+    if (this.failNextCreate) {
+      this.failNextCreate = false;
+      throw new Error('provedor fora do ar (simulado)');
+    }
     const sub = uuidv7();
     this.accounts.set(input.email, sub);
     return sub;

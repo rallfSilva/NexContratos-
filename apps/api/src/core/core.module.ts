@@ -28,6 +28,7 @@ import { PlatformIntegrationsController } from './platform/platform-integrations
 import { PlatformAiController } from './platform/platform-ai.controller';
 import { PlatformDb } from './platform/platform-db.service';
 import { PlatformAuditService } from './platform/platform-audit.service';
+import { PlatformTenantsController } from './platform/platform-tenants.controller';
 import {
   PlatformAuditController,
   PlatformTeamController,
@@ -67,6 +68,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
     PlatformIntegrationsController,
     PlatformAiController,
     PlatformTeamController,
+    PlatformTenantsController,
     PlatformAuditController,
     SearchController,
     DashboardController,

@@ -41,7 +41,10 @@ import {
 } from '@nexmind/database/reports';
 import type { Response } from 'express';
 import { reportToCsv, reportToXlsx } from '@nexmind/shared/spreadsheet';
-import { RequirePermission } from '../../../common/policy/access-policy.decorators';
+import {
+  RequirePermission,
+  AllowWhenReadOnly,
+} from '../../../common/policy/access-policy.decorators';
 import { fieldError } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../../common/validation/zod';
@@ -246,6 +249,7 @@ export class ReportCenterController {
 
   /** Pede o PDF de um relatório da central; fica pronto em instantes (situação "emitido"). */
   @Post('reports')
+  @AllowWhenReadOnly()
   @RequirePermission(REPORT_READ)
   create(
     @CurrentTenant() tenant: TenantRequestContext,

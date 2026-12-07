@@ -42,7 +42,11 @@ import {
   unsafeTemplateReason,
 } from '@nexmind/database/reports';
 import type { Response } from 'express';
-import { RequireModule, RequirePermission } from '../../../common/policy/access-policy.decorators';
+import {
+  RequireModule,
+  RequirePermission,
+  AllowWhenReadOnly,
+} from '../../../common/policy/access-policy.decorators';
 import { fieldError } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../../common/validation/zod';
@@ -289,6 +293,7 @@ export class ChangeDocumentsController {
   // ----------------------------------------------------------------------------- minutas
 
   @Post('instruments/:id/draft/preview')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequirePermission(CHANGE_READ)
   previewInstrument(
@@ -318,6 +323,7 @@ export class ChangeDocumentsController {
   }
 
   @Post('contract-changes/:id/draft/preview')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequirePermission(CHANGE_READ)
   previewChange(
@@ -397,6 +403,7 @@ export class ChangeDocumentsController {
   }
 
   @Post('change-reports')
+  @AllowWhenReadOnly()
   @RequirePermission(EXPORT)
   createReport(
     @CurrentTenant() tenant: TenantRequestContext,

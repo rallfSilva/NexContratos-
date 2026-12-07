@@ -2,9 +2,10 @@ export const TENANT_STATUS: Record<
   string,
   { label: string; tone: 'ok' | 'info' | 'warn' | 'critical' }
 > = {
+  implementation: { label: 'Em implantação', tone: 'info' },
+  trial: { label: 'Em avaliação', tone: 'info' },
   active: { label: 'Ativo', tone: 'ok' },
-  trial: { label: 'Em teste', tone: 'info' },
-  suspended: { label: 'Suspenso', tone: 'warn' },
+  suspended: { label: 'Suspenso (somente leitura)', tone: 'warn' },
   terminated: { label: 'Encerrado', tone: 'critical' },
 };
 

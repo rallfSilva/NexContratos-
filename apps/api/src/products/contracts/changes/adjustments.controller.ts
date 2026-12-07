@@ -33,7 +33,11 @@ import {
 } from '@nexmind/contracts';
 import { type Transaction, sql } from '@nexmind/database';
 import type { Response } from 'express';
-import { RequireModule, RequirePermission } from '../../../common/policy/access-policy.decorators';
+import {
+  RequireModule,
+  RequirePermission,
+  AllowWhenReadOnly,
+} from '../../../common/policy/access-policy.decorators';
 import { fieldError, isUniqueViolation } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody } from '../../../common/validation/zod';
@@ -391,6 +395,7 @@ export class PriceAdjustmentsController {
 
   /** Simula o cálculo sem gravar. */
   @Post('contract-changes/:id/price-adjustment/simulate')
+  @AllowWhenReadOnly()
   @RequirePermission(CHANGE_READ)
   simulate(
     @CurrentTenant() tenant: TenantRequestContext,

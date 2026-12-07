@@ -1,7 +1,10 @@
 import { Badge, Card, CardHeader, PageHeader, Table, Td, Th } from '@nexmind/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Flash } from '@/components/flash';
 import { ApiError, api } from '@/lib/api';
+import { getPlatformUser } from '@/lib/platform';
+import { type TenantLifecycle, TenantLifecycleCards } from './lifecycle';
 import {
   formatBytes,
   formatDate,
@@ -10,7 +13,7 @@ import {
   TENANT_STATUS,
 } from '@/lib/format';
 
-interface TenantDetail {
+interface TenantDetail extends Omit<TenantLifecycle, 'subscriptions'> {
   id: string;
   slug: string;
   name: string;
@@ -42,8 +45,20 @@ const SOURCE: Record<string, string> = {
   trial: 'Teste',
 };
 
-export default async function TenantDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+const FLASH: Record<string, string> = {
+  criado: 'Cliente cadastrado. O administrador do órgão recebeu o convite.',
+  atualizado: 'Dados atualizados.',
+  situacao: 'Situação alterada.',
+};
+
+export default async function TenantDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ ok?: string; erro?: string }>;
+}) {
+  const [{ id }, sp, user] = await Promise.all([params, searchParams, getPlatformUser()]);
   const t = await api<TenantDetail>(`/v1/platform/tenants/${id}`).catch((error: unknown) => {
     if (error instanceof ApiError && [404, 422].includes(error.problem.status)) notFound();
     throw error;
@@ -68,6 +83,9 @@ export default async function TenantDetailPage({ params }: { params: Promise<{ i
           </div>
         }
       />
+
+      <Flash ok={sp.ok} erro={sp.erro} messages={FLASH} />
+      <TenantLifecycleCards t={t} user={user} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>

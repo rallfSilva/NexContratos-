@@ -2,10 +2,15 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { ProblemException } from '../../common/problem/problem.exception';
-import { IS_PUBLIC, NO_TENANT } from '../../common/policy/access-policy.decorators';
+import {
+  ALLOW_READ_ONLY_TENANT,
+  IS_PUBLIC,
+  NO_TENANT,
+} from '../../common/policy/access-policy.decorators';
 import { IdentityService } from './identity.service';
 
 export const TENANT_HEADER = 'x-tenant';
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
  * Escolhe o órgão da requisição. O cabeçalho X-Tenant (slug) é só uma PREFERÊNCIA entre os
@@ -51,12 +56,25 @@ export class TenancyGuard implements CanActivate {
     }
     if (!membership) throw new ProblemException('tenantForbidden');
 
+    // Órgão suspenso (fase 14): consulta liberada, nenhuma gravação. A suspensão nunca apaga dados.
+    if (
+      membership.tenantStatus === 'suspended' &&
+      !READ_METHODS.has(req.method) &&
+      !this.reflector.getAllAndOverride<boolean>(ALLOW_READ_ONLY_TENANT, targets)
+    ) {
+      throw new ProblemException(
+        'tenantReadOnly',
+        'O acesso deste órgão está suspenso: é possível consultar, mas não alterar dados.',
+      );
+    }
+
     req.tenant = {
       userId: identity.userId,
       tenantId: membership.tenantId,
       tenantSlug: membership.tenantSlug,
       tenantName: membership.tenantName,
       membershipId: membership.membershipId,
+      tenantStatus: membership.tenantStatus,
       correlationId: typeof req.id === 'string' ? req.id : undefined,
       ip: req.ip,
       userAgent: req.headers['user-agent']?.slice(0, 500),

@@ -19,6 +19,8 @@ export interface TenantRequestContext {
   tenantSlug: string;
   tenantName: string;
   membershipId: string;
+  /** Situação do órgão na requisição (`suspended`: somente leitura). */
+  tenantStatus?: string | undefined;
   correlationId: string | undefined;
   ip: string | undefined;
   userAgent: string | undefined;

@@ -7,6 +7,8 @@ export interface ResolvedMembership {
   tenantId: string;
   tenantSlug: string;
   tenantName: string;
+  /** Situação do órgão: `suspended` entra só para consultar (fase 14). */
+  tenantStatus: string;
 }
 
 export interface ResolvedIdentity {
@@ -43,6 +45,7 @@ export class IdentityService {
       tenant_slug: string | null;
       tenant_name: string | null;
       membership_id: string | null;
+      tenant_status: string | null;
     }>('select * from core.resolve_identity($1)', [subject]);
 
     const first = rows[0];
@@ -58,6 +61,7 @@ export class IdentityService {
           tenantId: r.tenant_id as string,
           tenantSlug: r.tenant_slug as string,
           tenantName: r.tenant_name as string,
+          tenantStatus: r.tenant_status as string,
         })),
     };
   }
