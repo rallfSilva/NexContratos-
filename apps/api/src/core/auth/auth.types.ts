@@ -21,6 +21,11 @@ export interface TenantRequestContext {
   membershipId: string;
   /** Situação do órgão na requisição (`suspended`: somente leitura). */
   tenantStatus?: string | undefined;
+  /**
+   * Acesso excepcional de suporte da NexMind (fase 14): só leitura, sem vínculo no órgão. O
+   * `userId` é o do membro da equipe e o `membershipId` é `SUPPORT_MEMBERSHIP_ID`.
+   */
+  support?: { grantId: string; fullName: string; email: string; expiresAt: string } | undefined;
   correlationId: string | undefined;
   ip: string | undefined;
   userAgent: string | undefined;

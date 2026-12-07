@@ -7,6 +7,8 @@ export interface Me {
   tenant: { slug: string; name: string; status?: string; readOnly?: boolean };
   /** Aviso de manutenção publicado pela NexMind para todos os órgãos. */
   maintenanceNotice?: { message: string; level: 'info' | 'warn' } | null;
+  /** Presente quando quem acessa é o suporte NexMind, com aprovação do órgão (só leitura). */
+  support?: { grantId: string; expiresAt: string } | null;
   permissions: string[];
   modules: string[];
 }

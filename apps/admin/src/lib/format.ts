@@ -62,3 +62,22 @@ export const formatDate = (isoDate: string) =>
   new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone: 'UTC' }).format(
     new Date(isoDate),
   );
+
+export const SUPPORT_STATUS: Record<
+  string,
+  { label: string; tone: 'ok' | 'info' | 'warn' | 'critical' | 'neutral' }
+> = {
+  pending: { label: 'Aguardando o órgão', tone: 'info' },
+  approved: { label: 'Aprovado', tone: 'ok' },
+  denied: { label: 'Recusado', tone: 'critical' },
+  revoked: { label: 'Encerrado', tone: 'neutral' },
+  expired: { label: 'Expirado', tone: 'neutral' },
+};
+
+/** Data e hora em Brasília. */
+export const formatDateTime = (iso: string) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(iso));

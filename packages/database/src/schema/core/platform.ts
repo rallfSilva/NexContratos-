@@ -259,6 +259,11 @@ export const platformAuditLogs = core.table(
 );
 
 /** Acesso de suporte a um cliente: motivo, prazo e aprovação obrigatórios. */
+/**
+ * Acesso excepcional de suporte (fase 14, entrega 5): o suporte NexMind pede, o administrador do
+ * órgão aprova ou recusa, e o acesso aprovado é só leitura, por até 4 horas, com registro em
+ * `access_logs`. Revogável pelos dois lados.
+ */
 export const supportAccessGrants = core.table(
   'support_access_grants',
   {
@@ -270,15 +275,33 @@ export const supportAccessGrants = core.table(
       .notNull()
       .references(() => platformUsers.id),
     reason: text().notNull(),
+    status: text().notNull().default('pending'),
+    durationMinutes: integer().notNull().default(60),
+    /** Pedido: janela provisória; aprovado: começa na aprovação e dura `duration_minutes`. */
     startsAt: tstz().notNull(),
     expiresAt: tstz().notNull(),
-    approvedBy: uuid().references(() => platformUsers.id),
+    decidedBy: uuid().references(() => users.id),
+    decidedAt: tstz(),
+    decisionNote: text(),
     revokedAt: tstz(),
+    revokedByKind: text(),
+    revokedBy: uuid(),
     createdAt: tstz().defaultNow().notNull(),
   },
   (t) => [
     check('support_access_grants_window', sql`${t.expiresAt} > ${t.startsAt}`),
     check('support_access_grants_reason', sql`length(trim(${t.reason})) >= 10`),
+    check(
+      'support_access_grants_status_check',
+      sql`${t.status} in ('pending', 'approved', 'denied', 'revoked')`,
+    ),
+    check('support_access_grants_duration_check', sql`${t.durationMinutes} between 15 and 240`),
+    check(
+      'support_access_grants_revoked_check',
+      sql`(${t.status} = 'revoked') = (${t.revokedAt} is not null)
+        and (${t.revokedByKind} is null or ${t.revokedByKind} in ('tenant', 'platform'))`,
+    ),
+    index('support_access_grants_tenant_idx').on(t.tenantId, t.createdAt),
   ],
 );
 

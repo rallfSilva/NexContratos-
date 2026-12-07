@@ -371,3 +371,16 @@ export const platformMaintenanceSchema = z
     reason,
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Entrega 5: acesso excepcional de suporte.
+// ---------------------------------------------------------------------------
+
+export const platformSupportRequestSchema = z
+  .object({
+    tenantId: z.uuid(),
+    reason,
+    /** Até 4 horas, a contar da aprovação pelo administrador do órgão. */
+    durationMinutes: z.number().int().min(15).max(240).default(60),
+  })
+  .strict();

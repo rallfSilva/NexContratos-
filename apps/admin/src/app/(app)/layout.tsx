@@ -26,6 +26,12 @@ const ITEMS: (NavItem & { permission: string })[] = [
   },
   { href: '/nexmind-ai', label: 'NexMind AI', icon: 'sparkles', permission: 'platform:usage:read' },
   { href: '/equipe', label: 'Equipe NexMind', icon: 'users', permission: 'platform:team:manage' },
+  {
+    href: '/suporte',
+    label: 'Acesso de suporte',
+    icon: 'shield',
+    permission: 'platform:support:request',
+  },
   { href: '/saude', label: 'Saúde', icon: 'activity', permission: 'platform:health:read' },
   { href: '/auditoria', label: 'Auditoria', icon: 'shield', permission: 'platform:audit:read' },
   {

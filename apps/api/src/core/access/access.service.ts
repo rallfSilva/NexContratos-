@@ -10,6 +10,12 @@ interface GrantRow extends Record<string, unknown> {
   include_subunits: boolean;
 }
 
+/** Vínculo fictício do acesso de suporte (fase 14): só as permissões de leitura do catálogo. */
+export const SUPPORT_MEMBERSHIP_ID = '00000000-0000-0000-0000-000000000000';
+
+/** Leituras que o suporte nunca recebe (dados pessoais e bancários). */
+const SUPPORT_EXCLUDED = ['core:user:read_sensitive', 'contracts:supplier_bank:read'];
+
 /**
  * RBAC no servidor: permissões e escopos de um vínculo (membership). Sempre dentro da transação
  * com o contexto do órgão, então o RLS já restringe as linhas ao cliente certo.
@@ -22,6 +28,12 @@ export class AccessService {
     membershipId: string,
     permissionCode: string,
   ): Promise<PermissionScope | null> {
+    if (membershipId === SUPPORT_MEMBERSHIP_ID) {
+      const codes = await this.permissionCodes(tx, membershipId);
+      return codes.includes(permissionCode)
+        ? { unrestricted: true, organizationIds: [], unitIds: [] }
+        : null;
+    }
     const { rows } = await tx.execute<GrantRow>(sql`
       select ur.organization_id, ur.organizational_unit_id, ur.include_subunits
       from core.user_roles ur
@@ -76,6 +88,13 @@ export class AccessService {
 
   /** Todas as permissões do vínculo (para o frontend esconder o que o usuário não pode fazer). */
   async permissionCodes(tx: Transaction, membershipId: string): Promise<string[]> {
+    if (membershipId === SUPPORT_MEMBERSHIP_ID) {
+      const { rows } = await tx.execute<{ code: string }>(sql`
+        select code from core.permissions
+        where code like '%:read' and code <> all(${`{${SUPPORT_EXCLUDED.join(',')}}`}::text[])
+        order by code`);
+      return rows.map((r) => r.code);
+    }
     const { rows } = await tx.execute<{ code: string }>(sql`
       select distinct p.code
       from core.user_roles ur

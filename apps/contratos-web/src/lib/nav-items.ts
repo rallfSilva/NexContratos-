@@ -301,6 +301,12 @@ const GROUPS: { label: string; items: Entry[] }[] = [
       },
       { href: '/perfis', label: 'Perfis e permissões', icon: 'key', permission: 'core:role:read' },
       {
+        href: '/acessos-de-suporte',
+        label: 'Acessos de suporte',
+        icon: 'shield',
+        permission: 'core:support_access:approve',
+      },
+      {
         href: '/acessos',
         label: 'Logs de acesso',
         icon: 'activity',

@@ -302,6 +302,20 @@
       "when": 1796657828446,
       "tag": "0042_platform_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796658565268,
+      "tag": "0043_support_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796658567328,
+      "tag": "0044_support_access_drop_platform_approval",
+      "breakpoints": true
     }
   ]
 }

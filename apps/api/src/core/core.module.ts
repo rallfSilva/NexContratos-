@@ -32,6 +32,8 @@ import { PlatformTenantsController } from './platform/platform-tenants.controlle
 import { PlatformPlansController } from './platform/platform-plans.controller';
 import { PlatformOperationsController } from './platform/platform-operations.controller';
 import { PlanUsageController } from './access/plan-usage.controller';
+import { SupportAccessController } from './access/support-access.controller';
+import { PlatformSupportController } from './platform/platform-support.controller';
 import { PlatformSubscriptionsController } from './platform/platform-subscriptions.controller';
 import {
   PlatformAuditController,
@@ -76,6 +78,8 @@ import { TenancyModule } from './tenancy/tenancy.module';
     PlatformPlansController,
     PlatformOperationsController,
     PlanUsageController,
+    SupportAccessController,
+    PlatformSupportController,
     PlatformSubscriptionsController,
     PlatformAuditController,
     SearchController,

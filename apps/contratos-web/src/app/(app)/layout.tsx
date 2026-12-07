@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { auth } from '@/lib/auth';
+import { formatDateTime } from '@/lib/format';
 import { getMe } from '@/lib/me';
 import { navFor } from '@/lib/nav-items';
 import { GlobalSearch } from '@/components/global-search';
@@ -126,7 +127,17 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {me.maintenanceNotice.message}
         </p>
       ) : null}
-      {me.tenant.readOnly ? (
+      {me.support ? (
+        <p
+          role="status"
+          data-testid="support-access-banner"
+          className="mb-4 rounded-lg bg-warn-soft p-3 text-sm text-warn-fg"
+        >
+          Acesso de suporte NexMind: você está vendo os dados de {me.tenant.name} só para leitura,
+          com aprovação do órgão, até {formatDateTime(me.support.expiresAt)}. Cada acesso fica
+          registrado.
+        </p>
+      ) : me.tenant.readOnly ? (
         <p
           role="status"
           data-testid="tenant-read-only"
