@@ -1,7 +1,7 @@
 import { Controller, Get, Param, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { Platform } from '../../common/policy/access-policy.decorators';
+import { Platform, PlatformPermission } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseInput } from '../../common/validation/zod';
 import { PlatformDb } from './platform-db.service';
@@ -13,11 +13,13 @@ const idSchema = z.uuid();
  * Alterações de plano, suspensão e acesso de suporte exigem trilha própria e entram depois.
  */
 @Platform()
+@PlatformPermission('platform:tenants:read')
 @Controller({ path: 'platform', version: '1' })
 export class PlatformController {
   constructor(private readonly db: PlatformDb) {}
 
   @Get('me')
+  @PlatformPermission()
   me(@Req() req: Request) {
     return req.platformUser;
   }

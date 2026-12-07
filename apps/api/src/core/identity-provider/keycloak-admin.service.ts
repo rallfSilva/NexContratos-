@@ -51,15 +51,30 @@ export class KeycloakAdminService implements IdentityProvisioner {
     return id;
   }
 
-  async sendActivation(subject: string): Promise<void> {
+  async sendActivation(subject: string, target: 'tenant' | 'platform' = 'tenant'): Promise<void> {
+    const platform = target === 'platform';
     const params = new URLSearchParams({
-      client_id: this.env.INVITE_CLIENT_ID,
+      client_id: platform ? this.env.PLATFORM_INVITE_CLIENT_ID : this.env.INVITE_CLIENT_ID,
       lifespan: '259200',
     });
-    if (this.env.INVITE_REDIRECT_URL) params.set('redirect_uri', this.env.INVITE_REDIRECT_URL);
+    const redirect = platform
+      ? this.env.PLATFORM_INVITE_REDIRECT_URL
+      : this.env.INVITE_REDIRECT_URL;
+    if (redirect) params.set('redirect_uri', redirect);
     await this.call(`/users/${encodeURIComponent(subject)}/execute-actions-email?${params}`, {
       method: 'PUT',
       body: JSON.stringify(['VERIFY_EMAIL', 'UPDATE_PASSWORD']),
+    });
+  }
+
+  async requireMfa(subject: string): Promise<void> {
+    const role = (await (await this.call('/roles/mfa-required')).json()) as {
+      id: string;
+      name: string;
+    };
+    await this.call(`/users/${encodeURIComponent(subject)}/role-mappings/realm`, {
+      method: 'POST',
+      body: JSON.stringify([{ id: role.id, name: role.name }]),
     });
   }
 

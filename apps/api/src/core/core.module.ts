@@ -27,6 +27,11 @@ import { PlatformController } from './platform/platform.controller';
 import { PlatformIntegrationsController } from './platform/platform-integrations.controller';
 import { PlatformAiController } from './platform/platform-ai.controller';
 import { PlatformDb } from './platform/platform-db.service';
+import { PlatformAuditService } from './platform/platform-audit.service';
+import {
+  PlatformAuditController,
+  PlatformTeamController,
+} from './platform/platform-team.controller';
 import { PlatformGuard } from './platform/platform.guard';
 import { MeController } from './me/me.controller';
 import { RolesController } from './roles/roles.controller';
@@ -61,6 +66,8 @@ import { TenancyModule } from './tenancy/tenancy.module';
     PlatformController,
     PlatformIntegrationsController,
     PlatformAiController,
+    PlatformTeamController,
+    PlatformAuditController,
     SearchController,
     DashboardController,
   ],
@@ -73,6 +80,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
     UsersService,
     { provide: IDENTITY_PROVISIONER, useClass: KeycloakAdminService },
     PlatformDb,
+    PlatformAuditService,
     AccessLogService,
     OutboxService,
     { provide: APP_FILTER, useClass: ProblemFilter },

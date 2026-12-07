@@ -1,3 +1,4 @@
+import type { PlatformPermissionCode } from '@nexmind/contracts';
 import { applyDecorators, SetMetadata } from '@nestjs/common';
 
 export const IS_PUBLIC = 'nexmind:public';
@@ -6,6 +7,7 @@ export const ANY_MEMBER = 'nexmind:any-member';
 export const REQUIRED_PERMISSIONS = 'nexmind:permissions';
 export const REQUIRED_MODULE = 'nexmind:module';
 export const IS_PLATFORM = 'nexmind:platform';
+export const PLATFORM_PERMISSIONS_KEY = 'nexmind:platform-permissions';
 
 /** Rota sem autenticação (ex.: health checks). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -31,3 +33,11 @@ export const RequireModule = (moduleCode: string) => SetMetadata(REQUIRED_MODULE
  */
 export const Platform = () =>
   applyDecorators(SetMetadata(IS_PLATFORM, true), SetMetadata(NO_TENANT, true));
+
+/**
+ * Permissões da equipe NexMind exigidas por uma rota `@Platform()` (todas). Na classe vale como
+ * padrão; no método, substitui. Sem nenhuma declaração, a rota é negada. `@PlatformPermission()`
+ * vazio libera para qualquer membro ativo da equipe (ex.: "quem sou eu").
+ */
+export const PlatformPermission = (...codes: PlatformPermissionCode[]) =>
+  SetMetadata(PLATFORM_PERMISSIONS_KEY, codes);

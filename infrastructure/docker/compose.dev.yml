@@ -187,6 +187,9 @@ services:
       NODE_ENV: production
       # Ambiente de desenvolvimento: publica /docs, /docs-json e /openapi.json mesmo com a imagem de produção.
       API_DOCS_ENABLED: ${API_DOCS_ENABLED:-true}
+      # Painel NexMind: o E2E de desenvolvimento entra com o suporte fictício, sem OTP. Em produção
+      # o segundo fator da equipe é obrigatório (padrão com NODE_ENV=production).
+      PLATFORM_MFA_REQUIRED: ${PLATFORM_MFA_REQUIRED:-false}
       API_PORT: 3333
       API_CORS_ORIGINS: http://localhost:3000,http://localhost:3001
       DATABASE_URL: postgres://nexmind_app:${DB_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}

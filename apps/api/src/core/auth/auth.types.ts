@@ -1,3 +1,5 @@
+import type { PlatformPermission, PlatformRole } from '../platform/platform-permissions';
+
 /** Identidade autenticada, extraída do token validado. */
 export interface AuthIdentity {
   subject: string;
@@ -6,6 +8,8 @@ export interface AuthIdentity {
   emailVerified: boolean;
   name: string | undefined;
   clientId: string | undefined;
+  /** Métodos de autenticação da sessão (claim `amr`, ex.: `pwd`, `otp`). */
+  amr: string[];
 }
 
 /** Órgão (cliente) escolhido na requisição, a partir de um vínculo ativo validado no banco. */
@@ -31,7 +35,8 @@ export interface PlatformIdentity {
   id: string;
   email: string;
   fullName: string;
-  role: 'platform_superadmin' | 'platform_support' | 'platform_billing';
+  role: PlatformRole;
+  permissions: readonly PlatformPermission[];
 }
 
 declare global {

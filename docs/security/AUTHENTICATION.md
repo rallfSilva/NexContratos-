@@ -34,10 +34,13 @@ Fluxo de navegador `nexmind-browser`: usuário e senha, depois OTP **somente** p
 
 ## Painel NexMind (equipe da plataforma)
 
-- Identidade **separada**: `core.platform_users` (papéis `platform_superadmin`, `platform_support`, `platform_billing`), nunca `core.users`. O decorator `@Platform()` marca as rotas `/v1/platform/*`; o `PlatformGuard` confere o `sub` do token contra a equipe ativa.
+- Identidade **separada**: `core.platform_users` (papéis `platform_superadmin`, `platform_operations`, `platform_commercial`, `platform_support`), nunca `core.users`. O decorator `@Platform()` marca as rotas `/v1/platform/*`; o `PlatformGuard` confere o `sub` do token contra a equipe ativa e as permissões declaradas com `@PlatformPermission(...)` (ver `PERMISSIONS_MATRIX.md`, seção 5).
+- **Segundo fator obrigatório (fase 14)**: o guard recusa token sem `otp` na claim `amr` (`mfa-required`). O realm emite `amr` no cliente `admin` pelo mapeador `oidc-amr-mapper`, com as referências `pwd` (senha) e `otp` (TOTP) configuradas nas execuções do fluxo `nexmind-browser`. Ligado por padrão em produção; `PLATFORM_MFA_REQUIRED=false` desliga (desenvolvimento e E2E). Quem é convidado para a equipe recebe o papel de realm `mfa-required`.
+- **Limite de requisições**: `PLATFORM_RATE_LIMIT_PER_MINUTE` (padrão 300) por membro, em memória de cada instância da API.
 - Quem é de um órgão cliente recebe 403 nessas rotas; quem é da equipe NexMind recebe 403 (`identity-unknown`) nas rotas dos clientes.
 - Banco: conexão própria com o papel `nexmind_platform` (`DATABASE_PLATFORM_URL`), que lê clientes, assinaturas, módulos, limites e uso, e **não tem permissão** nas tabelas de negócio (testado no banco).
-- Nesta fase o painel é **somente leitura**: `GET /v1/platform/{me,summary,tenants,tenants/:id,plans}`. Suspender cliente, trocar plano e acesso de suporte exigem trilha de auditoria própria da plataforma e ficam para a próxima etapa.
+- Trilha própria (fase 14): `core.platform_audit_logs`, encadeada por hash e só de inserção, gravada pela função `core.platform_audit_record` na mesma transação da mudança. Consulta em `GET /v1/platform/audit` e conferência em `GET /v1/platform/audit/verify`.
+- Equipe: `GET/POST /v1/platform/team`, `POST /:id/role`, `POST /:id/deactivate`, `POST /:id/reactivate`, sempre com motivo. Ninguém desativa a si mesmo, e a equipe nunca fica sem superadmin ativo.
 
 ## Convites e ativação de contas (fase 03)
 

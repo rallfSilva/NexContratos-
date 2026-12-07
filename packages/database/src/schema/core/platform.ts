@@ -143,7 +143,10 @@ export const auditLogs = core.table(
   },
   (t) => [
     unique('audit_logs_tenant_sequence_key').on(t.tenantId, t.sequence),
-    check('audit_logs_actor_type_check', sql`${t.actorType} in ('user', 'support', 'system')`),
+    check(
+      'audit_logs_actor_type_check',
+      sql`${t.actorType} in ('user', 'support', 'system', 'platform')`,
+    ),
     index('audit_logs_entity_idx').on(t.tenantId, t.entityType, t.entityId),
     index('audit_logs_occurred_idx').on(t.tenantId, t.occurredAt),
   ],
@@ -207,15 +210,51 @@ export const platformUsers = core.table(
     fullName: text().notNull(),
     role: text().notNull(),
     isActive: boolean().notNull().default(true),
+    deactivatedAt: tstz(),
     createdAt: tstz().defaultNow().notNull(),
     updatedAt: tstz().defaultNow().notNull(),
+    createdBy: uuid(),
+    updatedBy: uuid(),
   },
   (t) => [
     unique('platform_users_keycloak_subject_key').on(t.keycloakSubject),
+    unique('platform_users_email_key').on(t.email),
     check(
       'platform_users_role_check',
-      sql`${t.role} in ('platform_superadmin', 'platform_support', 'platform_billing')`,
+      sql`${t.role} in ('platform_superadmin', 'platform_operations', 'platform_commercial', 'platform_support')`,
     ),
+  ],
+);
+
+/**
+ * Trilha da equipe NexMind (fase 14): uma cadeia de hashes única para a plataforma, só de
+ * inserção. Ações sobre um órgão também entram na trilha do órgão (`actor_type = 'platform'`).
+ * Gravada só pela função `core.platform_audit_record`.
+ */
+export const platformAuditLogs = core.table(
+  'platform_audit_logs',
+  {
+    id: pk(),
+    sequence: bigint({ mode: 'number' }).notNull(),
+    occurredAt: tstz().defaultNow().notNull(),
+    platformUserId: uuid().references(() => platformUsers.id),
+    tenantId: uuid().references(() => tenants.id),
+    action: text().notNull(),
+    entityType: text().notNull(),
+    entityId: text(),
+    beforeData: jsonb(),
+    afterData: jsonb(),
+    reason: text(),
+    ip: inet(),
+    userAgent: text(),
+    correlationId: text(),
+    prevHash: bytea(),
+    hash: bytea(),
+  },
+  (t) => [
+    unique('platform_audit_logs_sequence_key').on(t.sequence),
+    index('platform_audit_logs_tenant_idx').on(t.tenantId, t.occurredAt),
+    index('platform_audit_logs_entity_idx').on(t.entityType, t.entityId),
   ],
 );
 
