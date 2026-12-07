@@ -117,6 +117,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </>
       }
     >
+      {me.maintenanceNotice ? (
+        <p
+          role="status"
+          data-testid="maintenance-notice"
+          className={`mb-4 rounded-lg p-3 text-sm ${me.maintenanceNotice.level === 'warn' ? 'bg-warn-soft text-warn-fg' : 'bg-info-soft text-info-fg'}`}
+        >
+          {me.maintenanceNotice.message}
+        </p>
+      ) : null}
       {me.tenant.readOnly ? (
         <p
           role="status"

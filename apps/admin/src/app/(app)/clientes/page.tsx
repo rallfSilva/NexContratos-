@@ -4,6 +4,9 @@ import { api } from '@/lib/api';
 import { SPHERE, SUBSCRIPTION_STATUS, TENANT_STATUS } from '@/lib/format';
 import { can, getPlatformUser } from '@/lib/platform';
 
+/** Download do CSV (rota que repassa a resposta da API). */
+const exportHref = (kind: string) => `/exportar/${kind}`;
+
 export const metadata = { title: 'Clientes · Painel NexMind' };
 
 interface TenantRow {
@@ -34,11 +37,16 @@ export default async function TenantsPage({
         title="Clientes"
         description="Órgãos contratantes da plataforma, com plano e módulos ativos."
         action={
-          can(user, 'platform:tenants:manage') ? (
-            <Link href="/clientes/novo" className={buttonClass()}>
-              Novo cliente
-            </Link>
-          ) : undefined
+          <div className="flex gap-2">
+            <a href={exportHref('clientes')} download className={buttonClass('secondary')}>
+              Exportar CSV
+            </a>
+            {can(user, 'platform:tenants:manage') ? (
+              <Link href="/clientes/novo" className={buttonClass()}>
+                Novo cliente
+              </Link>
+            ) : null}
+          </div>
         }
       />
       <nav aria-label="Filtrar por situação" className="mb-4 flex flex-wrap gap-2 text-sm">

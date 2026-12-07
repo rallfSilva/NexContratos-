@@ -1,5 +1,10 @@
 import type { Readable } from 'node:stream';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  GetObjectCommand,
+  HeadBucketCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { Inject, Injectable } from '@nestjs/common';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -10,6 +15,8 @@ export interface ObjectStorage {
   readonly bucket: string;
   put(key: string, body: Buffer, contentType: string): Promise<void>;
   get(key: string): Promise<Readable>;
+  /** Saúde do Painel NexMind: confere se o bucket responde. `false` sem configuração. */
+  ping?(): Promise<boolean>;
 }
 
 export const OBJECT_STORAGE = Symbol('OBJECT_STORAGE');
@@ -41,6 +48,12 @@ export class S3ObjectStorage implements ObjectStorage {
   async get(key: string): Promise<Readable> {
     const out = await this.require().send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
     return out.Body as Readable;
+  }
+
+  async ping(): Promise<boolean> {
+    if (!this.client) return false;
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+    return true;
   }
 
   private require(): S3Client {

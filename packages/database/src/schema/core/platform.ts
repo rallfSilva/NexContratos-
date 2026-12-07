@@ -281,3 +281,18 @@ export const supportAccessGrants = core.table(
     check('support_access_grants_reason', sql`length(trim(${t.reason})) >= 10`),
   ],
 );
+
+/**
+ * Configurações globais do Painel NexMind (fase 14). Por ora só o aviso de manutenção, que o app
+ * do órgão mostra a todos. Segredos, SMTP e marca continuam em variáveis de ambiente.
+ */
+export const platformSettings = core.table(
+  'platform_settings',
+  {
+    key: text().primaryKey(),
+    value: jsonb().notNull(),
+    updatedAt: tstz().defaultNow().notNull(),
+    updatedBy: uuid(),
+  },
+  (t) => [check('platform_settings_key_check', sql`${t.key} in ('maintenance_notice')`)],
+);

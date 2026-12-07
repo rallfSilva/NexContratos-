@@ -5,6 +5,8 @@ import { api } from './api';
 export interface Me {
   user: { id: string; email: string | null; name: string | null };
   tenant: { slug: string; name: string; status?: string; readOnly?: boolean };
+  /** Aviso de manutenção publicado pela NexMind para todos os órgãos. */
+  maintenanceNotice?: { message: string; level: 'info' | 'warn' } | null;
   permissions: string[];
   modules: string[];
 }

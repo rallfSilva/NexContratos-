@@ -48,6 +48,10 @@ export class MeController {
         select pm.code from core.product_modules pm
         where core.module_enabled(pm.code) order by pm.code
       `);
+      // Aviso de manutenção da NexMind (Painel NexMind, fase 14), igual para todos os órgãos.
+      const { rows: notice } = await tx.execute<{ value: { message: string; level: string } }>(
+        sql`select value from core.platform_settings where key = 'maintenance_notice'`,
+      );
       return {
         user: { id: tenant.userId, email: auth.email ?? null, name: auth.name ?? null },
         tenant: {
@@ -58,6 +62,7 @@ export class MeController {
         },
         permissions,
         modules: rows.map((r) => r.code),
+        maintenanceNotice: notice[0]?.value ?? null,
       };
     });
   }

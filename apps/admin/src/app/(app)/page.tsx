@@ -1,7 +1,16 @@
 import { Badge, Card, CardHeader, PageHeader, Stat } from '@nexmind/ui';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { formatCents, formatDate, SUBSCRIPTION_STATUS, TENANT_STATUS } from '@/lib/format';
+import {
+  formatBytes,
+  formatCents,
+  formatDate,
+  SUBSCRIPTION_STATUS,
+  TENANT_STATUS,
+} from '@/lib/format';
+
+/** Download do CSV (rota que repassa a resposta da API). */
+const exportHref = (kind: string) => `/exportar/${kind}`;
 
 export const metadata = { title: 'Resumo · Painel NexMind' };
 
@@ -9,6 +18,18 @@ interface Summary {
   totalTenants: number;
   tenantsByStatus: Record<string, number>;
   subscriptionsByStatus: Record<string, number>;
+  expiringIn60Days: number;
+  overdueInvoices: number;
+  pricesVisible: boolean;
+  contractedMonthlyCents: number | null;
+  receivedThisMonthCents: number | null;
+  usage: {
+    activeUsers: number;
+    storageBytes: number;
+    aiCostCents: number;
+    updatedAt: string;
+  } | null;
+  tenantsOver80Percent: number;
 }
 
 interface Attention {
@@ -46,9 +67,48 @@ export default async function SummaryPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Clientes" value={s.totalTenants} />
         <Stat label="Ativos" value={s.tenantsByStatus.active ?? 0} />
-        <Stat label="Em teste" value={s.tenantsByStatus.trial ?? 0} />
+        <Stat
+          label="Em implantação ou avaliação"
+          value={(s.tenantsByStatus.implementation ?? 0) + (s.tenantsByStatus.trial ?? 0)}
+        />
         <Stat label="Suspensos" value={s.tenantsByStatus.suspended ?? 0} />
+        <Stat label="Vigências nos próximos 60 dias" value={s.expiringIn60Days} />
+        <Stat label="Notas fiscais em atraso" value={s.overdueInvoices} />
+        <Stat label="Clientes acima de 80% de um limite" value={s.tenantsOver80Percent} />
+        {s.pricesVisible ? (
+          <Stat label="Valor mensal contratado" value={formatCents(s.contractedMonthlyCents)} />
+        ) : null}
+        {s.pricesVisible ? (
+          <Stat label="Recebido no mês (NFs pagas)" value={formatCents(s.receivedThisMonthCents)} />
+        ) : null}
+        <Stat label="Usuários ativos" value={s.usage ? s.usage.activeUsers : 'Sem dados'} />
+        <Stat
+          label="Armazenamento usado"
+          value={s.usage ? formatBytes(s.usage.storageBytes) : 'Sem dados'}
+        />
+        <Stat
+          label="Custo do NexMind AI no mês"
+          value={s.usage ? formatCents(s.usage.aiCostCents) : 'Sem dados'}
+        />
       </div>
+      <p className="mt-2 text-xs text-fg-muted">
+        {s.usage
+          ? `Consumo medido pela rotina diária em ${new Date(s.usage.updatedAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.`
+          : 'O consumo é medido pela rotina diária do worker; ainda não há medição neste mês.'}{' '}
+        Exportar:{' '}
+        <a className="text-heading underline" href={exportHref('clientes')} download>
+          clientes
+        </a>
+        ,{' '}
+        <a className="text-heading underline" href={exportHref('assinaturas')} download>
+          assinaturas
+        </a>
+        ,{' '}
+        <a className="text-heading underline" href={exportHref('consumo')} download>
+          consumo
+        </a>{' '}
+        (CSV).
+      </p>
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="Clientes por situação" />

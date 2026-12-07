@@ -64,5 +64,24 @@ describe('avisos de limite contratado', () => {
       [sul],
     );
     expect(deliveries.rows).toEqual([{ milestone: 202612100 }]);
+    // A mesma rotina grava o consumo do mês para o Painel NexMind.
+    const usage = await su.query<{ counter_code: string; value: string }>(
+      `select counter_code, value from core.usage_counters
+       where tenant_id = $1 and period = '2026-12-01' order by counter_code`,
+      [sul],
+    );
+    expect(usage.rows.map((r) => r.counter_code)).toEqual([
+      'ai_cost_cents',
+      'ai_requests',
+      'contracts',
+      'files',
+      'storage_bytes',
+      'users_active',
+      'users_invited',
+      'users_logged_in',
+    ]);
+    expect(
+      Number(usage.rows.find((r) => r.counter_code === 'users_active')!.value),
+    ).toBeGreaterThan(0);
   });
 });

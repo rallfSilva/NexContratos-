@@ -26,23 +26,6 @@ export class PlatformController {
     return req.platformUser;
   }
 
-  @Get('summary')
-  async summary() {
-    const [tenants, subscriptions] = await Promise.all([
-      this.db.query<{ status: string; n: number }>(
-        'select status, count(*)::int as n from core.tenants group by status',
-      ),
-      this.db.query<{ status: string; n: number }>(
-        'select status, count(*)::int as n from core.subscriptions group by status',
-      ),
-    ]);
-    return {
-      tenantsByStatus: Object.fromEntries(tenants.map((r) => [r.status, r.n])),
-      subscriptionsByStatus: Object.fromEntries(subscriptions.map((r) => [r.status, r.n])),
-      totalTenants: tenants.reduce((sum, r) => sum + r.n, 0),
-    };
-  }
-
   @Get('tenants')
   async tenants() {
     const rows = await this.db.query<{

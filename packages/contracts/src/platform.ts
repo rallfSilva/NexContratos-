@@ -353,3 +353,21 @@ export const platformLimitSchema = z
     reason,
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Entrega 4: configurações globais.
+// ---------------------------------------------------------------------------
+
+export const platformMaintenanceSchema = z
+  .object({
+    /** Nulo ou vazio tira o aviso. */
+    message: z
+      .string()
+      .trim()
+      .max(500)
+      .transform((v) => (v === '' ? null : v))
+      .nullable(),
+    level: z.enum(['info', 'warn']).default('info'),
+    reason,
+  })
+  .strict();

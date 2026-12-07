@@ -47,6 +47,16 @@ const LIMIT_NAME: Record<string, string> = {
   ai_monthly_cents: 'NexMind AI no mês',
 };
 
+const USAGE_COLUMNS: [string, string][] = [
+  ['users_active', 'Usuários ativos'],
+  ['users_logged_in', 'Entraram no mês'],
+  ['contracts', 'Contratos'],
+  ['files', 'Arquivos'],
+  ['storage_bytes', 'Armazenamento'],
+  ['ai_requests', 'Pedidos à IA'],
+  ['ai_cost_cents', 'Custo da IA'],
+];
+
 function amount(code: string, n: number): string {
   if (code === 'storage_bytes') return formatBytes(n);
   if (code === 'ai_monthly_cents') return formatCents(n);
@@ -87,12 +97,15 @@ export default async function TenantDetailPage({
     throw error;
   });
   const status = TENANT_STATUS[t.status] ?? { label: t.status, tone: 'neutral' as const };
-  const [subscription, plans] = await Promise.all([
+  const [subscription, plans, usage] = await Promise.all([
     api<SubscriptionView>(`/v1/platform/tenants/${id}/subscription`),
     api<{
       items: { code: string; name: string; isActive: boolean }[];
       modules: { code: string; name: string }[];
     }>('/v1/platform/plans'),
+    api<{ months: { period: string; counters: Record<string, number> }[] }>(
+      `/v1/platform/tenants/${id}/usage`,
+    ),
   ]);
 
   return (
@@ -149,18 +162,43 @@ export default async function TenantDetailPage({
       </Card>
 
       <Card>
-        <CardHeader title="Uso" description="Medição mais recente de cada contador." />
-        {t.usage.length === 0 ? (
-          <p className="p-5 text-sm text-fg-muted">Sem medições ainda.</p>
+        <CardHeader
+          title="Consumo mês a mês"
+          description="Medido pela rotina diária do worker. Só números, sem conteúdo do órgão."
+        />
+        {usage.months.length === 0 ? (
+          <p className="p-5 text-sm text-fg-muted">Sem dados ainda.</p>
         ) : (
-          <ul className="space-y-1 p-5 text-sm">
-            {t.usage.map((u) => (
-              <li key={u.counter} className="flex justify-between">
-                <span>{u.counter}</span>
-                <span className="tabular-nums">{u.value.toLocaleString('pt-BR')}</span>
-              </li>
-            ))}
-          </ul>
+          <Table>
+            <caption className="sr-only">Consumo mensal</caption>
+            <thead>
+              <tr>
+                <Th>Mês</Th>
+                {USAGE_COLUMNS.map(([, label]) => (
+                  <Th key={label}>{label}</Th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {usage.months.map((m) => (
+                <tr key={m.period}>
+                  <Td>
+                    {m.period.slice(5, 7)}/{m.period.slice(0, 4)}
+                  </Td>
+                  {USAGE_COLUMNS.map(([code]) => (
+                    <Td key={code} className="tabular-nums">
+                      {m.counters[code] === undefined
+                        ? '—'
+                        : amount(
+                            code === 'ai_cost_cents' ? 'ai_monthly_cents' : code,
+                            m.counters[code],
+                          )}
+                    </Td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </Table>
         )}
       </Card>
 
