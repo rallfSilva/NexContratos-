@@ -59,7 +59,7 @@ describe('resumo, consumo e exportações (fase 14, entrega 4)', () => {
       .get('/v1/platform/exports/clientes.csv')
       .expect(200);
     expect(tenants.headers['content-type']).toMatch(/text\/csv/);
-    expect(tenants.text.startsWith('﻿Cliente;Endereço;')).toBe(true);
+    expect(tenants.text.startsWith('\uFEFFCliente;Endereço;')).toBe(true);
     expect(tenants.text).toContain('exemplo-sul');
     const subs = await (await h.as(SUPPORT)).get('/v1/platform/exports/assinaturas').expect(200);
     expect(subs.text).toContain('restrito');
@@ -74,7 +74,7 @@ describe('resumo, consumo e exportações (fase 14, entrega 4)', () => {
 
   it('escapa aspas, ponto e vírgula e quebras de linha', () => {
     expect(toCsv(['a'], [['x;y'], ['diz "oi"'], [null]])).toBe(
-      '﻿a\r\n"x;y"\r\n"diz ""oi"""\r\n\r\n',
+      '\uFEFFa\r\n"x;y"\r\n"diz ""oi"""\r\n\r\n',
     );
   });
 });
