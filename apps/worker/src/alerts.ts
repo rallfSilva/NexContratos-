@@ -5,6 +5,7 @@ import { runDocumentAlerts } from './document-alerts.js';
 import { runWorkflowAlerts } from './workflow-alerts.js';
 import { runFinanceAlerts } from './finance-alerts.js';
 import { runInspectionAlerts } from './inspection-alerts.js';
+import { runLimitAlerts } from './limit-alerts.js';
 import { runPriceRegistrationAlerts } from './pr-alerts.js';
 
 /**
@@ -254,7 +255,10 @@ export async function deliver(
       | 'pr_contract_mismatch'
       | 'document_expiry'
       | 'workflow_task_overdue'
-      | 'workflow_escalation';
+      | 'workflow_escalation'
+      | 'plan_limit_users'
+      | 'plan_limit_storage_bytes'
+      | 'plan_limit_ai_monthly_cents';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -358,6 +362,25 @@ export async function runTenantAlerts(
         [tenantId, now.toISOString()],
       );
       result.expiredAccessions = expired.rows[0]?.n ?? 0;
+    }
+    // Plano (fase 14): grava o consumo do mês e avisa a administração do órgão a 80% e 100% dos
+    // limites contratados, com qualquer plano.
+    {
+      const settings = await readSettings(client);
+      const tz = await client.query<{ today: string }>(
+        `select (($1::timestamptz) at time zone coalesce(
+                   (select timezone from core.tenants where id = $2), 'America/Sao_Paulo'))::date::text
+                as today`,
+        [now.toISOString(), tenantId],
+      );
+      // Consumo do mês (usuários, contratos, arquivos, armazenamento e IA) para o painel.
+      await client.query('select core.record_usage($1, $2::date)', [tenantId, tz.rows[0]!.today]);
+      const r = await runLimitAlerts(client, tenantId, tz.rows[0]!.today, {
+        email: settings.email,
+        appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
     }
     if (modules?.alerts !== true && modules?.inspection !== true && modules?.finance !== true) {
       await client.query('commit');

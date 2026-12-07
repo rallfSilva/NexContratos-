@@ -1,6 +1,6 @@
 import { Badge, Button, Card, CardHeader, EmptyState, inputClass, PageHeader } from '@nexmind/ui';
 import { api } from '@/lib/api';
-import { getPlatformUser } from '@/lib/platform';
+import { can, getPlatformUser } from '@/lib/platform';
 import { addExchangeRate, addPrice, blockTenant, unblockTenant } from './actions';
 
 export const metadata = { title: 'NexMind AI · Painel NexMind' };
@@ -64,7 +64,7 @@ export default async function AiPlatformPage({
     api<Overview>('/v1/platform/ai'),
     api<Prices>('/v1/platform/ai/prices'),
   ]);
-  const manage = user.role === 'platform_superadmin';
+  const manage = can(user, 'platform:ai:manage');
   const { providers } = overview;
   return (
     <>

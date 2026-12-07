@@ -1,6 +1,6 @@
 import { Badge, Button, Card, CardHeader, EmptyState, inputClass, PageHeader } from '@nexmind/ui';
 import { api } from '@/lib/api';
-import { getPlatformUser } from '@/lib/platform';
+import { can, getPlatformUser } from '@/lib/platform';
 import { enableProduction, revokeProduction } from './actions';
 
 export const metadata = { title: 'Integração PNCP · Painel NexMind' };
@@ -48,7 +48,7 @@ export default async function PncpIntegrationsPage({
     getPlatformUser(),
     api<{ items: PncpTenant[] }>('/v1/platform/integrations/pncp'),
   ]);
-  const release = user.role === 'platform_superadmin' || user.role === 'platform_support';
+  const release = can(user, 'platform:integrations:manage');
   return (
     <>
       <PageHeader

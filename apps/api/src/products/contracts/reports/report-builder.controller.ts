@@ -44,7 +44,10 @@ import {
 import { reportToCsv, reportToXlsx } from '@nexmind/shared/spreadsheet';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { RequirePermission } from '../../../common/policy/access-policy.decorators';
+import {
+  RequirePermission,
+  AllowWhenReadOnly,
+} from '../../../common/policy/access-policy.decorators';
 import { fieldError } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../../common/validation/zod';
@@ -167,6 +170,7 @@ export class ReportBuilderController {
 
   /** Prévia das primeiras linhas, com o alcance de quem monta. */
   @Post('report-builder/preview')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequirePermission(REPORT_BUILD)
   preview(
@@ -189,6 +193,7 @@ export class ReportBuilderController {
 
   /** XLSX ou CSV do construtor, na hora. */
   @Post('report-builder/export')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequirePermission(REPORT_BUILD)
   async export(
@@ -355,6 +360,7 @@ export class ReportBuilderController {
 
   /** Roda um modelo do construtor (prévia com o alcance de quem roda). */
   @Post('report-templates/:id/run')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequirePermission(REPORT_READ)
   runTemplate(

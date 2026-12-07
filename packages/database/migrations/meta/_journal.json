@@ -267,6 +267,55 @@
       "when": 1796595105747,
       "tag": "0037_ai_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796654436151,
+      "tag": "0038_platform_admin",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796655283126,
+      "tag": "0039_tenant_lifecycle",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796656083384,
+      "tag": "0040_subscription_contracts",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1796656987633,
+      "tag": "0041_entitlements",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796657828446,
+      "tag": "0042_platform_operations",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796658565268,
+      "tag": "0043_support_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796658567328,
+      "tag": "0044_support_access_drop_platform_approval",
+      "breakpoints": true
     }
   ]
 }

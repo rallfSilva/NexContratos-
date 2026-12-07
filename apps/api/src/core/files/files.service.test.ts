@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../config/env';
 import type { TenantRequestContext } from '../auth/auth.types';
+import type { EntitlementsService } from '../access/entitlements.service';
 import type { OutboxService } from '../outbox/outbox.service';
 import { FILE_SCAN_REQUESTED, FilesService } from './files.service';
 import { MIME } from './file-type';
@@ -9,20 +10,39 @@ import { stripImageMetadata } from './image-metadata';
 
 const tenant = { tenantId: 't1', userId: 'u1' } as TenantRequestContext;
 
-function setup(mode: 'off' | 'worker') {
+function setup(mode: 'off' | 'worker', overLimit = false) {
   const put = vi.fn(async () => undefined);
+  const assertLimit = vi.fn(async () => {
+    if (overLimit) throw new Error('limitReached');
+  });
   const publish = vi.fn(async () => undefined);
   const execute = vi.fn(async () => ({ rows: [] }));
   const service = new FilesService(
     { bucket: 'b', put, get: vi.fn() },
     { ANTIVIRUS_MODE: mode } as unknown as Env,
     { publish } as unknown as OutboxService,
+    { assertLimit } as unknown as EntitlementsService,
   );
   const tx = { execute } as never;
-  return { service, put, publish, tx };
+  return { service, put, publish, tx, assertLimit };
 }
 
 describe('FilesService', () => {
+  it('acima do armazenamento contratado, recusa antes de enviar o arquivo', async () => {
+    const { service, put, tx, assertLimit } = setup('off', true);
+    const buffer = buildJpeg();
+    await expect(
+      service.store(
+        tx,
+        tenant,
+        { buffer, originalName: 'a.jpg' },
+        { allowed: [MIME.jpeg], maxBytes: 1_000_000 },
+      ),
+    ).rejects.toThrow('limitReached');
+    expect(assertLimit).toHaveBeenCalledWith(tx, 't1', 'storage_bytes', expect.any(Number));
+    expect(put).not.toHaveBeenCalled();
+  });
+
   it('com antivírus no worker, guarda como pendente e pede a verificação', async () => {
     const { service, publish, tx } = setup('worker');
     const out = await service.store(

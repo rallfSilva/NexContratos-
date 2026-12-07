@@ -7,11 +7,12 @@ import {
 import { createAiProviders } from '@nexmind/shared/ai';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { Platform } from '../../common/policy/access-policy.decorators';
+import { Platform, PlatformPermission } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseBody, parseInput } from '../../common/validation/zod';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
+import { PlatformAuditService } from './platform-audit.service';
 import { PlatformDb } from './platform-db.service';
 
 const idSchema = z.uuid();
@@ -22,10 +23,12 @@ const idSchema = z.uuid();
  * não a altera (gatilho `core.ai_settings_guard`).
  */
 @Platform()
+@PlatformPermission('platform:usage:read')
 @Controller({ path: 'platform/ai', version: '1' })
 export class PlatformAiController {
   constructor(
     private readonly db: PlatformDb,
+    private readonly audit: PlatformAuditService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -106,30 +109,47 @@ export class PlatformAiController {
 
   /** Suspende o NexMind AI de um cliente (emergência); o motivo fica registrado. */
   @Post(':tenantId/block')
+  @PlatformPermission('platform:ai:manage')
   async block(@Req() req: Request, @Param('tenantId') rawId: string, @Body() raw: unknown) {
     const tenantId = parseInput(idSchema, rawId);
     const body = parseBody(aiPlatformBlockSchema, raw);
-    this.assertManager(req);
-    await this.db.query(
-      `insert into core.ai_tenant_settings (tenant_id, platform_blocked_at, platform_blocked_reason)
-       values ($1, now(), $2)
-       on conflict (tenant_id) do update set platform_blocked_at = excluded.platform_blocked_at,
-         platform_blocked_reason = excluded.platform_blocked_reason`,
-      [tenantId, `${body.reason} (${req.platformUser!.email})`],
-    );
+    await this.db.transaction(async (tx) => {
+      await tx.query(
+        `insert into core.ai_tenant_settings (tenant_id, platform_blocked_at, platform_blocked_reason)
+         values ($1, now(), $2)
+         on conflict (tenant_id) do update set platform_blocked_at = excluded.platform_blocked_at,
+           platform_blocked_reason = excluded.platform_blocked_reason`,
+        [tenantId, `${body.reason} (${req.platformUser!.email})`],
+      );
+      await this.audit.record(tx, req, {
+        tenantId,
+        action: 'platform.ai.block',
+        entityType: 'ai_tenant_settings',
+        entityId: tenantId,
+        reason: body.reason,
+      });
+    });
     return { tenantId, blocked: true };
   }
 
   @Post(':tenantId/unblock')
+  @PlatformPermission('platform:ai:manage')
   async unblock(@Req() req: Request, @Param('tenantId') rawId: string) {
     const tenantId = parseInput(idSchema, rawId);
-    this.assertManager(req);
-    const rows = await this.db.query<{ tenant_id: string }>(
-      `update core.ai_tenant_settings set platform_blocked_at = null, platform_blocked_reason = null
-       where tenant_id = $1 and platform_blocked_at is not null returning tenant_id`,
-      [tenantId],
-    );
-    if (!rows[0]) throw new ProblemException('notFound', 'O cliente não está bloqueado.');
+    await this.db.transaction(async (tx) => {
+      const rows = await tx.query<{ tenant_id: string }>(
+        `update core.ai_tenant_settings set platform_blocked_at = null, platform_blocked_reason = null
+         where tenant_id = $1 and platform_blocked_at is not null returning tenant_id`,
+        [tenantId],
+      );
+      if (!rows[0]) throw new ProblemException('notFound', 'O cliente não está bloqueado.');
+      await this.audit.record(tx, req, {
+        tenantId,
+        action: 'platform.ai.unblock',
+        entityType: 'ai_tenant_settings',
+        entityId: tenantId,
+      });
+    });
     return { tenantId, blocked: false };
   }
 
@@ -186,48 +206,57 @@ export class PlatformAiController {
 
   /** Novo preço (vale a partir da data; o histórico fica). */
   @Post('prices')
+  @PlatformPermission('platform:ai:manage')
   async addPrice(@Req() req: Request, @Body() raw: unknown) {
     const b = parseBody(aiPriceInputSchema, raw);
-    this.assertManager(req);
-    const [row] = await this.db.query<{ id: string }>(
-      `insert into core.ai_model_prices (provider, model, currency, input_per_mtok,
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx.query<{ id: string }>(
+        `insert into core.ai_model_prices (provider, model, currency, input_per_mtok,
          output_per_mtok, cache_read_per_mtok, cache_write_per_mtok, valid_from, notes, created_by)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-      [
-        b.provider,
-        b.model,
-        b.currency,
-        b.inputPerMTok,
-        b.outputPerMTok,
-        b.cacheReadPerMTok,
-        b.cacheWritePerMTok,
-        b.validFrom,
-        b.notes ?? null,
-        req.platformUser!.email,
-      ],
-    );
-    return { id: row!.id };
+        [
+          b.provider,
+          b.model,
+          b.currency,
+          b.inputPerMTok,
+          b.outputPerMTok,
+          b.cacheReadPerMTok,
+          b.cacheWritePerMTok,
+          b.validFrom,
+          b.notes ?? null,
+          req.platformUser!.email,
+        ],
+      );
+      await this.audit.record(tx, req, {
+        action: 'platform.ai.price_added',
+        entityType: 'ai_model_prices',
+        entityId: row!.id,
+        after: b,
+      });
+      return { id: row!.id };
+    });
   }
 
   @Post('exchange-rates')
+  @PlatformPermission('platform:ai:manage')
   async addRate(@Req() req: Request, @Body() raw: unknown) {
     const b = parseBody(aiExchangeRateInputSchema, raw);
-    this.assertManager(req);
-    await this.db.query(
-      `insert into core.ai_exchange_rates (currency, valid_from, rate_brl, created_by)
-       values ($1, $2, $3, $4)
-       on conflict (currency, valid_from) do nothing`,
-      [b.currency, b.validFrom, b.rateBrl, req.platformUser!.email],
-    );
-    return { currency: b.currency, validFrom: b.validFrom };
-  }
-
-  private assertManager(req: Request): void {
-    if (req.platformUser?.role !== 'platform_superadmin') {
-      throw new ProblemException(
-        'forbidden',
-        'Só a administração da plataforma altera o NexMind AI.',
+    await this.db.transaction(async (tx) => {
+      const rows = await tx.query(
+        `insert into core.ai_exchange_rates (currency, valid_from, rate_brl, created_by)
+         values ($1, $2, $3, $4)
+         on conflict (currency, valid_from) do nothing returning currency`,
+        [b.currency, b.validFrom, b.rateBrl, req.platformUser!.email],
       );
-    }
+      if (rows[0]) {
+        await this.audit.record(tx, req, {
+          action: 'platform.ai.exchange_rate_added',
+          entityType: 'ai_exchange_rates',
+          entityId: `${b.currency}:${b.validFrom}`,
+          after: b,
+        });
+      }
+    });
+    return { currency: b.currency, validFrom: b.validFrom };
   }
 }

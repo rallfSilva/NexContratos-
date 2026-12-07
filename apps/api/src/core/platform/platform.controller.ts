@@ -1,9 +1,11 @@
 import { Controller, Get, Param, Req } from '@nestjs/common';
+import type { TenantLimitCode } from '@nexmind/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { Platform } from '../../common/policy/access-policy.decorators';
+import { Platform, PlatformPermission } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseInput } from '../../common/validation/zod';
+import { toStatus } from '../access/entitlements.service';
 import { PlatformDb } from './platform-db.service';
 
 const idSchema = z.uuid();
@@ -13,30 +15,15 @@ const idSchema = z.uuid();
  * Alterações de plano, suspensão e acesso de suporte exigem trilha própria e entram depois.
  */
 @Platform()
+@PlatformPermission('platform:tenants:read')
 @Controller({ path: 'platform', version: '1' })
 export class PlatformController {
   constructor(private readonly db: PlatformDb) {}
 
   @Get('me')
+  @PlatformPermission()
   me(@Req() req: Request) {
     return req.platformUser;
-  }
-
-  @Get('summary')
-  async summary() {
-    const [tenants, subscriptions] = await Promise.all([
-      this.db.query<{ status: string; n: number }>(
-        'select status, count(*)::int as n from core.tenants group by status',
-      ),
-      this.db.query<{ status: string; n: number }>(
-        'select status, count(*)::int as n from core.subscriptions group by status',
-      ),
-    ]);
-    return {
-      tenantsByStatus: Object.fromEntries(tenants.map((r) => [r.status, r.n])),
-      subscriptionsByStatus: Object.fromEntries(subscriptions.map((r) => [r.status, r.n])),
-      totalTenants: tenants.reduce((sum, r) => sum + r.n, 0),
-    };
   }
 
   @Get('tenants')
@@ -92,11 +79,47 @@ export class PlatformController {
       status: string;
       timezone: string;
       created_at: Date;
+      billing_cnpj: string | null;
+      status_reason: string | null;
+      status_changed_at: Date | null;
+      contact_name: string | null;
+      contact_email: string | null;
+      contact_phone: string | null;
+      contracted_on: string | null;
+      usage_started_on: string | null;
+      ended_on: string | null;
+      implementation_owner_id: string | null;
+      implementation_owner_name: string | null;
+      notes: string | null;
+      bootstrapped_at: Date | null;
     }>(
-      'select id, slug, name, sphere, status, timezone, created_at from core.tenants where id = $1',
+      `select t.id, t.slug, t.name, t.sphere, t.status, t.timezone, t.created_at, t.billing_cnpj,
+              t.status_reason, t.status_changed_at, t.contact_name, t.contact_email, t.contact_phone,
+              t.contracted_on::text, t.usage_started_on::text, t.ended_on::text,
+              t.implementation_owner_id, u.full_name as implementation_owner_name, t.notes,
+              t.bootstrapped_at
+       from core.tenants t left join core.platform_users u on u.id = t.implementation_owner_id
+       where t.id = $1`,
       [id],
     );
     if (!tenant) throw new ProblemException('notFound');
+    const [onboarding] = await this.db.query<{
+      members_active: number;
+      members_invited: number;
+      admins_active: number;
+      admins_invited: number;
+      organizations: number;
+      contracts: number;
+    }>('select * from core.tenant_onboarding_status($1)', [id]);
+    const limitsStatus = await this.db.query<{
+      limit_code: TenantLimitCode;
+      limit_value: string | null;
+      used: string;
+      overridden: boolean;
+    }>(
+      'select limit_code, limit_value::text, used::text, overridden from core.tenant_limits_status($1)',
+      [id],
+    );
 
     const [subscriptions, modules, limits, usage] = await Promise.all([
       this.db.query<{
@@ -146,6 +169,32 @@ export class PlatformController {
       status: tenant.status,
       timezone: tenant.timezone,
       createdAt: new Date(tenant.created_at).toISOString(),
+      billingCnpj: tenant.billing_cnpj,
+      statusReason: tenant.status_reason,
+      statusChangedAt: tenant.status_changed_at?.toISOString() ?? null,
+      contactName: tenant.contact_name,
+      contactEmail: tenant.contact_email,
+      contactPhone: tenant.contact_phone,
+      contractedOn: tenant.contracted_on,
+      usageStartedOn: tenant.usage_started_on,
+      endedOn: tenant.ended_on,
+      implementationOwner: tenant.implementation_owner_id
+        ? { id: tenant.implementation_owner_id, fullName: tenant.implementation_owner_name }
+        : null,
+      notes: tenant.notes,
+      bootstrappedAt: tenant.bootstrapped_at?.toISOString() ?? null,
+      onboarding: {
+        membersActive: onboarding?.members_active ?? 0,
+        membersInvited: onboarding?.members_invited ?? 0,
+        adminsActive: onboarding?.admins_active ?? 0,
+        adminsInvited: onboarding?.admins_invited ?? 0,
+        organizations: onboarding?.organizations ?? 0,
+        contracts: onboarding?.contracts ?? 0,
+      },
+      limitsStatus: limitsStatus.map((l) => ({
+        ...toStatus(l.limit_code, l.limit_value, l.used),
+        overridden: l.overridden,
+      })),
       subscriptions: subscriptions.map((s) => ({
         status: s.status,
         startsOn: s.starts_on,
@@ -167,40 +216,6 @@ export class PlatformController {
         counter: u.counter_code,
         period: u.period,
         value: Number(u.value),
-      })),
-    };
-  }
-
-  @Get('plans')
-  async plans() {
-    const rows = await this.db.query<{
-      code: string;
-      name: string;
-      description: string | null;
-      max_users: number | null;
-      max_storage_bytes: string | null;
-      is_active: boolean;
-      modules: string[];
-      tenants: number;
-    }>(`
-      select p.code, p.name, p.description, p.max_users, p.max_storage_bytes::text, p.is_active,
-             coalesce((select array_agg(pm.code order by pm.code)
-                         from core.plan_modules x join core.product_modules pm on pm.id = x.product_module_id
-                        where x.plan_id = p.id), '{}') as modules,
-             (select count(distinct s.tenant_id)::int from core.subscriptions s
-               where s.plan_id = p.id and s.status in ('trial', 'active')) as tenants
-      from core.plans p order by p.code
-    `);
-    return {
-      items: rows.map((r) => ({
-        code: r.code,
-        name: r.name,
-        description: r.description,
-        maxUsers: r.max_users,
-        maxStorageBytes: r.max_storage_bytes === null ? null : Number(r.max_storage_bytes),
-        isActive: r.is_active,
-        modules: r.modules,
-        tenantCount: r.tenants,
       })),
     };
   }

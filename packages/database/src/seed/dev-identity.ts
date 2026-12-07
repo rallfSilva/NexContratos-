@@ -23,4 +23,14 @@ export const DEV_PLATFORM_USERS = [
     fullName: '[FICTÍCIO] Sérgio Suporte',
     role: 'platform_support',
   },
+  {
+    email: 'operacao@nexmind.invalid',
+    fullName: '[FICTÍCIO] Olga Operação',
+    role: 'platform_operations',
+  },
+  {
+    email: 'comercial@nexmind.invalid',
+    fullName: '[FICTÍCIO] Caio Comercial',
+    role: 'platform_commercial',
+  },
 ] as const;

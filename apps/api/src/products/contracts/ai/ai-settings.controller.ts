@@ -173,6 +173,20 @@ export class AiSettingsController {
     return this.tenantDb.run(tenant, async (tx) => {
       const q = sqlRunner(tx);
       const before = await loadAiSettings(q);
+      if (body.monthlyBudgetBrl !== undefined) {
+        const { rows: cap } = await tx.execute<{ cents: string | null }>(
+          sql`select core.effective_limit(${tenant.tenantId}, 'ai_monthly_cents')::text as cents`,
+        );
+        const capCents = cap[0]?.cents ?? null;
+        const capBrl = capCents === null ? null : Number(capCents) / 100;
+        if (capBrl !== null && body.monthlyBudgetBrl > capBrl) {
+          throw new ProblemException(
+            'limitReached',
+            `O orçamento passa do teto contratado do NexMind AI (R$ ${capBrl.toFixed(2).replace('.', ',')} por mês).`,
+            { limit: 'ai_monthly_cents', max: capBrl * 100 },
+          );
+        }
+      }
       const next = {
         features: body.features ? [...new Set(body.features)] : before.features,
         monthlyBudgetBrl: body.monthlyBudgetBrl ?? before.monthlyBudgetBrl,

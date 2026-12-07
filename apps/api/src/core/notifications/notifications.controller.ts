@@ -7,7 +7,7 @@ import {
 } from '@nexmind/contracts';
 import { sql } from '@nexmind/database';
 import { z } from 'zod';
-import { RequirePermission } from '../../common/policy/access-policy.decorators';
+import { RequirePermission, AllowWhenReadOnly } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseBody, parseInput, parseQuery } from '../../common/validation/zod';
 import { AuditService } from '../audit/audit.service';
@@ -97,6 +97,7 @@ export class NotificationsController {
 
   /** Marca uma notificação do próprio usuário como lida (idempotente). */
   @Patch(':id/read')
+  @AllowWhenReadOnly()
   @RequirePermission('core:notification:read')
   markRead(@CurrentTenant() tenant: TenantRequestContext, @Param('id') rawId: string) {
     const id = parseInput(idSchema, rawId);
@@ -114,6 +115,7 @@ export class NotificationsController {
 
   /** Marca todas as notificações não lidas do próprio usuário como lidas. */
   @Post('read-all')
+  @AllowWhenReadOnly()
   @HttpCode(200)
   @RequirePermission('core:notification:read')
   markAllRead(@CurrentTenant() tenant: TenantRequestContext) {

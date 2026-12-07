@@ -78,6 +78,9 @@ export const envSchema = z.object({
   /** Cliente e endereço para onde o e-mail de ativação leva depois de definir a senha. */
   INVITE_CLIENT_ID: z.string().min(1).default('contratos-web'),
   INVITE_REDIRECT_URL: z.url().optional(),
+  /** Convite da equipe NexMind: leva ao Painel NexMind. */
+  PLATFORM_INVITE_CLIENT_ID: z.string().min(1).default('admin'),
+  PLATFORM_INVITE_REDIRECT_URL: z.url().optional(),
   /** Armazenamento de arquivos (API S3: SeaweedFS no desenvolvimento). Sem ele, uploads dão 503. */
   S3_ENDPOINT: z.url().optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),
@@ -114,6 +117,16 @@ export const envSchema = z.object({
    * avaliação (`AI_EVAL=1`) depois de ligar o provedor de embeddings real.
    */
   AI_SEARCH_MAX_DISTANCE: z.coerce.number().min(0.05).max(2).default(0.6),
+  /**
+   * Painel NexMind (fase 14): exige segundo fator (claim `amr` com `otp`) da equipe. Padrão:
+   * ligado em produção, desligado fora dela (o E2E de desenvolvimento entra sem OTP).
+   */
+  PLATFORM_MFA_REQUIRED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  /** Limite de requisições por membro da equipe por minuto nas rotas /v1/platform. */
+  PLATFORM_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(10_000).default(300),
   /** Publica a documentação OpenAPI em /docs (padrão: ligada fora de produção). */
   API_DOCS_ENABLED: z
     .enum(['true', 'false'])

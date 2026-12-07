@@ -32,6 +32,9 @@ export class JwtVerifier {
       emailVerified: payload.email_verified === true,
       name: typeof payload.name === 'string' ? payload.name : undefined,
       clientId: typeof payload.azp === 'string' ? payload.azp : undefined,
+      amr: Array.isArray(payload.amr)
+        ? payload.amr.filter((v): v is string => typeof v === 'string')
+        : [],
     };
   }
 }

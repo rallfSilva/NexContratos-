@@ -267,7 +267,7 @@ Toda tentativa bloqueada gera RFC 7807 `segregation-of-duties-violation` e regis
 | `contracts:pncp:authorize` | contratos, autoridade competente                                                                            |
 | `contracts:pncp:delete`    | contratos, autoridade competente                                                                            |
 
-Liberar ou retirar produção do PNCP é do Painel NexMind (`platform_superadmin` e `platform_support`).
+Liberar ou retirar produção do PNCP é do Painel NexMind (`platform:integrations:manage`: superadmin, operação e suporte).
 
 ### NexMind AI (fase 12, módulo premium `contracts.ai`)
 
@@ -297,10 +297,25 @@ Não dependem do NexMind AI: a rotina diária abre, atualiza e encerra os pontos
 
 Separado do escopo dos órgãos: outro cliente OIDC (`admin`), outra tabela (`platform_users`), rotas `/v1/platform/*` e guard próprio. Nenhum perfil de órgão alcança essas rotas, e nenhum perfil de plataforma lê dados de negócio de um órgão sem acesso de suporte.
 
-| Perfil de plataforma  | Tenants | Planos e módulos | Limites e uso | Faturamento | Acesso de suporte a um órgão          |
-| --------------------- | ------- | ---------------- | ------------- | ----------- | ------------------------------------- |
-| `platform_superadmin` | L C E   | L C E            | L E           | L           | aprova                                |
-| `platform_support`    | L       | L                | L             | —           | solicita ✎ (motivo, prazo, auditoria) |
-| `platform_billing`    | L       | L                | L             | L E         | —                                     |
+Fase 14: quatro papéis fixos, com o mapa de permissões no código (`apps/api/src/core/platform/platform-permissions.ts`). Cada rota declara `@PlatformPermission(...)`; rota da plataforma sem declaração é negada.
 
-Acesso de suporte: concedido por `support_access_grants` com motivo, início e expiração, aprovado por superadmin, e todas as ações registradas na auditoria do órgão com `actor_type = support`.
+| Permissão                       | Superadmin | Operação | Comercial | Suporte |
+| ------------------------------- | ---------- | -------- | --------- | ------- |
+| `platform:tenants:read`         | ✓          | ✓        | ✓         | ✓       |
+| `platform:usage:read`           | ✓          | ✓        | ✓         | ✓       |
+| `platform:health:read`          | ✓          | ✓        | ✓         | ✓       |
+| `platform:audit:read`           | ✓          | ✓        | ✓         | ✓       |
+| `platform:tenants:manage`       | ✓          | ✓        |           |         |
+| `platform:tenants:suspend`      | ✓          | ✓        |           |         |
+| `platform:plans:manage`         | ✓          | ✓        | ✓         |         |
+| `platform:subscriptions:manage` | ✓          | ✓        | ✓         |         |
+| `platform:prices:read`          | ✓          | ✓        | ✓         |         |
+| `platform:integrations:manage`  | ✓          | ✓        |           | ✓       |
+| `platform:ai:manage`            | ✓          | ✓        |           |         |
+| `platform:support:request`      | ✓          |          |           | ✓       |
+| `platform:team:manage`          | ✓          |          |           |         |
+| `platform:settings:manage`      | ✓          |          |           |         |
+
+O antigo `platform_billing` virou `platform_commercial` (migração 0038). Toda alteração feita pela equipe exige motivo e vai para a trilha da plataforma (`core.platform_audit_logs`); quando afeta um órgão, entra também na trilha do órgão com `actor_type = platform`.
+
+Acesso de suporte (entrega 5): pedido com `platform:support:request` e aprovado pelo administrador do órgão com `core:support_access:approve` (dada ao perfil administrador do órgão). O acesso aprovado recebe só as permissões `:read` dos módulos ativos, menos `core:user:read_sensitive` e `contracts:supplier_bank:read`, dura até 4 horas e toda ação sai na trilha do órgão com `actor_type = support`. Detalhes em `docs/security/SUPPORT_ACCESS.md`.

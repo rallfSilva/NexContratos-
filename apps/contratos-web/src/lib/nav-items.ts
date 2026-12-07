@@ -301,6 +301,12 @@ const GROUPS: { label: string; items: Entry[] }[] = [
       },
       { href: '/perfis', label: 'Perfis e permissões', icon: 'key', permission: 'core:role:read' },
       {
+        href: '/acessos-de-suporte',
+        label: 'Acessos de suporte',
+        icon: 'shield',
+        permission: 'core:support_access:approve',
+      },
+      {
         href: '/acessos',
         label: 'Logs de acesso',
         icon: 'activity',
@@ -316,6 +322,12 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         href: '/configuracoes',
         label: 'Configurações',
         icon: 'settings',
+        permission: 'core:settings:read',
+      },
+      {
+        href: '/plano-e-uso',
+        label: 'Plano e uso',
+        icon: 'gauge',
         permission: 'core:settings:read',
       },
     ],

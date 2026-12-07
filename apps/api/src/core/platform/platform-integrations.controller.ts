@@ -2,9 +2,10 @@ import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { pncpProductionEnableSchema } from '@nexmind/contracts';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { Platform } from '../../common/policy/access-policy.decorators';
+import { Platform, PlatformPermission } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
 import { parseBody, parseInput } from '../../common/validation/zod';
+import { PlatformAuditService } from './platform-audit.service';
 import { PlatformDb } from './platform-db.service';
 
 const idSchema = z.uuid();
@@ -16,9 +17,13 @@ const revokeSchema = z.object({ reason: z.string().trim().min(10).max(500) }).st
  * liberar sozinho (gatilho `core.integration_production_guard`).
  */
 @Platform()
+@PlatformPermission('platform:tenants:read')
 @Controller({ path: 'platform/integrations', version: '1' })
 export class PlatformIntegrationsController {
-  constructor(private readonly db: PlatformDb) {}
+  constructor(
+    private readonly db: PlatformDb,
+    private readonly audit: PlatformAuditService,
+  ) {}
 
   @Get('pncp')
   async pncp() {
@@ -66,6 +71,7 @@ export class PlatformIntegrationsController {
 
   /** Libera produção para o cliente. Exige um teste completo em treinamento antes. */
   @Post('pncp/:tenantId/production')
+  @PlatformPermission('platform:integrations:manage')
   async enableProduction(
     @Req() req: Request,
     @Param('tenantId') rawId: string,
@@ -73,7 +79,6 @@ export class PlatformIntegrationsController {
   ) {
     const tenantId = parseInput(idSchema, rawId);
     const body = parseBody(pncpProductionEnableSchema, raw);
-    this.assertCanRelease(req);
     const [ready] = await this.db.query<{ ok: boolean }>(
       `select exists (select 1 from core.integration_health_checks
          where tenant_id = $1 and connector = 'pncp' and environment = 'treinamento'
@@ -86,20 +91,30 @@ export class PlatformIntegrationsController {
         'O cliente ainda não teve um teste de conexão completo em treinamento.',
       );
     }
-    const rows = await this.db.query<{ tenant_id: string }>(
-      `update core.integration_connections
-       set production_enabled_at = now(), production_enabled_by = $2, production_evidence = $3
-       where tenant_id = $1 and connector = 'pncp' and production_enabled_at is null
-       returning tenant_id`,
-      [tenantId, req.platformUser!.email, body.evidence],
-    );
-    if (!rows[0])
-      throw new ProblemException('conflict', 'Produção já liberada ou conector ausente.');
+    await this.db.transaction(async (tx) => {
+      const rows = await tx.query<{ tenant_id: string }>(
+        `update core.integration_connections
+         set production_enabled_at = now(), production_enabled_by = $2, production_evidence = $3
+         where tenant_id = $1 and connector = 'pncp' and production_enabled_at is null
+         returning tenant_id`,
+        [tenantId, req.platformUser!.email, body.evidence],
+      );
+      if (!rows[0])
+        throw new ProblemException('conflict', 'Produção já liberada ou conector ausente.');
+      await this.audit.record(tx, req, {
+        tenantId,
+        action: 'platform.pncp.production_enabled',
+        entityType: 'integration_connections',
+        entityId: tenantId,
+        reason: body.evidence,
+      });
+    });
     return { tenantId, productionEnabled: true };
   }
 
   /** Retira a liberação: o cliente volta para treinamento. */
   @Post('pncp/:tenantId/production/revoke')
+  @PlatformPermission('platform:integrations:manage')
   async revokeProduction(
     @Req() req: Request,
     @Param('tenantId') rawId: string,
@@ -107,25 +122,26 @@ export class PlatformIntegrationsController {
   ) {
     const tenantId = parseInput(idSchema, rawId);
     const body = parseBody(revokeSchema, raw);
-    this.assertCanRelease(req);
-    const rows = await this.db.query<{ tenant_id: string }>(
-      `update core.integration_connections
+    await this.db.transaction(async (tx) => {
+      const rows = await tx.query<{ tenant_id: string }>(
+        `update core.integration_connections
        set environment = 'treinamento', status = 'nao_configurado',
            production_enabled_at = null, production_enabled_by = null,
            production_evidence = coalesce(production_evidence, '') ||
              E'\\n[revogado em ' || to_char(now(), 'YYYY-MM-DD HH24:MI') || ' por ' || $2 || '] ' || $3
        where tenant_id = $1 and connector = 'pncp' and production_enabled_at is not null
        returning tenant_id`,
-      [tenantId, req.platformUser!.email, body.reason],
-    );
-    if (!rows[0]) throw new ProblemException('notFound', 'Produção não está liberada.');
+        [tenantId, req.platformUser!.email, body.reason],
+      );
+      if (!rows[0]) throw new ProblemException('notFound', 'Produção não está liberada.');
+      await this.audit.record(tx, req, {
+        tenantId,
+        action: 'platform.pncp.production_revoked',
+        entityType: 'integration_connections',
+        entityId: tenantId,
+        reason: body.reason,
+      });
+    });
     return { tenantId, productionEnabled: false };
-  }
-
-  private assertCanRelease(req: Request): void {
-    const role = req.platformUser?.role;
-    if (role !== 'platform_superadmin' && role !== 'platform_support') {
-      throw new ProblemException('forbidden');
-    }
   }
 }

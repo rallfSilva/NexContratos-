@@ -106,6 +106,18 @@
             "introspection.token.claim": "true",
             "lightweight.claim": "false"
           }
+        },
+        {
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper",
+          "consentRequired": false,
+          "config": {
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
         }
       ]
     },
@@ -164,7 +176,8 @@
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 10,
-          "userSetupAllowed": false
+          "userSetupAllowed": false,
+          "authenticatorConfig": "amr-pwd"
         },
         {
           "authenticatorFlow": true,
@@ -195,7 +208,8 @@
           "authenticatorFlow": false,
           "requirement": "REQUIRED",
           "priority": 20,
-          "userSetupAllowed": true
+          "userSetupAllowed": true,
+          "authenticatorConfig": "amr-otp"
         }
       ]
     }
@@ -206,6 +220,20 @@
       "config": {
         "condUserRole": "mfa-required",
         "negate": "false"
+      }
+    },
+    {
+      "alias": "amr-pwd",
+      "config": {
+        "default.reference.value": "pwd",
+        "default.reference.maxAge": "36000"
+      }
+    },
+    {
+      "alias": "amr-otp",
+      "config": {
+        "default.reference.value": "otp",
+        "default.reference.maxAge": "36000"
       }
     }
   ],

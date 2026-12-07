@@ -7,6 +7,7 @@ import { fieldError } from '../../common/problem/db-errors';
 import { ProblemException } from '../../common/problem/problem.exception';
 import type { TenantRequestContext } from '../auth/auth.types';
 import { ENV } from '../../config/config.module';
+import { EntitlementsService } from '../access/entitlements.service';
 import type { Env } from '../../config/env';
 import { OutboxService } from '../outbox/outbox.service';
 import { detectFileType, mimeLabel } from './file-type';
@@ -51,6 +52,7 @@ export class FilesService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(ENV) private readonly env: Env,
     private readonly outbox: OutboxService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /** Reconhece o formato pelo conteúdo e recusa o que não está na lista (ou traz macros). */
@@ -88,6 +90,8 @@ export class FilesService {
         .join('')
         .slice(0, 200) || 'arquivo';
     const key = `${tenant.tenantId}/${new Date().toISOString().slice(0, 7)}/${id}`;
+    // Armazenamento contratado: recusa só o arquivo novo, nunca o que já está guardado.
+    await this.entitlements.assertLimit(tx, tenant.tenantId, 'storage_bytes', content.length);
     await this.storage.put(key, content, mime);
     await tx.execute(sql`
       insert into core.files (id, tenant_id, bucket, object_key, original_name, mime_type,

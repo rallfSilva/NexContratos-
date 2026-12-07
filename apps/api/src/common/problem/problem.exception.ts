@@ -21,6 +21,10 @@ export const PROBLEM_CODES = {
   aiBlocked: { status: 409, title: 'NexMind AI indisponível para este pedido' },
   aiRateLimited: { status: 429, title: 'Limite de uso do NexMind AI' },
   aiProviderFailed: { status: 502, title: 'O provedor de IA não respondeu' },
+  mfaRequired: { status: 403, title: 'Verificação em duas etapas obrigatória' },
+  rateLimited: { status: 429, title: 'Muitas requisições' },
+  tenantReadOnly: { status: 423, title: 'Órgão em modo somente leitura' },
+  limitReached: { status: 409, title: 'Limite contratado atingido' },
   internal: { status: 500, title: 'Erro interno' },
 } as const;
 

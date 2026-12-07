@@ -1,3 +1,5 @@
+import type { PlatformPermission, PlatformRole } from '../platform/platform-permissions';
+
 /** Identidade autenticada, extraída do token validado. */
 export interface AuthIdentity {
   subject: string;
@@ -6,6 +8,8 @@ export interface AuthIdentity {
   emailVerified: boolean;
   name: string | undefined;
   clientId: string | undefined;
+  /** Métodos de autenticação da sessão (claim `amr`, ex.: `pwd`, `otp`). */
+  amr: string[];
 }
 
 /** Órgão (cliente) escolhido na requisição, a partir de um vínculo ativo validado no banco. */
@@ -15,6 +19,13 @@ export interface TenantRequestContext {
   tenantSlug: string;
   tenantName: string;
   membershipId: string;
+  /** Situação do órgão na requisição (`suspended`: somente leitura). */
+  tenantStatus?: string | undefined;
+  /**
+   * Acesso excepcional de suporte da NexMind (fase 14): só leitura, sem vínculo no órgão. O
+   * `userId` é o do membro da equipe e o `membershipId` é `SUPPORT_MEMBERSHIP_ID`.
+   */
+  support?: { grantId: string; fullName: string; email: string; expiresAt: string } | undefined;
   correlationId: string | undefined;
   ip: string | undefined;
   userAgent: string | undefined;
@@ -31,7 +42,8 @@ export interface PlatformIdentity {
   id: string;
   email: string;
   fullName: string;
-  role: 'platform_superadmin' | 'platform_support' | 'platform_billing';
+  role: PlatformRole;
+  permissions: readonly PlatformPermission[];
 }
 
 declare global {

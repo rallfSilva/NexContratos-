@@ -1,7 +1,11 @@
-import { Badge, Card, EmptyState, PageHeader, Table, Td, Th } from '@nexmind/ui';
+import { Badge, buttonClass, Card, EmptyState, PageHeader, Table, Td, Th } from '@nexmind/ui';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { SPHERE, SUBSCRIPTION_STATUS, TENANT_STATUS } from '@/lib/format';
+import { can, getPlatformUser } from '@/lib/platform';
+
+/** Download do CSV (rota que repassa a resposta da API). */
+const exportHref = (kind: string) => `/exportar/${kind}`;
 
 export const metadata = { title: 'Clientes · Painel NexMind' };
 
@@ -16,14 +20,57 @@ interface TenantRow {
   activeModules: number;
 }
 
-export default async function TenantsPage() {
-  const { items } = await api<{ items: TenantRow[] }>('/v1/platform/tenants');
+export default async function TenantsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ situacao?: string }>;
+}) {
+  const [sp, user, data] = await Promise.all([
+    searchParams,
+    getPlatformUser(),
+    api<{ items: TenantRow[] }>('/v1/platform/tenants'),
+  ]);
+  const items = sp.situacao ? data.items.filter((t) => t.status === sp.situacao) : data.items;
   return (
     <>
       <PageHeader
         title="Clientes"
         description="Órgãos contratantes da plataforma, com plano e módulos ativos."
+        action={
+          <div className="flex gap-2">
+            <a href={exportHref('clientes')} download className={buttonClass('secondary')}>
+              Exportar CSV
+            </a>
+            {can(user, 'platform:tenants:manage') ? (
+              <Link href="/clientes/novo" className={buttonClass()}>
+                Novo cliente
+              </Link>
+            ) : null}
+          </div>
+        }
       />
+      <nav aria-label="Filtrar por situação" className="mb-4 flex flex-wrap gap-2 text-sm">
+        <Link
+          href="/clientes"
+          aria-current={sp.situacao ? undefined : 'page'}
+          className="rounded-full border border-line px-3 py-1 aria-[current=page]:bg-surface"
+        >
+          Todos ({data.items.length})
+        </Link>
+        {Object.entries(TENANT_STATUS).map(([code, s]) => {
+          const n = data.items.filter((t) => t.status === code).length;
+          return (
+            <Link
+              key={code}
+              href={`/clientes?situacao=${code}`}
+              aria-current={sp.situacao === code ? 'page' : undefined}
+              className="rounded-full border border-line px-3 py-1 aria-[current=page]:bg-surface"
+            >
+              {s.label} ({n})
+            </Link>
+          );
+        })}
+      </nav>
       <Card>
         {items.length === 0 ? (
           <EmptyState title="Nenhum cliente cadastrado" />

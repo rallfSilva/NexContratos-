@@ -123,6 +123,11 @@ export const CORE_PERMISSIONS = [
   },
   { code: 'core:access_log:read', description: 'Consultar logs de acesso', requiresReason: false },
   {
+    code: 'core:support_access:approve',
+    description: 'Aprovar, recusar e revogar o acesso de suporte da NexMind',
+    requiresReason: false,
+  },
+  {
     code: 'core:holiday:manage',
     description: 'Cadastrar feriados, pontos facultativos e dias sem expediente do órgão',
     requiresReason: false,

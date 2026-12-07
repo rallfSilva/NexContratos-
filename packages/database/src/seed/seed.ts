@@ -6,14 +6,13 @@ import { createDatabase, withTenantContext, type Transaction } from '../client.j
 import * as s from '../schema/index.js';
 import {
   CONTRACT_MODULES,
-  DEFAULT_SOD_RULES,
   DEV_PLANS,
   CONTRACTS_PERMISSIONS,
-  CONTRACTS_ROLE_GRANTS,
   CORE_PERMISSIONS,
   PRODUCTS,
   SYSTEM_ROLES,
 } from './catalog.js';
+import { createTenantStructure } from '../provisioning/tenant-structure.js';
 import { seedNorteContracts } from './contracts.js';
 import { DEV_PLATFORM_USERS, devSubject } from './dev-identity.js';
 
@@ -319,9 +318,13 @@ async function seedTenantSaas(
     .innerJoin(s.productModules, eq(s.productModules.id, s.planModules.productModuleId))
     .where(eq(s.planModules.planId, plan!.id));
 
-  await platform
-    .insert(s.subscriptions)
-    .values({ tenantId, planId: plan!.id, status: 'active', startsOn: '2026-12-01' });
+  await platform.insert(s.subscriptions).values({
+    tenantId,
+    planId: plan!.id,
+    status: 'active',
+    startsOn: '2026-12-01',
+    terms: sql`core.plan_terms(${plan!.id})`,
+  });
   await platform.insert(s.tenantProducts).values({ tenantId, productId: product!.id });
   await platform
     .insert(s.tenantModules)
@@ -375,40 +378,8 @@ async function seedInstitutional(
     }
   }
 
-  // Perfis padrão e permissões
-  const permissionRows = await tx.select().from(s.permissions);
-  const permissionByCode = new Map(permissionRows.map((p) => [p.code, p.id]));
-  const roleIds = new Map<string, string>();
-  for (const role of SYSTEM_ROLES) {
-    const id = uuidv7();
-    roleIds.set(role.code, id);
-    await tx
-      .insert(s.roles)
-      .values({ id, tenantId, code: role.code, name: role.name, isSystem: true });
-    await tx.insert(s.rolePermissions).values(
-      [...role.permissions, ...(CONTRACTS_ROLE_GRANTS[role.code] ?? [])].map((code) => ({
-        tenantId,
-        roleId: id,
-        permissionId: permissionByCode.get(code)!,
-      })),
-    );
-  }
-
-  await tx.insert(s.sodRules).values(DEFAULT_SOD_RULES.map((r) => ({ ...r, tenantId })));
-
-  // Categorias e características contratuais padrão (mesma função usada pela migração 0006).
-  await tx.execute(sql`select contracts.seed_default_classifications(${tenantId}::uuid)`);
-  // Modelos de checklist padrão da fiscalização (mesma função usada pela migração 0009).
-  await tx.execute(sql`select contracts.seed_default_checklists(${tenantId}::uuid)`);
-  // Tipos de retenção padrão, sem alíquota (mesma função usada pela migração 0010).
-  await tx.execute(sql`select contracts.seed_default_withholding_types(${tenantId}::uuid)`);
-  // Tipos, limites, fluxos e índices das alterações contratuais (mesma função da migração 0012).
-  await tx.execute(sql`select contracts.seed_change_defaults(${tenantId}::uuid)`);
-  await tx.execute(sql`select contracts.seed_change_templates(${tenantId}::uuid)`);
-  await tx.execute(sql`select contracts.seed_price_registration_defaults(${tenantId}::uuid)`);
-  // Categorias documentais padrão e correspondência com os tipos (mesma função da migração 0020).
-  await tx.execute(sql`select contracts.seed_document_categories(${tenantId}::uuid)`);
-  await tx.execute(sql`select contracts.seed_workflow_definitions(${tenantId}::uuid)`);
+  // Perfis padrão, segregação e catálogos (mesma rotina do provisionamento do Painel NexMind).
+  const roleIds = await createTenantStructure(tx, tenantId);
 
   // Usuários (identidade global), vínculos e perfis
   const membershipByEmail = new Map<string, string>();

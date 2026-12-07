@@ -283,9 +283,12 @@ describe('6. módulo inativo no plano bloqueia o acesso', () => {
     expect(await enabled(NORTE, 'contracts.finance')).toBe(true);
   });
 
-  it('cliente suspenso perde o acesso a todos os módulos', async () => {
+  it('cliente suspenso mantém leitura; encerrado perde o acesso a todos os módulos', async () => {
     await platform.query("update core.tenants set status = 'suspended' where id = $1", [SUL]);
     try {
+      // Fase 14: suspenso fica em somente leitura (bloqueio de escrita na API).
+      expect(await enabled(SUL, 'contracts.core')).toBe(true);
+      await platform.query("update core.tenants set status = 'terminated' where id = $1", [SUL]);
       expect(await enabled(SUL, 'contracts.core')).toBe(false);
     } finally {
       await platform.query("update core.tenants set status = 'active' where id = $1", [SUL]);

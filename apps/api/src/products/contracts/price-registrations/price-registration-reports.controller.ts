@@ -23,7 +23,11 @@ import {
 import { type SQL, type Transaction, sql } from '@nexmind/database';
 import { PR_REPORT_NOTICE, buildPriceRegistrationReport } from '@nexmind/database/reports';
 import type { Response } from 'express';
-import { RequireModule, RequirePermission } from '../../../common/policy/access-policy.decorators';
+import {
+  RequireModule,
+  RequirePermission,
+  AllowWhenReadOnly,
+} from '../../../common/policy/access-policy.decorators';
 import { fieldError } from '../../../common/problem/db-errors';
 import { ProblemException } from '../../../common/problem/problem.exception';
 import { parseBody, parseQuery } from '../../../common/validation/zod';
@@ -163,6 +167,7 @@ export class PriceRegistrationReportsController {
 
   /** Pede o PDF; fica pronto em instantes (situação "emitido"). */
   @Post('price-registration-reports')
+  @AllowWhenReadOnly()
   @RequirePermission(PR_EXPORT)
   create(
     @CurrentTenant() tenant: TenantRequestContext,
