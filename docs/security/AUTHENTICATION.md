@@ -7,6 +7,7 @@
 Guards globais, nesta ordem (`apps/api/src/core/core.module.ts`):
 
 1. **AuthGuard**: valida o access token do Keycloak (assinatura via JWKS em cache, emissor, audiência `api`, validade). Só algoritmos assimétricos; HS\* e `none` são recusados.
+   - **RateLimitGuard** (`@RateLimit('portal')`, fase 13): limite de requisições por IP e por conta (`sub`), em janela fixa no Redis, compartilhado entre as instâncias. Rota sem o decorator não conta nada. Acima do limite, 429 `rate-limited` com `Retry-After`. Se o Redis cair, a requisição passa e o erro vai para o log. Detalhes na seção "Limite de requisições".
 2. **TenancyGuard**: resolve o `sub` em usuário e vínculos ativos (`core.resolve_identity`). O cabeçalho `X-Tenant` (slug) é só uma preferência entre os vínculos do próprio usuário. Com mais de um vínculo e sem o cabeçalho, a API responde 409 com a lista de órgãos.
 3. **ModuleGuard** (`@RequireModule('contracts.inspection')`): bloqueia módulo fora do plano, desativado, vencido ou de cliente suspenso (`core.module_enabled`).
 4. **PermissionGuard** (`@RequirePermission('modulo:recurso:acao')`): confere a permissão do vínculo e calcula o escopo (órgão inteiro, entidade/CNPJ ou unidades com subunidades).
@@ -41,6 +42,20 @@ Fluxo de navegador `nexmind-browser`: usuário e senha, depois OTP **somente** p
 - Banco: conexão própria com o papel `nexmind_platform` (`DATABASE_PLATFORM_URL`), que lê clientes, assinaturas, módulos, limites e uso, e **não tem permissão** nas tabelas de negócio (testado no banco).
 - Trilha própria (fase 14): `core.platform_audit_logs`, encadeada por hash e só de inserção, gravada pela função `core.platform_audit_record` na mesma transação da mudança. Consulta em `GET /v1/platform/audit` e conferência em `GET /v1/platform/audit/verify`.
 - Equipe: `GET/POST /v1/platform/team`, `POST /:id/role`, `POST /:id/deactivate`, `POST /:id/reactivate`, sempre com motivo. Ninguém desativa a si mesmo, e a equipe nunca fica sem superadmin ativo.
+
+## Limite de requisições (fase 13, entrega 0)
+
+`apps/api/src/core/rate-limit/`. Políticas em `rate-limit.policies.ts`:
+
+| Política        | Uso                                                   | Por IP                                      | Por conta                                |
+| --------------- | ----------------------------------------------------- | ------------------------------------------- | ---------------------------------------- |
+| `portal`        | Rotas `/v1/portal/*` do Portal do Contratado          | `PORTAL_RATE_LIMIT_IP_PER_MINUTE` (300/min) | `PORTAL_RATE_LIMIT_PER_MINUTE` (120/min) |
+| `portal-upload` | Envio de arquivo pela contratada (soma-se a `portal`) | `PORTAL_UPLOAD_IP_LIMIT_PER_HOUR` (120/h)   | `PORTAL_UPLOAD_LIMIT_PER_HOUR` (30/h)    |
+
+- O IP e a conta entram na chave do Redis como hash SHA-256 (`nexmind:rl:<política>:<dimensão>:<hash>`), sem dado pessoal em claro. A chave expira com a janela.
+- Atrás de balanceador, configure `API_TRUST_PROXY` (ex.: `1` para um salto). Sem isso, todos os acessos parecem vir do IP do balanceador e o limite por IP vira um limite global.
+- A tentativa de senha no login do portal é protegida pela detecção de força bruta do Keycloak (realm `nexmind`); a API limita o que vem depois do login.
+- O Painel NexMind continua com o limite em memória (`PLATFORM_RATE_LIMIT_PER_MINUTE`).
 
 ## Convites e ativação de contas (fase 03)
 

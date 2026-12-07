@@ -25,4 +25,31 @@ describe('loadEnv', () => {
       /DATABASE_URL/,
     );
   });
+
+  it('portal desligado por padrão, com limites padrão', () => {
+    const env = loadEnv(valid);
+    expect(env.PORTAL_ENABLED).toBe(false);
+    expect(env.PORTAL_RATE_LIMIT_PER_MINUTE).toBe(120);
+    expect(env.PORTAL_UPLOAD_LIMIT_PER_HOUR).toBe(30);
+  });
+
+  it('em produção, recusa portal ligado sem antivírus', () => {
+    expect(() =>
+      loadEnv({ ...valid, NODE_ENV: 'production', PORTAL_ENABLED: 'true', ANTIVIRUS_MODE: 'off' }),
+    ).toThrow(/ANTIVIRUS_MODE/);
+  });
+
+  it('em produção, aceita portal ligado com antivírus no worker', () => {
+    const env = loadEnv({
+      ...valid,
+      NODE_ENV: 'production',
+      PORTAL_ENABLED: 'true',
+      ANTIVIRUS_MODE: 'worker',
+    });
+    expect(env.PORTAL_ENABLED).toBe(true);
+  });
+
+  it('fora de produção, aceita portal sem antivírus (desenvolvimento)', () => {
+    expect(loadEnv({ ...valid, PORTAL_ENABLED: 'true' }).PORTAL_ENABLED).toBe(true);
+  });
 });

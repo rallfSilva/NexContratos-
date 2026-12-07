@@ -23,6 +23,8 @@ import { ModuleGuard } from './access/module.guard';
 import { PermissionGuard } from './access/permission.guard';
 import { AuthGuard } from './auth/auth.guard';
 import { AuthModule } from './auth/auth.module';
+import { RateLimitGuard } from './rate-limit/rate-limit.guard';
+import { RateLimiterService } from './rate-limit/rate-limiter.service';
 import { PlatformController } from './platform/platform.controller';
 import { PlatformIntegrationsController } from './platform/platform-integrations.controller';
 import { PlatformAiController } from './platform/platform-ai.controller';
@@ -97,8 +99,10 @@ import { TenancyModule } from './tenancy/tenancy.module';
     PlatformAuditService,
     AccessLogService,
     OutboxService,
+    RateLimiterService,
     { provide: APP_FILTER, useClass: ProblemFilter },
     { provide: APP_GUARD, useClass: AuthGuard },
+    { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: PlatformGuard },
     { provide: APP_GUARD, useClass: TenancyGuard },
     { provide: APP_GUARD, useClass: ModuleGuard },
