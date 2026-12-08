@@ -9,6 +9,8 @@ export const REQUIRED_MODULE = 'nexmind:module';
 export const IS_PLATFORM = 'nexmind:platform';
 export const ALLOW_READ_ONLY_TENANT = 'nexmind:allow-read-only-tenant';
 export const PLATFORM_PERMISSIONS_KEY = 'nexmind:platform-permissions';
+export const IS_PORTAL = 'nexmind:portal';
+export const PORTAL_WITHOUT_TENANT = 'nexmind:portal-without-tenant';
 
 /** Rota sem autenticação (ex.: health checks). */
 export const Public = () => SetMetadata(IS_PUBLIC, true);
@@ -48,3 +50,16 @@ export const PlatformPermission = (...codes: PlatformPermissionCode[]) =>
  * marcar notificação como lida). Continua liberada para órgão suspenso, que é somente leitura.
  */
 export const AllowWhenReadOnly = () => SetMetadata(ALLOW_READ_ONLY_TENANT, true);
+
+/**
+ * Rota do Portal do Contratado (`/v1/portal/*`, fase 13): identidade externa separada
+ * (`contracts.portal_accounts`), só com token do cliente do portal. O servidor do órgão recebe 403
+ * aqui, e a pessoa externa recebe 403 em todas as outras rotas. Com `tenant: false`, a rota não
+ * exige escolha de órgão (ex.: listar as contas da pessoa).
+ */
+export const Portal = (opts: { tenant?: boolean } = {}) =>
+  applyDecorators(
+    SetMetadata(IS_PORTAL, true),
+    SetMetadata(NO_TENANT, true),
+    SetMetadata(PORTAL_WITHOUT_TENANT, opts.tenant === false),
+  );

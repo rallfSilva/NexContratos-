@@ -13,8 +13,15 @@ let sul: string;
 let limpeza: string;
 let merenda: string;
 
+/**
+ * Data a `offset` dias de hoje no fuso do órgão (a rotina conta os dias pela data local, não pela
+ * UTC; entre 0h e 3h UTC as duas diferem).
+ */
 const day = (offset: number) => {
-  const d = new Date();
+  const local = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(
+    new Date(),
+  );
+  const d = new Date(`${local}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + offset);
   return d.toISOString().slice(0, 10);
 };

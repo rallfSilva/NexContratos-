@@ -293,6 +293,15 @@ Minutas (`contracts:ai:draft`, entrega 6): comunicação à contratada, pedido d
 
 Não dependem do NexMind AI: a rotina diária abre, atualiza e encerra os pontos por regra e projeção. O alcance é o do contrato; ponto de certidão segue a leitura de fornecedores (`contracts:supplier:read`) e ponto de carteira (concentração de vencimentos) só aparece para quem vê todos os contratos. Descartar exige justificativa; ponto encerrado não muda de situação (gatilho `contracts.attention_point_guard`) e o histórico é só inserção. Sugestão da IA só vira ponto quando alguém com `contracts:attention:manage` aceita.
 
+### Portal do Contratado (fase 13, módulo `contracts.supplier_portal`)
+
+| Permissão                 | Perfis com a permissão por padrão                                                |
+| ------------------------- | -------------------------------------------------------------------------------- |
+| `contracts:portal:read`   | gestor, fiscais (técnico, setorial, administrativo), contratos, controle interno |
+| `contracts:portal:manage` | gestor, contratos                                                                |
+
+`manage` convida o contato do fornecedor, concede, altera o perfil, suspende, reativa e revoga, sempre com motivo; a concessão também confere o alcance da permissão sobre a entidade ou unidade do contrato. A pessoa externa não tem permissão interna nenhuma: ela usa os dois perfis da concessão (`consulta` e `atuacao`), conferidos pelo `PortalGuard` e pela função `contracts.portal_can_access`. As permissões `contracts:portal:share`, `contracts:obligation:*` e `contracts:request:manage` entram nas entregas seguintes.
+
 ## 5. Escopo NexMind (Painel de plataforma)
 
 Separado do escopo dos órgãos: outro cliente OIDC (`admin`), outra tabela (`platform_users`), rotas `/v1/platform/*` e guard próprio. Nenhum perfil de órgão alcança essas rotas, e nenhum perfil de plataforma lê dados de negócio de um órgão sem acesso de suporte.

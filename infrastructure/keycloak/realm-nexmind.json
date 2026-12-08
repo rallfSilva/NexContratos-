@@ -130,6 +130,43 @@
       "protocol": "openid-connect",
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "portal-contratado",
+      "name": "NexContratos - Portal do Contratado",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:3002/*"],
+      "webOrigins": ["http://localhost:3002"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3002/*",
+        "backchannel.logout.session.required": "true",
+        "frontchannel.logout.session.required": "false"
+      },
+      "frontchannelLogout": false,
+      "defaultClientScopes": ["web-origins", "acr", "profile", "roles", "email", "basic"],
+      "optionalClientScopes": ["offline_access"],
+      "protocolMappers": [
+        {
+          "name": "api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "api",
+            "id.token.claim": "false",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true",
+            "lightweight.claim": "false"
+          }
+        }
+      ]
     }
   ],
   "roles": {
@@ -137,6 +174,10 @@
       {
         "name": "mfa-required",
         "description": "Usuários com MFA (TOTP) obrigatório. Sincronizado pela API a partir de tenant_settings e dos perfis administrativos (ADR-003)."
+      },
+      {
+        "name": "external",
+        "description": "Pessoa externa da contratada (Portal do Contratado, fase 13). Entra só pelo cliente portal-contratado; a API recusa o token dela nas rotas internas."
       }
     ]
   },

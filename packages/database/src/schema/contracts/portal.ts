@@ -1,0 +1,139 @@
+import { sql } from 'drizzle-orm';
+import {
+  check,
+  date,
+  foreignKey,
+  index,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { auditColumns, pk, tstz } from '../core/_columns.js';
+import { tenants } from '../core/tenancy.js';
+import { contractRecords, contracts, supplierContacts, suppliers } from './index.js';
+
+/**
+ * Portal do Contratado (fase 13, entrega 1): identidade externa e concessões por contrato.
+ *
+ * A pessoa externa NUNCA é `core.users`/`core.memberships`. Cada conta é de um órgão e ligada a
+ * um contato de fornecedor (`supplier_contacts`). O acesso a um contrato só existe por concessão
+ * explícita (`portal_contract_grants`); ser representante do fornecedor não dá acesso a nada.
+ */
+
+const tenantId = () =>
+  uuid()
+    .notNull()
+    .references(() => tenants.id);
+
+const oneOf = (values: readonly string[]) => sql.raw(values.map((v) => `'${v}'`).join(', '));
+
+export const PORTAL_ACCOUNT_STATUSES = ['invited', 'active', 'suspended', 'revoked'] as const;
+export const PORTAL_GRANT_PROFILES = ['consulta', 'atuacao'] as const;
+
+export const portalAccounts = contracts.table(
+  'portal_accounts',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    supplierId: uuid().notNull(),
+    contactId: uuid().notNull(),
+    /** E-mail do convite (minúsculas). A conta do Keycloak é encontrada ou criada por ele. */
+    email: text().notNull(),
+    fullName: text().notNull(),
+    /** `sub` do Keycloak, gravado no convite. */
+    keycloakSubject: text().notNull(),
+    status: text().notNull().default('invited'),
+    statusReason: text(),
+    invitedAt: tstz().defaultNow().notNull(),
+    activatedAt: tstz(),
+    suspendedAt: tstz(),
+    revokedAt: tstz(),
+    lastAccessAt: tstz(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('portal_accounts_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'portal_accounts_supplier_fk',
+      columns: [t.tenantId, t.supplierId],
+      foreignColumns: [suppliers.tenantId, suppliers.id],
+    }),
+    foreignKey({
+      name: 'portal_accounts_contact_fk',
+      columns: [t.tenantId, t.contactId],
+      foreignColumns: [supplierContacts.tenantId, supplierContacts.id],
+    }),
+    // Uma conta viva por pessoa (sub) e por contato em cada órgão; a revogada fica no histórico.
+    uniqueIndex('portal_accounts_subject_key')
+      .on(t.tenantId, t.keycloakSubject)
+      .where(sql`${t.status} <> 'revoked'`),
+    uniqueIndex('portal_accounts_contact_key')
+      .on(t.tenantId, t.contactId)
+      .where(sql`${t.status} <> 'revoked'`),
+    index('portal_accounts_subject_idx').on(t.keycloakSubject),
+    index('portal_accounts_supplier_idx').on(t.tenantId, t.supplierId),
+    check('portal_accounts_status_check', sql`${t.status} in (${oneOf(PORTAL_ACCOUNT_STATUSES)})`),
+    check(
+      'portal_accounts_email_check',
+      sql`${t.email} = lower(${t.email}) and ${t.email} like '%@%'`,
+    ),
+    check(
+      'portal_accounts_revoked_check',
+      sql`(${t.status} = 'revoked') = (${t.revokedAt} is not null)`,
+    ),
+  ],
+);
+
+export const portalContractGrants = contracts.table(
+  'portal_contract_grants',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    accountId: uuid().notNull(),
+    contractId: uuid().notNull(),
+    profile: text().notNull(),
+    validFrom: date({ mode: 'string' })
+      .notNull()
+      .default(sql`current_date`),
+    validUntil: date({ mode: 'string' }),
+    reason: text().notNull(),
+    grantedBy: uuid().notNull(),
+    grantedAt: tstz().defaultNow().notNull(),
+    revokedBy: uuid(),
+    revokedAt: tstz(),
+    revokeReason: text(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('portal_contract_grants_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'portal_contract_grants_account_fk',
+      columns: [t.tenantId, t.accountId],
+      foreignColumns: [portalAccounts.tenantId, portalAccounts.id],
+    }),
+    foreignKey({
+      name: 'portal_contract_grants_contract_fk',
+      columns: [t.tenantId, t.contractId],
+      foreignColumns: [contractRecords.tenantId, contractRecords.id],
+    }),
+    uniqueIndex('portal_contract_grants_active_key')
+      .on(t.tenantId, t.accountId, t.contractId)
+      .where(sql`${t.revokedAt} is null`),
+    index('portal_contract_grants_contract_idx').on(t.tenantId, t.contractId),
+    check(
+      'portal_contract_grants_profile_check',
+      sql`${t.profile} in (${oneOf(PORTAL_GRANT_PROFILES)})`,
+    ),
+    check(
+      'portal_contract_grants_period_check',
+      sql`${t.validUntil} is null or ${t.validUntil} >= ${t.validFrom}`,
+    ),
+    check('portal_contract_grants_reason_check', sql`length(btrim(${t.reason})) >= 5`),
+    check(
+      'portal_contract_grants_revoked_check',
+      sql`(${t.revokedAt} is null) = (${t.revokedBy} is null)
+        and (${t.revokedAt} is null or length(btrim(coalesce(${t.revokeReason}, ''))) >= 5)`,
+    ),
+  ],
+);

@@ -145,7 +145,7 @@ export const auditLogs = core.table(
     unique('audit_logs_tenant_sequence_key').on(t.tenantId, t.sequence),
     check(
       'audit_logs_actor_type_check',
-      sql`${t.actorType} in ('user', 'support', 'system', 'platform')`,
+      sql`${t.actorType} in ('user', 'support', 'system', 'platform', 'external')`,
     ),
     index('audit_logs_entity_idx').on(t.tenantId, t.entityType, t.entityId),
     index('audit_logs_occurred_idx').on(t.tenantId, t.occurredAt),
@@ -159,16 +159,20 @@ export const accessLogs = core.table(
     id: pk(),
     tenantId: uuid().references(() => tenants.id),
     userId: uuid(),
+    /** Conta externa do Portal do Contratado (fase 13); `userId` fica nulo. */
+    portalAccountId: uuid(),
     event: text().notNull(),
     ip: inet(),
     userAgent: text(),
     correlationId: text(),
+    /** Rota e recurso de um acesso negado (sem conteúdo da requisição). */
+    details: jsonb(),
     occurredAt: tstz().defaultNow().notNull(),
   },
   (t) => [
     check(
       'access_logs_event_check',
-      sql`${t.event} in ('login', 'logout', 'login_failed', 'token_refresh', 'support_access')`,
+      sql`${t.event} in ('login', 'logout', 'login_failed', 'token_refresh', 'support_access', 'tenant_selected', 'access_denied')`,
     ),
     index('access_logs_tenant_occurred_idx').on(t.tenantId, t.occurredAt),
   ],

@@ -44,7 +44,7 @@ export class AuditService {
         (tenant_id, sequence, actor_user_id, actor_type, action, entity_type, entity_id,
          before_data, after_data, reason, ip, user_agent, correlation_id)
       values
-        (${ctx.tenantId}, 0, ${ctx.userId}, ${ctx.support ? 'support' : 'user'}, ${entry.action}, ${entry.entityType},
+        (${ctx.tenantId}, 0, ${ctx.userId}, ${ctx.external ? 'external' : ctx.support ? 'support' : 'user'}, ${entry.action}, ${entry.entityType},
          ${entry.entityId ?? null}, ${json(entry.before)}::jsonb, ${json(entry.after)}::jsonb,
          ${entry.reason ?? null}, ${ctx.ip ?? null}::inet, ${ctx.userAgent ?? null}, ${ctx.correlationId ?? null})
     `);

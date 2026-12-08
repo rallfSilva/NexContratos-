@@ -1,0 +1,50 @@
+# Portal do Contratado (fase 13)
+
+> Em construção, uma entrega por PR. Base: `reports/PROMPT_13_REVISADO.md`. Só gestão de contratos: nada de compras, licitação, marketplace ou autocadastro de empresa.
+
+## Princípios
+
+- A pessoa externa nunca é usuário interno. A conta é de um órgão e ligada a um contato do fornecedor.
+- O acesso a um contrato existe só por concessão explícita. Ser representante do fornecedor não dá acesso a nada.
+- A contratada envia, responde e informa. Nunca aprova, atesta, liquida, paga nem altera registro oficial.
+- Registro no portal não substitui intimação ou notificação formal quando o procedimento exigir outro meio.
+
+## Entrega 0: pendências (PR #84)
+
+Limite de requisições no Redis (`@RateLimit('portal')` e `@RateLimit('portal-upload')`), `PORTAL_ENABLED` e antivírus obrigatório para envio externo em produção. A limpeza diária das chaves de idempotência já existia no worker.
+
+## Entrega 1: identidade externa e concessões
+
+### Rotas internas (módulo `contracts.supplier_portal`)
+
+| Rota                                                                        | Permissão                                        |
+| --------------------------------------------------------------------------- | ------------------------------------------------ |
+| `GET /v1/portal-accounts`, `GET /v1/portal-accounts/:id`                    | `contracts:portal:read`                          |
+| `POST /v1/portal-accounts` (`contactId`)                                    | `contracts:portal:manage`                        |
+| `POST /v1/portal-accounts/:id/resend-invite`                                | `contracts:portal:manage`                        |
+| `POST /v1/portal-accounts/:id/suspend`, `/reactivate`, `/revoke` (motivo)   | `contracts:portal:manage`                        |
+| `GET /v1/contracts/:id/portal-grants`                                       | `contracts:portal:read`                          |
+| `POST /v1/contracts/:id/portal-grants` (conta, perfil, validade, motivo)    | `contracts:portal:manage` no alcance do contrato |
+| `PATCH /v1/portal-grants/:id`, `POST /v1/portal-grants/:id/revoke` (motivo) | `contracts:portal:manage` no alcance do contrato |
+
+### Rotas do portal (`@Portal()`, só token do cliente `portal-contratado`)
+
+| Rota                           | O que faz                                                          |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `GET /v1/portal/me`            | Pessoa e órgãos em que tem conta (sem escolher órgão)              |
+| `POST /v1/portal/session`      | Registra a entrada ou a troca de órgão no log de acesso            |
+| `GET /v1/portal/contracts`     | Contratos concedidos e acessíveis hoje                             |
+| `GET /v1/portal/contracts/:id` | Dados básicos do contrato concedido (404 igual para não concedido) |
+
+Dados mostrados nesta entrega: número, objeto, entidade, situação, vigência, processo e o perfil da concessão. Valor, unidade, gestor e fiscal dependem da configuração do órgão (entrega 2).
+
+### Regras
+
+- Perfis: **consulta** (vê o que for disponibilizado) e **atuação** (também envia, responde e dá ciência, a partir da entrega 3).
+- A concessão vale de `validFrom` até `validUntil` (opcional). Contrato em rascunho ou cancelado não recebe concessão. Depois do fim da vigência, o acesso continua por `contracts.portal_days_after_end` dias (padrão 90).
+- Revogar a conta revoga todas as concessões dela. Conta revogada não volta; convide de novo.
+- Tudo grava auditoria; a pessoa externa aparece como `actor_type = external`.
+
+### Configuração
+
+`PORTAL_ENABLED`, `PORTAL_CLIENT_ID` (padrão `portal-contratado`), `PORTAL_MFA_REQUIRED`, `PORTAL_INVITE_REDIRECT_URL`, conta de serviço do Keycloak (`KEYCLOAK_ADMIN_*`, com `manage-users`) e o cliente `portal-contratado` com o papel `external` no realm (já no `realm-nexmind.json`).

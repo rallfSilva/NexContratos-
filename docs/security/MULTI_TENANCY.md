@@ -74,3 +74,7 @@ Os testes sobem um PostgreSQL 18 real com Testcontainers, rodam o mesmo script d
 ## Acesso de suporte (fase 14)
 
 O suporte NexMind só lê dados de um órgão com aprovação do administrador do órgão, e pelo contexto RLS desse órgão, nunca pelo papel `nexmind_platform`. A transação usa a participação sentinela `SUPPORT_MEMBERSHIP_ID` (uuid nulo), toda escrita recebe 423 e cada requisição fica em `core.access_logs`. Ver `docs/security/SUPPORT_ACCESS.md`.
+
+## Pessoa externa do Portal do Contratado (fase 13)
+
+A contratada nunca é `core.users` nem `core.memberships`. A conta externa (`contracts.portal_accounts`) é de um órgão e de um contato de fornecedor; a mesma pessoa pode ter contas em órgãos diferentes e escolhe o órgão pelo `X-Tenant`, só entre as próprias contas (`contracts.portal_resolve_accounts`, SECURITY DEFINER). A requisição roda no contexto RLS do órgão com a participação sentinela `PORTAL_MEMBERSHIP_ID`, então nenhuma permissão interna vale. Cada contrato só aparece com concessão em vigor e passa por `contracts.portal_can_access` (conta ativa, concessão não revogada e dentro da validade, contrato do mesmo fornecedor, não rascunho nem cancelado, e até `contracts.portal_days_after_end` dias depois do fim da vigência, padrão 90). Inexistente e não concedido dão o mesmo 404. O teste `portal.integration.test.ts` percorre todas as rotas declaradas: o token do portal recebe 403 em todas as internas e o do servidor recebe 403 em todas as do portal.
