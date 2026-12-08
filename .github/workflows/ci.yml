@@ -71,6 +71,7 @@ jobs:
           curl -fsS http://localhost:3333/v1/health/ready
           curl -fsS http://localhost:3000/entrar > /dev/null
           curl -fsS http://localhost:3001/entrar > /dev/null
+          curl -fsS http://localhost:3002/entrar > /dev/null
       - name: Instala o Chromium do Playwright
         run: pnpm --filter @nexmind/contratos-web exec playwright install --with-deps chromium
       - name: E2E (login até a tela de usuários e Painel NexMind)

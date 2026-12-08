@@ -1,6 +1,7 @@
 import { APP_GUARD } from '@nestjs/core';
 import { PortalAccess } from './portal/portal-access.service';
 import { PortalAdminController } from './portal/portal-admin.controller';
+import { PortalSharingController } from './portal/portal-sharing.controller';
 import { PortalController } from './portal/portal.controller';
 import { PortalGuard } from './portal/portal.guard';
 import { PortalIdentityService } from './portal/portal-identity.service';
@@ -154,6 +155,7 @@ import { SuppliersController } from './suppliers.controller';
     AttentionController,
     PortalController,
     PortalAdminController,
+    PortalSharingController,
   ],
   providers: [
     PortalIdentityService,

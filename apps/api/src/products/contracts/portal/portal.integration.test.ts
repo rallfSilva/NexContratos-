@@ -5,6 +5,7 @@ import { devSubject } from '@nexmind/database/seed';
 import { startTestDatabase, type TestDatabase } from '@nexmind/database/testing';
 import { uuidv7 } from '@nexmind/shared';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair } from 'jose';
+import { Readable } from 'node:stream';
 import pg from 'pg';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,6 +13,7 @@ import { IS_PORTAL, IS_PUBLIC } from '../../../common/policy/access-policy.decor
 import { ConfigModule } from '../../../config/config.module';
 import { JWKS_RESOLVER } from '../../../core/auth/jwt-verifier.service';
 import { CoreModule } from '../../../core/core.module';
+import { OBJECT_STORAGE, type ObjectStorage } from '../../../core/files/object-storage';
 import {
   IDENTITY_PROVISIONER,
   type IdentityProvisioner,
@@ -56,6 +58,19 @@ class FakeProvisioner implements IdentityProvisioner {
     this.endedSessions.push(subject);
   }
 }
+
+/** Bucket em memória. */
+class MemoryStorage implements ObjectStorage {
+  readonly bucket = 'teste';
+  readonly objects = new Map<string, Buffer>();
+  async put(key: string, body: Buffer) {
+    this.objects.set(key, body);
+  }
+  async get(key: string) {
+    return Readable.from(this.objects.get(key)!);
+  }
+}
+const storage = new MemoryStorage();
 
 let db: TestDatabase;
 let app: INestApplication;
@@ -195,6 +210,8 @@ beforeAll(async () => {
     .useValue(createLocalJWKSet({ keys: [jwk] }))
     .overrideProvider(IDENTITY_PROVISIONER)
     .useValue(idp)
+    .overrideProvider(OBJECT_STORAGE)
+    .useValue(storage)
     .compile();
   app = moduleRef.createNestApplication();
   app.enableVersioning({ type: VersioningType.URI });
@@ -509,6 +526,239 @@ describe('portal: entrada e contratos concedidos', () => {
   });
 });
 
+describe('disponibilizar à contratada', () => {
+  /** Documento, ocorrência e medição do contrato A, e documento sigiloso (criados pelo dono). */
+  const rec = { doc: '', secret: '', occurrence: '', draftMeasurement: '', otherDoc: '' };
+  const docOf = async (contractId: string, title: string, body: string) => {
+    const key = `${ids.norte}/${uuidv7()}`;
+    storage.objects.set(key, Buffer.from(body));
+    const file = await one<{ id: string }>(
+      `insert into core.files (tenant_id, bucket, object_key, original_name, mime_type,
+         size_bytes, sha256, status)
+       values ($1, 'teste', $2, 'documento.pdf', 'application/pdf', $3, $4, 'stored') returning id`,
+      [
+        ids.norte,
+        key,
+        Buffer.byteLength(body),
+        key
+          .replace(/[^0-9a-f]/g, '')
+          .padEnd(64, '0')
+          .slice(0, 64),
+      ],
+    );
+    return (
+      await one<{ id: string }>(
+        `insert into contracts.contract_documents (tenant_id, contract_id, kind, title, file_id)
+         values ($1, $2, 'ordem_servico', $3, $4) returning id`,
+        [ids.norte, contractId, title, file.id],
+      )
+    ).id;
+  };
+  const share = async (resourceType: string, resourceId: string, email = CONTRATOS) =>
+    http()
+      .post(`/v1/contracts/${ids.contractA}/portal-shares`)
+      .set(await internal(email))
+      .send({ resourceType, resourceId });
+  const detail = async () =>
+    (
+      await http()
+        .get(`/v1/portal/contracts/${ids.contractA}`)
+        .set(await external())
+    ).body as {
+      documents: { id: string }[];
+      occurrences: { id: string; code: string }[];
+      measurements: unknown[];
+      globalValue?: string;
+      managingUnit?: string | null;
+      manager?: string | null;
+    };
+
+  beforeAll(async () => {
+    rec.doc = await docOf(ids.contractA, 'Ordem de serviço nº 1', 'conteudo da ordem');
+    rec.secret = await docOf(ids.contractA, 'Relatório reservado', 'reservado');
+    await owner.query(
+      `update contracts.document_index set access_level = 'sigiloso', access_basis = 'Hipótese legal'
+       where contract_document_id = $1`,
+      [rec.secret],
+    );
+    rec.otherDoc = await docOf(ids.contractB, 'Documento do contrato B', 'b');
+    rec.occurrence = (
+      await one<{ id: string }>(
+        `insert into contracts.contract_occurrences (tenant_id, contract_id, type, category,
+           description, identified_on, severity)
+         values ($1, $2, 'nao_conformidade', 'entrega_incompleta', 'Entrega parcial do material.',
+           current_date, 'media') returning id`,
+        [ids.norte, ids.contractA],
+      )
+    ).id;
+    rec.draftMeasurement = (
+      await one<{ id: string }>(
+        `insert into contracts.contract_measurements (tenant_id, contract_id, period_start, period_end)
+         values ($1, $2, current_date - 30, current_date - 1) returning id`,
+        [ids.norte, ids.contractA],
+      )
+    ).id;
+  });
+
+  it('sem marcação, nada além dos dados básicos aparece', async () => {
+    const d = await detail();
+    expect(d.documents).toEqual([]);
+    expect(d.occurrences).toEqual([]);
+    expect(d.measurements).toEqual([]);
+    expect(d).not.toHaveProperty('globalValue');
+    expect(d).not.toHaveProperty('manager');
+    const dl = await http()
+      .get(`/v1/portal/contracts/${ids.contractA}/documents/${rec.doc}/file`)
+      .set(await external());
+    expect(dl.status).toBe(404);
+  });
+
+  it('quem não tem a permissão não disponibiliza', async () => {
+    expect((await share('document', rec.doc, CONSULTA)).status).toBe(403);
+  });
+
+  it('a lista interna mostra os registros do contrato, sem o sigiloso', async () => {
+    const res = await http()
+      .get(`/v1/contracts/${ids.contractA}/portal-sharing`)
+      .set(await internal(CONTRATOS));
+    expect(res.status).toBe(200);
+    const byId = new Map(res.body.candidates.map((c: { resourceId: string }) => [c.resourceId, c]));
+    expect(byId.has(rec.doc)).toBe(true);
+    expect(byId.has(rec.secret)).toBe(false);
+    expect(byId.get(rec.draftMeasurement)).toMatchObject({
+      blockedReason: expect.stringMatching(/rascunho/),
+      share: null,
+    });
+  });
+
+  it('recusa sigiloso, rascunho e registro de outro contrato', async () => {
+    for (const [type, id] of [
+      ['document', rec.secret],
+      ['measurement', rec.draftMeasurement],
+      ['document', rec.otherDoc],
+      ['occurrence', rec.doc],
+    ] as const) {
+      const res = await share(type, id);
+      expect(res.status, `${type} ${id}`).toBe(422);
+    }
+    const n = await one<{ n: number }>('select count(*)::int as n from contracts.portal_shares');
+    expect(n.n).toBe(0);
+  });
+
+  it('disponibilizado aparece no portal, com download e auditoria', async () => {
+    const res = await share('document', rec.doc);
+    expect(res.status).toBe(201);
+    expect((await share('occurrence', rec.occurrence)).status).toBe(201);
+    expect((await share('document', rec.doc)).status).toBe(409);
+    const d = await detail();
+    expect(d.documents.map((x) => x.id)).toEqual([rec.doc]);
+    expect(d.occurrences).toMatchObject([{ id: rec.occurrence, code: expect.any(String) }]);
+    const dl = await http()
+      .get(`/v1/portal/contracts/${ids.contractA}/documents/${rec.doc}/file`)
+      .set(await external());
+    expect(dl.status).toBe(200);
+    expect(dl.headers['cache-control']).toBe('no-store');
+    const audit = await one<{ actor_type: string }>(
+      `select actor_type from core.audit_logs
+       where action = 'portal_document.downloaded' and entity_id = $1`,
+      [rec.doc],
+    );
+    expect(audit.actor_type).toBe('external');
+    const created = await one<{ n: number }>(
+      `select count(*)::int as n from core.audit_logs where action = 'portal_share.created'`,
+    );
+    expect(created.n).toBe(2);
+    const home = await http()
+      .get('/v1/portal/home')
+      .set(await external());
+    expect(home.status).toBe(200);
+    expect(home.body.recent.map((r: { title: string }) => r.title)).toContain(
+      'Ordem de serviço nº 1',
+    );
+  });
+
+  it('desfeito some do portal; exige motivo e fica no histórico', async () => {
+    const sharing = await http()
+      .get(`/v1/contracts/${ids.contractA}/portal-sharing`)
+      .set(await internal(CONTRATOS));
+    const shareId = sharing.body.candidates.find(
+      (c: { resourceId: string }) => c.resourceId === rec.doc,
+    ).share.id as string;
+    const h = await internal(CONTRATOS);
+    expect((await http().post(`/v1/portal-shares/${shareId}/revoke`).set(h).send({})).status).toBe(
+      422,
+    );
+    const ok = await http()
+      .post(`/v1/portal-shares/${shareId}/revoke`)
+      .set(h)
+      .send({ reason: 'Documento substituído por nova ordem.' });
+    expect(ok.status).toBe(201);
+    expect((await detail()).documents).toEqual([]);
+    const dl = await http()
+      .get(`/v1/portal/contracts/${ids.contractA}/documents/${rec.doc}/file`)
+      .set(await external());
+    expect(dl.status).toBe(404);
+    const again = await http()
+      .post(`/v1/portal-shares/${shareId}/revoke`)
+      .set(h)
+      .send({ reason: 'Documento substituído por nova ordem.' });
+    expect(again.status).toBe(409);
+    const after = await http()
+      .get(`/v1/contracts/${ids.contractA}/portal-sharing`)
+      .set(await internal(CONTRATOS));
+    expect(after.body.history[0]).toMatchObject({
+      id: shareId,
+      revokeReason: 'Documento substituído por nova ordem.',
+    });
+  });
+
+  it('o órgão decide se valor, unidade e gestor aparecem', async () => {
+    const h = await internal(CONTRATOS);
+    const settings = {
+      showValue: true,
+      showUnit: true,
+      showManager: true,
+      showInspectors: false,
+      daysAfterEnd: 90,
+      warningDays: 5,
+    };
+    expect(
+      (
+        await http()
+          .put('/v1/portal-settings')
+          .set(await internal(CONSULTA))
+          .send({
+            settings,
+            reason: 'Transparência com a contratada.',
+          })
+      ).status,
+    ).toBe(403);
+    const res = await http()
+      .put('/v1/portal-settings')
+      .set(h)
+      .send({ settings, reason: 'Transparência com a contratada.' });
+    expect(res.status).toBe(200);
+    const d = await detail();
+    expect(d.globalValue).toMatch(/^\d+\.\d{2}$/);
+    expect(d).toHaveProperty('managingUnit');
+    expect(d).toHaveProperty('manager');
+    expect(d).not.toHaveProperty('inspectors');
+    const generic = await http()
+      .put('/v1/settings/contracts.portal')
+      .set(h)
+      .send({ value: { showValue: false }, reason: 'Tentativa pela via genérica.' });
+    expect(generic.status).not.toBe(200);
+    await http()
+      .put('/v1/portal-settings')
+      .set(h)
+      .send({
+        settings: { ...settings, showValue: false, showUnit: false, showManager: false },
+        reason: 'Volta ao padrão do órgão.',
+      });
+    expect(await detail()).not.toHaveProperty('globalValue');
+  });
+});
+
 describe('isolamento: as rotas são percorridas automaticamente', () => {
   const routes = () => routesOf([CoreModule, ContractsModule]);
 
@@ -584,13 +834,15 @@ describe('ciclo de vida do acesso', () => {
         [ids.contractA],
       );
       await client.query(
-        `insert into core.tenant_settings (tenant_id, key, value) values ($1, 'contracts.portal_days_after_end', '5'::jsonb)
+        `insert into core.tenant_settings (tenant_id, key, value)
+         values ($1, 'contracts.portal', '{"daysAfterEnd": 5}'::jsonb)
          on conflict (tenant_id, key) do update set value = excluded.value`,
         [ids.norte],
       );
       expect((await http().get(`/v1/portal/contracts/${ids.contractA}`).set(h)).status).toBe(404);
       await client.query(
-        `update core.tenant_settings set value = '30'::jsonb where tenant_id = $1 and key = 'contracts.portal_days_after_end'`,
+        `update core.tenant_settings set value = '{"daysAfterEnd": 30}'::jsonb
+         where tenant_id = $1 and key = 'contracts.portal'`,
         [ids.norte],
       );
       expect((await http().get(`/v1/portal/contracts/${ids.contractA}`).set(h)).status).toBe(200);

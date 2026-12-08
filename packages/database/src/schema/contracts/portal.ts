@@ -137,3 +137,54 @@ export const portalContractGrants = contracts.table(
     ),
   ],
 );
+
+/** O que o servidor pode disponibilizar à contratada (fase 13, entrega 2). */
+export const PORTAL_SHARE_RESOURCES = [
+  'document',
+  'occurrence',
+  'measurement',
+  'instrument',
+] as const;
+
+/**
+ * "Disponibilizar à contratada": nada além dos dados básicos do contrato aparece no portal sem
+ * esta marcação explícita (quem, quando). Desfazer guarda quem, quando e o motivo; o registro não
+ * volta a valer, uma nova disponibilização cria outra linha.
+ */
+export const portalShares = contracts.table(
+  'portal_shares',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    contractId: uuid().notNull(),
+    resourceType: text().notNull(),
+    resourceId: uuid().notNull(),
+    sharedBy: uuid().notNull(),
+    sharedAt: tstz().defaultNow().notNull(),
+    revokedBy: uuid(),
+    revokedAt: tstz(),
+    revokeReason: text(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('portal_shares_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'portal_shares_contract_fk',
+      columns: [t.tenantId, t.contractId],
+      foreignColumns: [contractRecords.tenantId, contractRecords.id],
+    }),
+    uniqueIndex('portal_shares_active_key')
+      .on(t.tenantId, t.resourceType, t.resourceId)
+      .where(sql`${t.revokedAt} is null`),
+    index('portal_shares_contract_idx').on(t.tenantId, t.contractId, t.resourceType),
+    check(
+      'portal_shares_resource_check',
+      sql`${t.resourceType} in (${oneOf(PORTAL_SHARE_RESOURCES)})`,
+    ),
+    check(
+      'portal_shares_revoked_check',
+      sql`(${t.revokedAt} is null) = (${t.revokedBy} is null)
+        and (${t.revokedAt} is null or length(btrim(coalesce(${t.revokeReason}, ''))) >= 5)`,
+    ),
+  ],
+);

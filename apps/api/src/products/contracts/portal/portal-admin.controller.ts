@@ -13,6 +13,7 @@ import { ApiTags } from '@nestjs/swagger';
 import {
   type PortalAccount,
   type PortalAccountActionResult,
+  type PortalAccountActivity,
   type PortalAccountDetail,
   type PortalAccountStatus,
   type PortalGrant,
@@ -195,7 +196,22 @@ export class PortalAdminController {
       const account = await this.findAccount(tx, id);
       const { rows } = await tx.execute<GrantRow>(sql`
         ${GRANT_SELECT} where g.account_id = ${id} order by g.granted_at desc`);
-      return { ...toAccount(account), grants: rows.map(toGrant) };
+      const { rows: logs } = await tx.execute<{
+        occurred_at: Date;
+        event: PortalAccountActivity['event'];
+        details: { route?: string; resource?: string } | null;
+      }>(sql`
+        select occurred_at, event, details from core.access_logs
+        where portal_account_id = ${id} and tenant_id = core.current_tenant_id()
+        order by occurred_at desc limit 50`);
+      const activity: PortalAccountActivity[] = logs.map((l) => ({
+        at: new Date(l.occurred_at).toISOString(),
+        event: l.event,
+        detail: l.details
+          ? [l.details.route, l.details.resource].filter(Boolean).join(' · ') || null
+          : null,
+      }));
+      return { ...toAccount(account), grants: rows.map(toGrant), activity };
     });
   }
 

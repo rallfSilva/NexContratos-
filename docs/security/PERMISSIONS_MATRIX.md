@@ -299,8 +299,9 @@ Não dependem do NexMind AI: a rotina diária abre, atualiza e encerra os pontos
 | ------------------------- | -------------------------------------------------------------------------------- |
 | `contracts:portal:read`   | gestor, fiscais (técnico, setorial, administrativo), contratos, controle interno |
 | `contracts:portal:manage` | gestor, contratos                                                                |
+| `contracts:portal:share`  | gestor, fiscais (técnico, setorial, administrativo), contratos                   |
 
-`manage` convida o contato do fornecedor, concede, altera o perfil, suspende, reativa e revoga, sempre com motivo; a concessão também confere o alcance da permissão sobre a entidade ou unidade do contrato. A pessoa externa não tem permissão interna nenhuma: ela usa os dois perfis da concessão (`consulta` e `atuacao`), conferidos pelo `PortalGuard` e pela função `contracts.portal_can_access`. As permissões `contracts:portal:share`, `contracts:obligation:*` e `contracts:request:manage` entram nas entregas seguintes.
+`manage` convida o contato do fornecedor, concede, altera o perfil, suspende, reativa e revoga, sempre com motivo; a concessão também confere o alcance da permissão sobre a entidade ou unidade do contrato. A pessoa externa não tem permissão interna nenhuma: ela usa os dois perfis da concessão (`consulta` e `atuacao`), conferidos pelo `PortalGuard` e pela função `contracts.portal_can_access`. `share` marca e desmarca "disponibilizar à contratada" em documentos, ocorrências, medições e alterações do contrato (desfazer exige motivo), também no alcance do contrato. A configuração do portal no órgão (o que aparece além dos dados básicos e por quantos dias depois da vigência) exige `manage`. As permissões `contracts:obligation:*` e `contracts:request:manage` entram nas entregas seguintes.
 
 ## 5. Escopo NexMind (Painel de plataforma)
 

@@ -41,10 +41,44 @@ Dados mostrados nesta entrega: número, objeto, entidade, situação, vigência,
 ### Regras
 
 - Perfis: **consulta** (vê o que for disponibilizado) e **atuação** (também envia, responde e dá ciência, a partir da entrega 3).
-- A concessão vale de `validFrom` até `validUntil` (opcional). Contrato em rascunho ou cancelado não recebe concessão. Depois do fim da vigência, o acesso continua por `contracts.portal_days_after_end` dias (padrão 90).
+- A concessão vale de `validFrom` até `validUntil` (opcional). Contrato em rascunho ou cancelado não recebe concessão. Depois do fim da vigência, o acesso continua pelos dias configurados no órgão (`daysAfterEnd` da chave `contracts.portal`, padrão 90).
 - Revogar a conta revoga todas as concessões dela. Conta revogada não volta; convide de novo.
 - Tudo grava auditoria; a pessoa externa aparece como `actor_type = external`.
 
 ### Configuração
 
 `PORTAL_ENABLED`, `PORTAL_CLIENT_ID` (padrão `portal-contratado`), `PORTAL_MFA_REQUIRED`, `PORTAL_INVITE_REDIRECT_URL`, conta de serviço do Keycloak (`KEYCLOAK_ADMIN_*`, com `manage-users`) e o cliente `portal-contratado` com o papel `external` no realm (já no `realm-nexmind.json`).
+
+## Entrega 2: app do portal, disponibilização e gestão interna
+
+### App `apps/portal-web` (porta 3002)
+
+App Next separado, com cliente `portal-contratado`, cookies próprios (`nx_portal_*`), sessão com duração absoluta de `PORTAL_SESSION_TTL_SECONDS` (padrão 4 h) e faixa fixa "Área da contratada". Telas: entrar, escolha do órgão (quando a pessoa tem conta em mais de um), Início, Contratos, detalhe do contrato (com download dos documentos disponibilizados) e Minha conta (dados, órgãos, contratos e link para senha, segundo fator e sessões no Keycloak). Comunicações e pendências entram no menu só quando existirem (entregas 3 e 4).
+
+Variáveis: `PORTAL_APP_URL`, `PORTAL_CLIENT_ID`, `PORTAL_SESSION_TTL_SECONDS`, `OIDC_ISSUER_URL`, `API_INTERNAL_URL`, `REDIS_URL`. No Docker Compose, serviço `portal-web` no perfil `apps`.
+
+### Disponibilizar à contratada
+
+Nada além dos dados básicos aparece no portal sem a marcação explícita do servidor (`contracts.portal_shares`, quem e quando). Desfazer exige motivo e fica no histórico. Não entram: documento sigiloso ou cancelado, ocorrência cancelada, medição em rascunho ou cancelada, termo não formalizado.
+
+| Rota                                                                       | Permissão                                       |
+| -------------------------------------------------------------------------- | ----------------------------------------------- |
+| `GET /v1/contracts/:id/portal-sharing` (registros do contrato e histórico) | `contracts:portal:read`                         |
+| `POST /v1/contracts/:id/portal-shares` (`resourceType`, `resourceId`)      | `contracts:portal:share` no alcance do contrato |
+| `POST /v1/portal-shares/:id/revoke` (motivo)                               | `contracts:portal:share` no alcance do contrato |
+| `GET /v1/portal-settings`                                                  | `contracts:portal:read`                         |
+| `PUT /v1/portal-settings` (opções e motivo)                                | `contracts:portal:manage`                       |
+
+### Novas rotas do portal
+
+| Rota                                                      | O que faz                                                                                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/portal/home`                                     | Contratos concedidos, vigências perto do fim (dias de aviso do órgão) e últimas disponibilizações                                  |
+| `GET /v1/portal/contracts/:id`                            | Agora traz documentos, ocorrências, medições e alterações disponibilizados, e valor, unidade, gestor e fiscais só se o órgão ligar |
+| `GET /v1/portal/contracts/:id/documents/:documentId/file` | Baixa documento disponibilizado (404 igual para não disponibilizado; grava auditoria)                                              |
+
+### Telas internas (contratos-web)
+
+- Aba **Portal da contratada** no contrato: concessões (convidar contato, conceder, alterar, revogar) e a lista de registros com "Disponibilizar" e "Desfazer".
+- **Portal da contratada** no menu (`/acessos-externos`): contas por fornecedor, situação e último acesso; detalhe com concessões, atividade (entradas e acessos negados) e suspender, reativar, revogar e reenviar convite.
+- **Configuração do portal** (`/acessos-externos/configuracao`): valor, unidade, gestor, fiscais, dias depois da vigência e dias de aviso.
