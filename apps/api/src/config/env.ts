@@ -93,6 +93,25 @@ export const envSchema = z.object({
    */
   ANTIVIRUS_MODE: z.enum(['off', 'worker']).default('off'),
   /**
+   * Portal do Contratado (fase 13). Desligado por padrão. Em produção, a API recusa subir com o
+   * portal ligado e `ANTIVIRUS_MODE=off`, porque a contratada envia arquivos.
+   */
+  PORTAL_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Limite de requisições do portal por conta e por IP, por minuto (Redis, janela fixa). */
+  PORTAL_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(10_000).default(120),
+  PORTAL_RATE_LIMIT_IP_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(300),
+  /** Envios de arquivo pela contratada por conta e por IP, por hora. */
+  PORTAL_UPLOAD_LIMIT_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(30),
+  PORTAL_UPLOAD_IP_LIMIT_PER_HOUR: z.coerce.number().int().min(1).max(100_000).default(120),
+  /**
+   * Valor do `trust proxy` do Express, para o IP real chegar atrás do balanceador (ex.: `1` para
+   * um salto, `loopback`, ou uma lista de sub-redes). Sem valor, o IP é o da conexão.
+   */
+  API_TRUST_PROXY: z.preprocess((v) => (v === '' ? undefined : v), z.string().min(1).optional()),
+  /**
    * NexMind AI (fase 12). Chave da PLATAFORMA, nunca no navegador nem em log. Sem provedor ou sem
    * chave, as funcionalidades aparecem como "serviço não configurado". "fake" (simulador) só fora
    * de produção.
@@ -144,5 +163,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       .join('\n');
     throw new Error(`Configuração inválida da API:\n${issues}`);
   }
-  return result.data;
+  const env = result.data;
+  if (env.NODE_ENV === 'production' && env.PORTAL_ENABLED && env.ANTIVIRUS_MODE === 'off') {
+    throw new Error(
+      'Configuração inválida da API:\n  - ANTIVIRUS_MODE: o Portal do Contratado (PORTAL_ENABLED=true) ' +
+        'exige ANTIVIRUS_MODE=worker em produção, porque a contratada envia arquivos',
+    );
+  }
+  return env;
 }

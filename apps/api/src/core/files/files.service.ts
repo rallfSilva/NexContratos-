@@ -38,6 +38,11 @@ export interface StoreOptions {
    * tipo reconhecido; o que devolve é o que vai para o bucket.
    */
   prepare?: (buffer: Buffer, mime: string) => Buffer | Promise<Buffer>;
+  /**
+   * Quem enviou: servidor do órgão (padrão) ou pessoa externa (Portal do Contratado). Envio externo
+   * em produção exige `ANTIVIRUS_MODE=worker`: o arquivo fica pendente até o ClamAV liberar.
+   */
+  origin?: 'internal' | 'external';
 }
 
 const sha256Of = (buf: Buffer) => createHash('sha256').update(buf).digest('hex');
@@ -75,6 +80,17 @@ export class FilesService {
     opts: StoreOptions,
   ): Promise<StoredFile> {
     const field = opts.field ?? 'arquivo';
+    if (
+      opts.origin === 'external' &&
+      this.env.ANTIVIRUS_MODE === 'off' &&
+      this.env.NODE_ENV === 'production'
+    ) {
+      // A configuração já impede subir assim; esta checagem protege contra uso indevido.
+      throw new ProblemException(
+        'unavailable',
+        'O envio de arquivos pela contratada exige o antivírus ligado (ANTIVIRUS_MODE=worker).',
+      );
+    }
     if (file.buffer.length > opts.maxBytes) {
       fieldError(field, `o arquivo passa de ${Math.round(opts.maxBytes / 1024 / 1024)} MB`);
     }

@@ -50,6 +50,10 @@ Como a API trata documentos e evidências enviados pelos usuários. Código em
   notificação de segurança.
 - Sem ClamAV ou armazenamento configurado no worker, o job falha e é retentado; o arquivo segue
   pendente (e sem download) até a verificação acontecer.
+- **Envio externo (Portal do Contratado, fase 13):** em produção, a API **recusa subir** com
+  `PORTAL_ENABLED=true` e `ANTIVIRUS_MODE=off`. O `FilesService.store` com `origin: 'external'`
+  repete a checagem e responde 503 se a configuração for burlada. Assim, todo arquivo enviado pela
+  contratada fica pendente até o ClamAV liberar.
 - No Docker de desenvolvimento, o ClamAV sobe com `--profile antivirus`. A base de assinaturas é
   baixada na primeira subida e leva alguns minutos.
 

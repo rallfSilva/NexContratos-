@@ -10,7 +10,7 @@ import { stripImageMetadata } from './image-metadata';
 
 const tenant = { tenantId: 't1', userId: 'u1' } as TenantRequestContext;
 
-function setup(mode: 'off' | 'worker', overLimit = false) {
+function setup(mode: 'off' | 'worker', overLimit = false, nodeEnv = 'test') {
   const put = vi.fn(async () => undefined);
   const assertLimit = vi.fn(async () => {
     if (overLimit) throw new Error('limitReached');
@@ -19,7 +19,7 @@ function setup(mode: 'off' | 'worker', overLimit = false) {
   const execute = vi.fn(async () => ({ rows: [] }));
   const service = new FilesService(
     { bucket: 'b', put, get: vi.fn() },
-    { ANTIVIRUS_MODE: mode } as unknown as Env,
+    { ANTIVIRUS_MODE: mode, NODE_ENV: nodeEnv } as unknown as Env,
     { publish } as unknown as OutboxService,
     { assertLimit } as unknown as EntitlementsService,
   );
@@ -28,6 +28,31 @@ function setup(mode: 'off' | 'worker', overLimit = false) {
 }
 
 describe('FilesService', () => {
+  it('envio externo em produção sem antivírus é recusado antes de guardar', async () => {
+    const { service, put, tx } = setup('off', false, 'production');
+    await expect(
+      service.store(
+        tx,
+        tenant,
+        { buffer: buildJpeg(), originalName: 'a.jpg' },
+        { allowed: [MIME.jpeg], maxBytes: 1_000_000, origin: 'external' },
+      ),
+    ).rejects.toMatchObject({ code: 'unavailable' });
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('envio externo com antivírus no worker fica pendente até a verificação', async () => {
+    const { service, publish, tx } = setup('worker', false, 'production');
+    const out = await service.store(
+      tx,
+      tenant,
+      { buffer: buildJpeg(), originalName: 'a.jpg' },
+      { allowed: [MIME.jpeg], maxBytes: 1_000_000, origin: 'external' },
+    );
+    expect(out.status).toBe('pending');
+    expect(publish).toHaveBeenCalledWith(tx, tenant, FILE_SCAN_REQUESTED, { fileId: out.id });
+  });
+
   it('acima do armazenamento contratado, recusa antes de enviar o arquivo', async () => {
     const { service, put, tx, assertLimit } = setup('off', true);
     const buffer = buildJpeg();
