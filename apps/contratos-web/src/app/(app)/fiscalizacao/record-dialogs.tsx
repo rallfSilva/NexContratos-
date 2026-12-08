@@ -510,7 +510,7 @@ export function SendDialog({
     <FormDialog
       action={action}
       title="Registrar envio"
-      description="Por e-mail, o sistema envia agora. Por ofício ou protocolo, registre quando e como foi entregue."
+      description="Por e-mail ou pelo Portal do Contratado, o envio sai agora (pelo portal, só para quem tem acesso ao contrato). Por ofício ou protocolo, registre quando e como foi entregue."
       triggerLabel="Enviar"
       triggerVariant="primary"
       submitLabel="Confirmar envio"

@@ -11,7 +11,9 @@ import {
 } from 'drizzle-orm/pg-core';
 import { auditColumns, pk, tstz } from '../core/_columns.js';
 import { tenants } from '../core/tenancy.js';
+import { files } from '../core/platform.js';
 import { contractRecords, contracts, supplierContacts, suppliers } from './index.js';
+import { occurrenceCommunications } from './inspection.js';
 
 /**
  * Portal do Contratado (fase 13, entrega 1): identidade externa e concessões por contrato.
@@ -186,5 +188,46 @@ export const portalShares = contracts.table(
       sql`(${t.revokedAt} is null) = (${t.revokedBy} is null)
         and (${t.revokedAt} is null or length(btrim(coalesce(${t.revokeReason}, ''))) >= 5)`,
     ),
+  ],
+);
+
+/**
+ * Anexos enviados pela contratada no portal (fase 13, entrega 3): resposta a uma comunicação ou
+ * manifestação espontânea. Só inclusão; o arquivo passa pelo antivírus antes de ser liberado.
+ */
+export const portalCommunicationAttachments = contracts.table(
+  'portal_communication_attachments',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    contractId: uuid().notNull(),
+    communicationId: uuid().notNull(),
+    fileId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('portal_communication_attachments_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'portal_communication_attachments_contract_fk',
+      columns: [t.tenantId, t.contractId],
+      foreignColumns: [contractRecords.tenantId, contractRecords.id],
+    }),
+    foreignKey({
+      name: 'portal_communication_attachments_communication_fk',
+      columns: [t.tenantId, t.communicationId],
+      foreignColumns: [occurrenceCommunications.tenantId, occurrenceCommunications.id],
+    }),
+    foreignKey({
+      name: 'portal_communication_attachments_file_fk',
+      columns: [t.tenantId, t.fileId],
+      foreignColumns: [files.tenantId, files.id],
+    }),
+    foreignKey({
+      name: 'portal_communication_attachments_account_fk',
+      columns: [t.tenantId, t.accountId],
+      foreignColumns: [portalAccounts.tenantId, portalAccounts.id],
+    }),
+    index('portal_communication_attachments_communication_idx').on(t.tenantId, t.communicationId),
   ],
 );

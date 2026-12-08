@@ -1,6 +1,7 @@
 import {
   PORTAL_PROFILE_LABELS,
   PORTAL_SHARE_RESOURCE_LABELS,
+  type PortalCommunication,
   type PortalHome,
 } from '@nexmind/contracts';
 import { Badge, Card, EmptyState, PageHeader } from '@nexmind/ui';
@@ -11,13 +12,43 @@ import { contractStatus, formatDate, formatDateTime } from '@/lib/format';
 export const metadata = { title: 'Início · Portal do Contratado' };
 
 export default async function HomePage() {
-  const home = await api<PortalHome>('/v1/portal/home');
+  const [home, communications] = await Promise.all([
+    api<PortalHome>('/v1/portal/home'),
+    api<PortalCommunication[]>('/v1/portal/communications'),
+  ]);
+  const pending = communications.filter((c) => c.pending);
   return (
     <>
       <PageHeader
         title="Início"
         description="Contratos que o órgão liberou para você e o que ele disponibilizou por último."
       />
+      {pending.length > 0 ? (
+        <Card className="mb-6 border-warn-line bg-warn-soft p-4" role="status">
+          <p className="font-medium text-warn-fg">
+            {pending.length === 1
+              ? '1 comunicação do órgão precisa da sua ciência ou resposta'
+              : `${pending.length} comunicações do órgão precisam da sua ciência ou resposta`}
+          </p>
+          <ul className="mt-2 space-y-1 text-sm">
+            {pending.slice(0, 5).map((c) => (
+              <li key={c.id}>
+                <Link href={`/comunicacoes/${c.id}`} className="underline">
+                  {c.code} · {c.subject}
+                </Link>{' '}
+                (contrato {c.contractNumber}
+                {c.responseDueOn ? `, prazo ${formatDate(c.responseDueOn)}` : ''})
+                {c.overdue ? <span className="font-semibold"> · prazo vencido</span> : null}
+              </li>
+            ))}
+          </ul>
+          {pending.length > 5 ? (
+            <Link href="/comunicacoes" className="mt-2 inline-block text-sm underline">
+              Ver todas
+            </Link>
+          ) : null}
+        </Card>
+      ) : null}
       {home.endingSoon.length > 0 ? (
         <Card className="mb-6 border-warn-line bg-warn-soft p-4" role="status">
           <p className="font-medium text-warn-fg">

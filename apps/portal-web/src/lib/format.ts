@@ -1,5 +1,8 @@
 import {
+  COMMUNICATION_KINDS,
+  COMMUNICATION_STATUS,
   CONTRACT_DOCUMENT_KINDS,
+  FILE_STATUS,
   CONTRACT_STATUS,
   INSTRUMENT_KINDS,
   MEASUREMENT_STATUS,
@@ -15,6 +18,17 @@ export const occurrenceStatus = (s: string) => pick(OCCURRENCE_STATUS, s);
 export const occurrenceType = (s: string) => pick(OCCURRENCE_TYPES, s);
 export const measurementStatus = (s: string) => pick(MEASUREMENT_STATUS, s);
 export const instrumentKind = (s: string) => pick(INSTRUMENT_KINDS, s);
+export const communicationStatus = (s: string) => pick(COMMUNICATION_STATUS, s);
+export const fileStatus = (s: string) => pick(FILE_STATUS, s);
+
+/** Título da comunicação conforme quem enviou. */
+export const communicationKind = (kind: string, origin: string) =>
+  origin === 'contratada' ? 'Manifestação da contratada' : pick(COMMUNICATION_KINDS, kind);
+
+export const formatBytes = (n: number) =>
+  n < 1024 * 1024
+    ? `${Math.max(1, Math.round(n / 1024))} KB`
+    : `${(n / 1024 / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 
 /** Data AAAA-MM-DD como dd/mm/aaaa (sem fuso: é data civil). */
 export function formatDate(iso: string | null | undefined): string {
