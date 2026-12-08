@@ -269,6 +269,7 @@ export const SEND_CHANNELS = {
   oficio: 'Ofício',
   protocolo: 'Protocolo',
   outro: 'Outro meio',
+  portal: 'Portal do Contratado',
 } as const;
 export type SendChannel = keyof typeof SEND_CHANNELS;
 
@@ -342,6 +343,19 @@ export interface CommunicationSummary {
   responseDueOn: string | null;
   overdue: boolean;
   sentAt: string | null;
+  /** `contratada`: manifestação espontânea enviada pelo Portal do Contratado. */
+  origin: 'orgao' | 'contratada';
+}
+
+/** Anexo enviado pela contratada no portal. */
+export interface PortalAttachment {
+  id: string;
+  name: string;
+  sizeBytes: number;
+  /** `pending` enquanto o antivírus não libera; `rejected` não é entregue. */
+  status: string;
+  sentAt: string;
+  sentBy: string;
 }
 
 export interface CommunicationDetail extends CommunicationSummary {
@@ -358,6 +372,14 @@ export interface CommunicationDetail extends CommunicationSummary {
   receivedAt: string | null;
   responseText: string | null;
   responseReceivedAt: string | null;
+  /** Ciência dada pela contratada no portal. */
+  acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
+  /** Quem da contratada respondeu pelo portal (nulo quando o servidor registrou). */
+  responseBy: string | null;
+  /** Autor da manifestação espontânea (origem `contratada`). */
+  portalAuthor: string | null;
+  portalAttachments: PortalAttachment[];
   version: number;
   myDesignationRoles: string[];
   history: RecordHistoryEntry[];

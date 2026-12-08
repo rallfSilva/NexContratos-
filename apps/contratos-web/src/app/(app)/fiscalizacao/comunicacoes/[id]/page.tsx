@@ -71,7 +71,8 @@ export default async function CommunicationPage({
   const back = `/fiscalizacao/comunicacoes/${c.id}`;
   const awaiting = ['enviada', 'recebida', 'prazo_esgotado'].includes(c.status);
   const editable = c.status === 'rascunho';
-  const cancellable = !['respondida', 'cancelada'].includes(c.status);
+  const fromContractor = c.origin === 'contratada';
+  const cancellable = !fromContractor && !['respondida', 'cancelada'].includes(c.status);
 
   return (
     <>
@@ -83,8 +84,8 @@ export default async function CommunicationPage({
         ]}
       />
       <PageHeader
-        title={`Comunicação ${c.number}/${c.year}`}
-        description={`${COMMUNICATION_KINDS[c.kind]} · contrato ${c.contract.number} · ${c.contract.supplierName}`}
+        title={`${fromContractor ? 'Manifestação da contratada' : 'Comunicação'} ${c.number}/${c.year}`}
+        description={`${fromContractor ? 'Enviada pelo Portal do Contratado' : COMMUNICATION_KINDS[c.kind]} · contrato ${c.contract.number} · ${c.contract.supplierName}`}
         action={
           <div className="flex flex-wrap gap-2">
             {draft && editable ? (
@@ -154,7 +155,7 @@ export default async function CommunicationPage({
             {draft && c.status === 'enviada' ? (
               <ReceiptDialog action={communicationStep} id={c.id} now={now} />
             ) : null}
-            {draft && awaiting ? (
+            {draft && awaiting && !fromContractor ? (
               <ResponseDialog action={communicationStep} id={c.id} now={now} />
             ) : null}
             {draft && cancellable ? (
@@ -185,7 +186,11 @@ export default async function CommunicationPage({
           <Card>
             <CardHeader
               title={c.subject}
-              description={`Para ${c.recipientName}${c.recipientEmail ? ` <${c.recipientEmail}>` : ''}`}
+              description={
+                fromContractor
+                  ? `De ${c.portalAuthor ?? 'contratada'}, pelo portal`
+                  : `Para ${c.recipientName}${c.recipientEmail ? ` <${c.recipientEmail}>` : ''}`
+              }
             />
             <p className="p-5 text-sm whitespace-pre-line text-fg">{c.body}</p>
           </Card>
@@ -195,11 +200,49 @@ export default async function CommunicationPage({
                 title="Resposta da contratada"
                 description={
                   c.responseReceivedAt
-                    ? `Recebida em ${formatWhen(c.responseReceivedAt)}`
+                    ? `Recebida em ${formatWhen(c.responseReceivedAt)}${c.responseBy ? `, pelo portal, de ${c.responseBy}` : ''}`
                     : undefined
                 }
               />
               <p className="p-5 text-sm whitespace-pre-line text-fg">{c.responseText}</p>
+            </Card>
+          ) : null}
+          {c.portalAttachments.length > 0 ? (
+            <Card>
+              <CardHeader
+                title="Anexos enviados pela contratada"
+                description="Envio da contratada não é aprovação: a análise segue pela fiscalização."
+              />
+              <ul className="divide-y divide-line">
+                {c.portalAttachments.map((a) => (
+                  <li key={a.id} className="flex flex-wrap justify-between gap-2 px-5 py-3 text-sm">
+                    <span>
+                      {a.status === 'stored' ? (
+                        <a
+                          href={`/fiscalizacao/comunicacoes/${c.id}/anexos-portal/${a.id}`}
+                          className="text-primary hover:underline"
+                        >
+                          {a.name}
+                        </a>
+                      ) : (
+                        <span>
+                          {a.name}{' '}
+                          <span className="text-xs text-fg-muted">
+                            (
+                            {a.status === 'pending'
+                              ? 'em verificação antivírus'
+                              : 'barrado pelo antivírus'}
+                            )
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                    <span className="text-xs text-fg-muted">
+                      {a.sentBy} · {formatWhen(a.sentAt)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           ) : null}
           <Card id="evidencias">
@@ -257,6 +300,12 @@ export default async function CommunicationPage({
               ) : null}
               {c.receivedAt ? (
                 <DetailItem label="Recebida" value={formatWhen(c.receivedAt)} />
+              ) : null}
+              {c.acknowledgedAt ? (
+                <DetailItem
+                  label="Ciência no portal"
+                  value={`${formatWhen(c.acknowledgedAt)} · ${c.acknowledgedBy ?? '—'}`}
+                />
               ) : null}
               {c.statusReason ? <DetailItem label="Motivo" value={c.statusReason} /> : null}
               {c.occurrence ? (

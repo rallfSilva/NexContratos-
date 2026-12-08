@@ -22,13 +22,14 @@ export interface CommunicationRow extends Record<string, unknown> {
   response_due_on: string | null;
   overdue: boolean;
   sent_at: Date | null;
+  origin: 'orgao' | 'contratada';
 }
 
 export const COMMUNICATION_SELECT = sql`
   select m.id, m.number, m.year, m.contract_id, c.number as contract_number,
     s.name as supplier_name, m.occurrence_id, o.number as occurrence_number,
     o.year as occurrence_year, m.kind, m.status, m.recipient_name, m.subject,
-    m.response_due_on::text as response_due_on, m.sent_at,
+    m.response_due_on::text as response_due_on, m.sent_at, m.origin,
     (m.status in ('enviada', 'recebida', 'prazo_esgotado') and m.response_due_on is not null
       and m.response_due_on < (now() at time zone 'America/Sao_Paulo')::date) as overdue
   from contracts.occurrence_communications m
@@ -52,6 +53,7 @@ export const toCommunication = (r: CommunicationRow): CommunicationSummary => ({
   responseDueOn: r.response_due_on,
   overdue: r.overdue,
   sentAt: r.sent_at ? new Date(r.sent_at).toISOString() : null,
+  origin: r.origin,
 });
 
 /** Comunicações que atendem ao filtro (`m` é a comunicação), da mais nova para a mais antiga. */

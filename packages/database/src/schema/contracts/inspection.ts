@@ -121,7 +121,9 @@ export const COMMUNICATION_STATUSES = [
   'prazo_esgotado',
   'cancelada',
 ] as const;
-export const SEND_CHANNELS = ['email_sistema', 'oficio', 'protocolo', 'outro'] as const;
+export const SEND_CHANNELS = ['email_sistema', 'oficio', 'protocolo', 'outro', 'portal'] as const;
+/** Quem originou a comunicação: o órgão ou a contratada pelo portal (fase 13). */
+export const COMMUNICATION_ORIGINS = ['orgao', 'contratada'] as const;
 export const ACTION_PRIORITIES = ['baixa', 'media', 'alta', 'urgente'] as const;
 export const ACTION_STATUSES = ['pendente', 'em_andamento', 'concluida', 'cancelada'] as const;
 export const MEASUREMENT_STATUSES = [
@@ -774,6 +776,15 @@ export const occurrenceCommunications = contracts.table(
     responseRegisteredBy: uuid(),
     /** Minuta em PDF gerada a partir do modelo (não comprova envio). */
     draftFileId: uuid(),
+    /** Fase 13: manifestação espontânea da contratada pelo portal (sem aprovação nem envio). */
+    origin: text().notNull().default('orgao'),
+    /** Conta do portal que escreveu a manifestação (origem `contratada`). */
+    portalAccountId: uuid(),
+    /** Ciência dada pela contratada no portal (canal `portal`). */
+    acknowledgedAt: tstz(),
+    acknowledgedByAccount: uuid(),
+    /** Conta do portal que respondeu (a resposta registrada pelo servidor fica sem conta). */
+    responseByAccount: uuid(),
     version: integer().notNull().default(1),
     ...auditColumns,
   },
@@ -815,11 +826,23 @@ export const occurrenceCommunications = contracts.table(
     ),
     check(
       'occurrence_communications_approved_check',
-      sql`${t.status} in ('rascunho', 'aguardando_aprovacao', 'cancelada') or (${t.approvedAt} is not null and ${t.approvedBy} is not null)`,
+      sql`${t.origin} = 'contratada' or ${t.status} in ('rascunho', 'aguardando_aprovacao', 'cancelada') or (${t.approvedAt} is not null and ${t.approvedBy} is not null)`,
     ),
     check(
       'occurrence_communications_sent_check',
-      sql`${t.status} in ('rascunho', 'aguardando_aprovacao', 'aprovada', 'cancelada') or (${t.sentAt} is not null and ${t.sentBy} is not null and ${t.sendChannel} is not null)`,
+      sql`${t.origin} = 'contratada' or ${t.status} in ('rascunho', 'aguardando_aprovacao', 'aprovada', 'cancelada') or (${t.sentAt} is not null and ${t.sentBy} is not null and ${t.sendChannel} is not null)`,
+    ),
+    check(
+      'occurrence_communications_origin_check',
+      sql`${t.origin} in (${oneOf(COMMUNICATION_ORIGINS)})`,
+    ),
+    check(
+      'occurrence_communications_contractor_check',
+      sql`${t.origin} <> 'contratada' or (${t.portalAccountId} is not null and ${t.kind} = 'manifestacao_fornecedor' and ${t.status} = 'recebida' and ${t.receivedAt} is not null)`,
+    ),
+    check(
+      'occurrence_communications_ack_check',
+      sql`(${t.acknowledgedAt} is null) = (${t.acknowledgedByAccount} is null)`,
     ),
     check(
       'occurrence_communications_received_check',

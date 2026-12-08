@@ -303,3 +303,60 @@ export interface PortalHome {
   endingSoon: { id: string; number: string; endsOn: string }[];
   warningDays: number;
 }
+
+// --- Comunicações pelo portal (entrega 3) -------------------------------------------------------
+
+/** Comunicação vista pela contratada (só as enviadas pelo portal e as manifestações dela). */
+export interface PortalCommunication {
+  id: string;
+  code: string;
+  contractId: string;
+  contractNumber: string;
+  origin: 'orgao' | 'contratada';
+  kind: string;
+  subject: string;
+  status: string;
+  occurrence: { id: string; code: string } | null;
+  sentAt: string | null;
+  responseDueOn: string | null;
+  overdue: boolean;
+  acknowledgedAt: string | null;
+  /** Precisa de ciência ou resposta da contratada. */
+  pending: boolean;
+}
+
+export interface PortalCommunicationDetail extends PortalCommunication {
+  body: string;
+  recipientName: string;
+  acknowledgedBy: string | null;
+  responseText: string | null;
+  responseReceivedAt: string | null;
+  responseBy: string | null;
+  author: string | null;
+  attachments: { id: string; name: string; sizeBytes: number; status: string; sentAt: string }[];
+  /** O que a pessoa pode fazer agora (o servidor confere de novo). */
+  can: { acknowledge: boolean; respond: boolean };
+}
+
+export const portalResponseSchema = z.object({
+  responseText: z
+    .string()
+    .trim()
+    .min(10, 'escreva a resposta (mínimo de 10 caracteres)')
+    .max(20_000, 'no máximo 20.000 caracteres'),
+});
+
+export const portalManifestationSchema = z.object({
+  subject: z.string().trim().min(5, 'informe o assunto').max(200, 'no máximo 200 caracteres'),
+  body: z
+    .string()
+    .trim()
+    .min(10, 'escreva a manifestação (mínimo de 10 caracteres)')
+    .max(20_000, 'no máximo 20.000 caracteres'),
+  occurrenceId: z.uuid('ocorrência inválida').nullable().optional(),
+});
+export type PortalManifestationInput = z.infer<typeof portalManifestationSchema>;
+
+/** Anexos da contratada: até 5 arquivos de até 10 MB (PDF, imagens e planilhas/documentos). */
+export const PORTAL_ATTACHMENT_MAX_FILES = 5;
+export const PORTAL_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024;

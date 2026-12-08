@@ -53,7 +53,7 @@ Dados mostrados nesta entrega: número, objeto, entidade, situação, vigência,
 
 ### App `apps/portal-web` (porta 3002)
 
-App Next separado, com cliente `portal-contratado`, cookies próprios (`nx_portal_*`), sessão com duração absoluta de `PORTAL_SESSION_TTL_SECONDS` (padrão 4 h) e faixa fixa "Área da contratada". Telas: entrar, escolha do órgão (quando a pessoa tem conta em mais de um), Início, Contratos, detalhe do contrato (com download dos documentos disponibilizados) e Minha conta (dados, órgãos, contratos e link para senha, segundo fator e sessões no Keycloak). Comunicações e pendências entram no menu só quando existirem (entregas 3 e 4).
+App Next separado, com cliente `portal-contratado`, cookies próprios (`nx_portal_*`), sessão com duração absoluta de `PORTAL_SESSION_TTL_SECONDS` (padrão 4 h) e faixa fixa "Área da contratada". Telas: entrar, escolha do órgão (quando a pessoa tem conta em mais de um), Início, Contratos, detalhe do contrato (com download dos documentos disponibilizados) e Minha conta (dados, órgãos, contratos e link para senha, segundo fator e sessões no Keycloak). Comunicações entraram na entrega 3; pendências entram no menu na entrega 4.
 
 Variáveis: `PORTAL_APP_URL`, `PORTAL_CLIENT_ID`, `PORTAL_SESSION_TTL_SECONDS`, `OIDC_ISSUER_URL`, `API_INTERNAL_URL`, `REDIS_URL`. No Docker Compose, serviço `portal-web` no perfil `apps`.
 
@@ -82,3 +82,32 @@ Nada além dos dados básicos aparece no portal sem a marcação explícita do s
 - Aba **Portal da contratada** no contrato: concessões (convidar contato, conceder, alterar, revogar) e a lista de registros com "Disponibilizar" e "Desfazer".
 - **Portal da contratada** no menu (`/acessos-externos`): contas por fornecedor, situação e último acesso; detalhe com concessões, atividade (entradas e acessos negados) e suspender, reativar, revogar e reenviar convite.
 - **Configuração do portal** (`/acessos-externos/configuracao`): valor, unidade, gestor, fiscais, dias depois da vigência e dias de aviso.
+
+## Entrega 3: comunicações pelo portal
+
+O órgão escolhe **Portal do Contratado** como meio de envio de uma comunicação já aprovada (o envio exige concessão ativa no contrato e a data é a do registro). A contratada vê, dá ciência, responde com anexos e pode mandar manifestação por iniciativa própria. A comunicação pelo portal não substitui intimação ou notificação formal quando o procedimento exigir outro meio; o aviso aparece nas telas.
+
+### Banco (migração 0047)
+
+- `occurrence_communications` ganhou `origin` (`orgao` ou `contratada`), `portal_account_id` (autor da manifestação), `acknowledged_at` e `acknowledged_by_account` (ciência) e `response_by_account` (quem respondeu). Ciência, resposta e autoria valem uma vez só; origem e autor não mudam (gatilho `guard_portal_communication`).
+- Manifestação da contratada nasce com tipo `manifestacao_fornecedor`, situação `recebida` e destinatário "Gestão do contrato", sem passar por aprovação.
+- `contracts.portal_communication_attachments`: anexos enviados pelo portal (arquivo em `core.files` com origem `external`, verificação antivírus), sem UPDATE nem DELETE.
+
+### Rotas do portal
+
+| Rota                                                               | O que faz                                                                                                                                  |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /v1/portal/communications` (`?contractId`)                    | Comunicações enviadas pelo portal e manifestações da empresa, com `pending` (precisa de ciência ou resposta) e `overdue`                   |
+| `GET /v1/portal/communications/:id`                                | Detalhe, anexos e o que a pessoa pode fazer agora                                                                                          |
+| `POST /v1/portal/communications/:id/acknowledge`                   | Dá ciência (`enviada` vira `recebida`), uma vez                                                                                            |
+| `POST /v1/portal/communications/:id/response`                      | Resposta (multipart: `dados` com `responseText` e até 5 `arquivos` de 10 MB). Ocorrência em "aguardando manifestação" passa a "em análise" |
+| `POST /v1/portal/contracts/:id/manifestations`                     | Manifestação (multipart: `subject`, `body`, `occurrenceId` opcional de ocorrência disponibilizada). Avisa gestor e fiscais designados      |
+| `GET /v1/portal/communications/:id/attachments/:attachmentId/file` | Baixa anexo (só depois da verificação)                                                                                                     |
+
+Só o perfil **atuação** dá ciência, responde e manifesta (403 para consulta). Comunicação de outro contrato ou sem concessão responde 404. Tudo é auditado com ator externo.
+
+### Telas
+
+- Portal: menu **Comunicações** (lista e detalhe com ciência, resposta e anexos), bloco de comunicações no contrato, **Nova manifestação** (também a partir de uma ocorrência) e aviso de pendências no Início.
+- Interno: o detalhe da comunicação mostra ciência no portal, quem respondeu e os anexos da contratada (`GET /v1/communications/:id/portal-attachments/:attachmentId/file`); manifestação da contratada aparece na lista com o rótulo próprio e não pode ser cancelada.
+- Ainda fora: as evidências das ocorrências não são disponibilizadas no portal.

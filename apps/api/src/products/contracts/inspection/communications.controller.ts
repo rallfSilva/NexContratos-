@@ -1,5 +1,17 @@
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Res,
+  StreamableFile,
+} from '@nestjs/common';
+import type { Response } from 'express';
 import {
   COMMUNICATION_KINDS,
   SEND_CHANNELS,
@@ -23,7 +35,9 @@ import { parseBody, parseQuery } from '../../../common/validation/zod';
 import { SegregationOfDutiesService } from '../../../core/access/sod.service';
 import { AuditService } from '../../../core/audit/audit.service';
 import type { TenantRequestContext } from '../../../core/auth/auth.types';
+import { FilesService } from '../../../core/files/files.service';
 import { OutboxService } from '../../../core/outbox/outbox.service';
+import { portalAttachments, streamFile } from '../portal/portal-attachments';
 import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
@@ -56,6 +70,10 @@ interface DetailRow extends CommunicationRow {
   received_at: Date | null;
   response_text: string | null;
   response_received_at: Date | null;
+  acknowledged_at: Date | null;
+  acknowledged_by_name: string | null;
+  response_by_name: string | null;
+  portal_author_name: string | null;
   version: number;
 }
 
@@ -79,6 +97,7 @@ export class CommunicationsController {
     private readonly timeline: ContractTimeline,
     private readonly outbox: OutboxService,
     private readonly sod: SegregationOfDutiesService,
+    private readonly files: FilesService,
   ) {}
 
   @Get('communications')
@@ -125,6 +144,11 @@ export class CommunicationsController {
         receivedAt: iso(r.received_at),
         responseText: r.response_text,
         responseReceivedAt: iso(r.response_received_at),
+        acknowledgedAt: iso(r.acknowledged_at),
+        acknowledgedBy: r.acknowledged_by_name,
+        responseBy: r.response_by_name,
+        portalAuthor: r.portal_author_name,
+        portalAttachments: await portalAttachments(tx, id),
         version: r.version,
         myDesignationRoles: await this.access.designationRoles(tx, tenant, r.contract_id),
         history: await recordHistory(tx, [id]),
@@ -322,8 +346,22 @@ export class CommunicationsController {
           'informe o e-mail do destinatário no rascunho para enviar pelo sistema',
         );
       }
-      if (body.channel === 'email_sistema' && body.sentAt) {
+      if ((body.channel === 'email_sistema' || body.channel === 'portal') && body.sentAt) {
         fieldError('sentAt', 'o envio pelo sistema é registrado na hora');
+      }
+      if (body.channel === 'portal') {
+        // Só faz sentido com alguém da contratada com acesso em vigor ao contrato.
+        const { rows: reach } = await tx.execute(sql`
+          select 1 from contracts.portal_contract_grants g
+          where g.contract_id = ${m.contract_id} and g.revoked_at is null
+            and contracts.portal_can_access(g.account_id, g.contract_id)
+          limit 1`);
+        if (!reach[0]) {
+          fieldError(
+            'channel',
+            'ninguém da contratada tem acesso em vigor a este contrato no portal; conceda o acesso ou use outro meio',
+          );
+        }
       }
       const sentAt = body.sentAt ? new Date(body.sentAt) : new Date();
       if (sentAt.getTime() > Date.now() + 5 * 60_000) {
@@ -445,6 +483,26 @@ export class CommunicationsController {
     });
   }
 
+  /** Baixa um anexo enviado pela contratada no portal. */
+  @Get('communications/:id/portal-attachments/:attachmentId/file')
+  @RequirePermission(READ)
+  async attachment(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const file = await this.tenantDb.run(tenant, async (tx) => {
+      await this.loadVisible(tx, tenant, id);
+      const { rows } = await tx.execute<{ file_id: string }>(sql`
+        select file_id from contracts.portal_communication_attachments
+        where id = ${attachmentId} and communication_id = ${id}`);
+      if (!rows[0]) throw new ProblemException('notFound', 'Anexo não encontrado.');
+      return this.files.open(tx, rows[0].file_id);
+    });
+    return streamFile(res, file);
+  }
+
   /** Cancela antes do envio, com motivo. */
   @Post('communications/:id/cancel')
   @RequirePermission(DRAFT)
@@ -490,9 +548,14 @@ export class CommunicationsController {
       select base.*, d.recipient_email, d.body, d.response_days, d.status_reason, d.submitted_at,
         d.submitted_by, su.full_name as submitted_by_name, d.approved_at,
         au.full_name as approved_by_name, d.send_channel, sn.full_name as sent_by_name,
-        d.received_at, d.response_text, d.response_received_at, d.version
+        d.received_at, d.response_text, d.response_received_at, d.version, d.acknowledged_at,
+        ack.full_name as acknowledged_by_name, rsp.full_name as response_by_name,
+        aut.full_name as portal_author_name
       from (${COMMUNICATION_SELECT} where m.id = ${id} and c.deleted_at is null and ${v.where}) base
       join contracts.occurrence_communications d on d.id = base.id
+      left join contracts.portal_accounts ack on ack.id = d.acknowledged_by_account
+      left join contracts.portal_accounts rsp on rsp.id = d.response_by_account
+      left join contracts.portal_accounts aut on aut.id = d.portal_account_id
       left join core.users su on su.id = d.submitted_by
       left join core.users au on au.id = d.approved_by
       left join core.users sn on sn.id = d.sent_by`);

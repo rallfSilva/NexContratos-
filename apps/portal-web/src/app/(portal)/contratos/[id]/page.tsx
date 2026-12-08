@@ -1,10 +1,16 @@
-import { PORTAL_PROFILE_LABELS, type PortalContractDetail } from '@nexmind/contracts';
+import {
+  PORTAL_PROFILE_LABELS,
+  type PortalCommunication,
+  type PortalContractDetail,
+} from '@nexmind/contracts';
 import { Badge, Card, EmptyState, PageHeader, Table, Td, Th } from '@nexmind/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
+import { CommunicationBadges } from '@/components/communication-badges';
 import { api, ApiError } from '@/lib/api';
 import {
+  communicationKind,
   contractStatus,
   documentKind,
   formatDate,
@@ -62,6 +68,10 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
     if (error instanceof ApiError && error.problem.status === 404) notFound();
     throw error;
   }
+  const communications = await api<PortalCommunication[]>(
+    `/v1/portal/communications?contractId=${c.id}`,
+  );
+  const canAct = c.profile === 'atuacao';
 
   return (
     <div className="space-y-8">
@@ -73,9 +83,19 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           title={`Contrato ${c.number}`}
           description={c.object}
           action={
-            <Badge tone={c.status === 'active' ? 'ok' : 'neutral'}>
-              {contractStatus(c.status)}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-3">
+              <Badge tone={c.status === 'active' ? 'ok' : 'neutral'}>
+                {contractStatus(c.status)}
+              </Badge>
+              {canAct ? (
+                <Link
+                  href={`/contratos/${c.id}/manifestacao`}
+                  className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:opacity-90"
+                >
+                  Nova manifestação
+                </Link>
+              ) : null}
+            </div>
           }
         />
         <Card className="p-5">
@@ -113,6 +133,34 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           meio.
         </p>
       </div>
+
+      <Section
+        id="comunicacoes"
+        title="Comunicações"
+        empty="Nenhuma comunicação pelo portal neste contrato."
+        count={communications.length}
+      >
+        <ul className="divide-y divide-line">
+          {communications.map((m) => (
+            <li
+              key={m.id}
+              className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"
+            >
+              <p>
+                <Link href={`/comunicacoes/${m.id}`} className="font-medium underline">
+                  {m.code} · {m.subject}
+                </Link>
+                <span className="block text-xs text-fg-muted">
+                  {communicationKind(m.kind, m.origin)}
+                  {m.sentAt ? ` · ${formatDateTime(m.sentAt)}` : ''}
+                  {m.responseDueOn ? ` · prazo ${formatDate(m.responseDueOn)}` : ''}
+                </span>
+              </p>
+              <CommunicationBadges c={m} />
+            </li>
+          ))}
+        </ul>
+      </Section>
 
       <Section
         id="alteracoes"
@@ -208,6 +256,14 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
                 Identificada em {formatDate(o.identifiedOn)}
                 {o.dueOn ? ` · prazo ${formatDate(o.dueOn)}` : ''}
               </p>
+              {canAct ? (
+                <Link
+                  href={`/contratos/${c.id}/manifestacao?ocorrencia=${o.id}`}
+                  className="mt-2 inline-block text-xs font-medium underline"
+                >
+                  Manifestar-se sobre esta ocorrência
+                </Link>
+              ) : null}
             </li>
           ))}
         </ul>

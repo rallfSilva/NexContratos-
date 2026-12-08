@@ -759,6 +759,201 @@ describe('disponibilizar à contratada', () => {
   });
 });
 
+describe('comunicações pelo portal', () => {
+  const st = { occurrence: '', hidden: '', viaPortal: '', viaOficio: '', staff: '', manifest: '' };
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const comm = async (channel: string, occurrenceId: string | null) =>
+    (
+      await one<{ id: string }>(
+        `insert into contracts.occurrence_communications (tenant_id, contract_id, occurrence_id,
+           kind, recipient_name, subject, body, response_days, response_due_on, status,
+           approved_at, approved_by, send_channel, sent_at, sent_by)
+         values ($1, $2, $3, 'notificacao_providencias', 'Preposto', 'Reposição de material',
+           'Solicitamos a reposição do material em 5 dias.', 5, current_date + 5, 'enviada',
+           now(), $4, $5, now(), $4) returning id`,
+        [ids.norte, ids.contractA, occurrenceId, st.staff, channel],
+      )
+    ).id;
+  const setProfile = (profile: string) =>
+    owner.query('update contracts.portal_contract_grants set profile = $2 where id = $1', [
+      ids.grantA,
+      profile,
+    ]);
+
+  beforeAll(async () => {
+    st.staff = (
+      await one<{ id: string }>('select id from core.users where email = $1', [CONTRATOS])
+    ).id;
+    const occ = async (description: string) =>
+      (
+        await one<{ id: string }>(
+          `insert into contracts.contract_occurrences (tenant_id, contract_id, type, category,
+             description, identified_on, severity, status)
+           values ($1, $2, 'nao_conformidade', 'entrega_incompleta', $3, current_date, 'media',
+             'aguardando_manifestacao') returning id`,
+          [ids.norte, ids.contractA, description],
+        )
+      ).id;
+    st.occurrence = await occ('Material entregue abaixo do especificado.');
+    st.hidden = await occ('Ocorrência interna, não disponibilizada.');
+    await owner.query(
+      `insert into contracts.portal_shares (tenant_id, contract_id, resource_type, resource_id,
+         shared_by) values ($1, $2, 'occurrence', $3, $4)`,
+      [ids.norte, ids.contractA, st.occurrence, st.staff],
+    );
+    st.viaPortal = await comm('portal', st.occurrence);
+    st.viaOficio = await comm('oficio', null);
+  });
+
+  afterAll(() => setProfile('consulta'));
+
+  it('só aparece o que foi enviado pelo portal; perfil consulta não dá ciência', async () => {
+    const h = await external();
+    const list = await http().get('/v1/portal/communications').set(h);
+    expect(list.status).toBe(200);
+    const listed = list.body.items.map((c: { id: string }) => c.id);
+    expect(listed).toContain(st.viaPortal);
+    expect(listed).not.toContain(st.viaOficio);
+    expect((await http().get(`/v1/portal/communications/${st.viaOficio}`).set(h)).status).toBe(404);
+    const d = await http().get(`/v1/portal/communications/${st.viaPortal}`).set(h);
+    expect(d.body).toMatchObject({ pending: true, can: { acknowledge: false, respond: false } });
+    expect(d.body.occurrence).toMatchObject({ id: st.occurrence });
+    const ack = await http().post(`/v1/portal/communications/${st.viaPortal}/acknowledge`).set(h);
+    expect(ack.status).toBe(403);
+  });
+
+  it('perfil atuação dá ciência uma vez', async () => {
+    await setProfile('atuacao');
+    const h = await external();
+    const ack = await http().post(`/v1/portal/communications/${st.viaPortal}/acknowledge`).set(h);
+    expect(ack.status).toBe(201);
+    expect(ack.body).toMatchObject({ status: 'recebida', acknowledgedBy: expect.any(String) });
+    const again = await http().post(`/v1/portal/communications/${st.viaPortal}/acknowledge`).set(h);
+    expect(again.status).toBe(409);
+  });
+
+  it('responde com anexo: a ocorrência vai para análise e o servidor vê tudo', async () => {
+    const h = await external();
+    const res = await http()
+      .post(`/v1/portal/communications/${st.viaPortal}/response`)
+      .set(h)
+      .field('dados', JSON.stringify({ responseText: 'Material reposto em 06/12, segue nota.' }))
+      .attach('arquivos', PDF, 'reposicao.pdf');
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ status: 'respondida', can: { respond: false } });
+    expect(res.body.attachments).toHaveLength(1);
+    const occ = await one<{ status: string }>(
+      'select status from contracts.contract_occurrences where id = $1',
+      [st.occurrence],
+    );
+    expect(occ.status).toBe('em_analise');
+    const internalView = await http()
+      .get(`/v1/communications/${st.viaPortal}`)
+      .set(await internal(CONTRATOS));
+    expect(internalView.status).toBe(200);
+    expect(internalView.body).toMatchObject({
+      responseBy: expect.any(String),
+      acknowledgedBy: expect.any(String),
+      portalAttachments: [{ name: 'reposicao.pdf' }],
+    });
+    const attId = internalView.body.portalAttachments[0].id as string;
+    const dl = await http()
+      .get(`/v1/communications/${st.viaPortal}/portal-attachments/${attId}/file`)
+      .set(await internal(CONTRATOS));
+    expect(dl.status).toBe(200);
+    const mine = await http()
+      .get(`/v1/portal/communications/${st.viaPortal}/attachments/${attId}/file`)
+      .set(h);
+    expect(mine.status).toBe(200);
+    const twice = await http()
+      .post(`/v1/portal/communications/${st.viaPortal}/response`)
+      .set(h)
+      .field('dados', JSON.stringify({ responseText: 'Tentando responder de novo.' }));
+    expect(twice.status).toBe(409);
+  });
+
+  it('arquivo de formato não aceito é recusado sem gravar nada', async () => {
+    const before = await one<{ n: number }>(
+      'select count(*)::int as n from contracts.occurrence_communications',
+    );
+    const res = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/manifestations`)
+      .set(await external())
+      .field('dados', JSON.stringify({ subject: 'Teste', body: 'Arquivo executável anexado.' }))
+      .attach('arquivos', Buffer.from('MZ\x90\x00programa'), 'programa.exe');
+    expect(res.status).toBe(422);
+    const after = await one<{ n: number }>(
+      'select count(*)::int as n from contracts.occurrence_communications',
+    );
+    expect(after.n).toBe(before.n);
+  });
+
+  it('manifestação espontânea: só em ocorrência disponibilizada, e avisa a equipe', async () => {
+    const h = await external();
+    const hidden = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/manifestations`)
+      .set(h)
+      .field(
+        'dados',
+        JSON.stringify({
+          subject: 'Sobre a ocorrência',
+          body: 'Discordamos da ocorrência registrada.',
+          occurrenceId: st.hidden,
+        }),
+      );
+    expect(hidden.status).toBe(422);
+    const team = await one<{ n: number }>(
+      `select count(distinct m.user_id)::int as n from contracts.contract_designations d
+       join core.memberships m on m.id = d.membership_id
+       where d.contract_id = $1 and d.revoked_at is null and m.status = 'active'
+         and d.starts_on <= current_date and (d.ends_on is null or d.ends_on >= current_date)`,
+      [ids.contractA],
+    );
+    const res = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/manifestations`)
+      .set(h)
+      .field(
+        'dados',
+        JSON.stringify({
+          subject: 'Prazo de entrega',
+          body: 'Informamos que o fornecedor do insumo atrasou a entrega.',
+        }),
+      )
+      .attach('arquivos', PDF, 'carta.pdf');
+    expect(res.status).toBe(201);
+    st.manifest = res.body.id;
+    expect(res.body).toMatchObject({ origin: 'contratada', status: 'recebida', pending: false });
+    const notes = await one<{ n: number }>(
+      `select count(*)::int as n from core.notifications where type = 'contratos.portal_contratada'
+         and payload->>'href' = $1`,
+      [`/fiscalizacao/comunicacoes/${st.manifest}`],
+    );
+    expect(notes.n).toBe(team.n);
+    const internalView = await http()
+      .get(`/v1/communications/${st.manifest}`)
+      .set(await internal(CONTRATOS));
+    expect(internalView.body).toMatchObject({
+      origin: 'contratada',
+      portalAuthor: expect.any(String),
+    });
+    const audit = await one<{ actor_type: string }>(
+      `select actor_type from core.audit_logs
+       where action = 'portal_manifestation.created' and entity_id = $1`,
+      [st.manifest],
+    );
+    expect(audit.actor_type).toBe('external');
+  });
+
+  it('o que a contratada gravou não muda depois', async () => {
+    await expect(
+      owner.query(
+        `update contracts.occurrence_communications set response_text = 'outra' where id = $1`,
+        [st.viaPortal],
+      ),
+    ).rejects.toThrow(/não mudam/);
+  });
+});
+
 describe('isolamento: as rotas são percorridas automaticamente', () => {
   const routes = () => routesOf([CoreModule, ContractsModule]);
 

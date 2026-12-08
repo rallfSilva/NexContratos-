@@ -111,8 +111,10 @@ export function CommunicationList({
                 {c.number}/{c.year} · {c.subject}
               </p>
               <p className="mt-1 text-xs text-fg-muted">
-                {COMMUNICATION_KINDS[c.kind]} · para {c.recipientName} · contrato{' '}
-                {c.contract.number}
+                {c.origin === 'contratada'
+                  ? 'Manifestação da contratada pelo portal'
+                  : `${COMMUNICATION_KINDS[c.kind]} · para ${c.recipientName}`}{' '}
+                · contrato {c.contract.number}
                 {c.responseDueOn ? ` · resposta até ${formatDate(c.responseDueOn)}` : ''}
               </p>
             </div>
