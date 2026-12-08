@@ -9,7 +9,7 @@ export const envSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(3333),
   API_CORS_ORIGINS: z
     .string()
-    .default('http://localhost:3000,http://localhost:3001')
+    .default('http://localhost:3000,http://localhost:3001,http://localhost:3002')
     .transform((value) =>
       value
         .split(',')

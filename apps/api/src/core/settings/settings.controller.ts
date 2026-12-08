@@ -23,7 +23,7 @@ const updateBody = z.object({
  * Chaves com endpoint próprio, que valida o conteúdo. Pela via genérica, alguém poderia apontar o
  * brasão para outro arquivo do órgão (uma evidência, por exemplo) e expô-lo a qualquer membro.
  */
-const RESERVED_KEYS = new Set(['identidade.brasao', 'contratos.financeiro']);
+const RESERVED_KEYS = new Set(['identidade.brasao', 'contratos.financeiro', 'contracts.portal']);
 
 @Controller({ path: 'settings', version: '1' })
 export class SettingsController {

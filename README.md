@@ -57,7 +57,7 @@ Outros comandos:
 ## Estrutura
 
 ```text
-apps/        api (NestJS) · worker (BullMQ) · contratos-web (Next.js) · admin (Next.js)
+apps/        api (NestJS) · worker (BullMQ) · contratos-web (Next.js) · admin (Next.js) · portal-web (Next.js)
 packages/    config · shared · contracts · ui · database · web-auth
 infrastructure/  docker · postgres · keycloak · seaweedfs · monitoring
 docs/        arquitetura, banco, segurança, produto, decisões e marca
@@ -87,6 +87,7 @@ docs/        arquitetura, banco, segurança, produto, decisões e marca
 | ------------------------------------ | ----------------------- | -------------------------------------------- |
 | NexContratos                         | `apps/contratos-web`    | Fundação pronta; módulos de negócio a seguir |
 | Painel NexMind                       | `apps/admin`            | Leitura de clientes, planos e módulos        |
+| Portal do Contratado                 | `apps/portal-web`       | Em construção (fase 13), porta 3002          |
 | NexPlanGov                           | `apps/planejamento-web` | Reservado                                    |
 | NexMind GovBid                       | `apps/licitacoes-web`   | Reservado                                    |
 | NexAlmox                             | `apps/almox-web`        | Reservado                                    |

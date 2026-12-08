@@ -191,7 +191,7 @@ services:
       # o segundo fator da equipe é obrigatório (padrão com NODE_ENV=production).
       PLATFORM_MFA_REQUIRED: ${PLATFORM_MFA_REQUIRED:-false}
       API_PORT: 3333
-      API_CORS_ORIGINS: http://localhost:3000,http://localhost:3001
+      API_CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://localhost:3002
       DATABASE_URL: postgres://nexmind_app:${DB_APP_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}
       DATABASE_PLATFORM_URL: postgres://nexmind_platform:${DB_PLATFORM_PASSWORD}@postgres:5432/${POSTGRES_DB:-nexmind}
       REDIS_URL: redis://redis:6379
@@ -312,6 +312,33 @@ services:
     networks: [apps, data]
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  portal-web:
+    profiles: [apps]
+    <<: *restart
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.next
+      args: { APP: portal-web, PORT: 3002 }
+    environment:
+      API_INTERNAL_URL: http://api:3333
+      PORTAL_APP_URL: http://localhost:3002
+      REDIS_URL: redis://redis:6379
+      OIDC_ISSUER_URL: http://localhost:${KEYCLOAK_PORT:-8080}/realms/nexmind
+      OIDC_INTERNAL_URL: http://keycloak:8080/realms/nexmind
+      PORTAL_CLIENT_ID: portal-contratado
+    ports:
+      - '127.0.0.1:3002:3002'
+    depends_on:
+      api: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+    networks: [apps, data]
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3002/entrar']
       interval: 10s
       timeout: 5s
       retries: 10

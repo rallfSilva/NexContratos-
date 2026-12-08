@@ -101,8 +101,16 @@ export interface PortalAccount {
   activeGrants: number;
 }
 
+export interface PortalAccountActivity {
+  at: string;
+  event: 'login' | 'tenant_selected' | 'access_denied';
+  /** Rota e recurso, nas tentativas negadas. */
+  detail: string | null;
+}
+
 export interface PortalAccountDetail extends PortalAccount {
   grants: PortalGrant[];
+  activity: PortalAccountActivity[];
 }
 
 export interface PortalAccountActionResult {
@@ -110,6 +118,96 @@ export interface PortalAccountActionResult {
   /** `false` quando a conta de serviço do Keycloak não está configurada (o bloqueio na API vale). */
   sessionsEnded: boolean;
 }
+
+// --- Disponibilizar à contratada ------------------------------------------------------------
+
+export const PORTAL_SHARE_RESOURCE_LABELS = {
+  document: 'Documento',
+  occurrence: 'Ocorrência',
+  measurement: 'Medição',
+  instrument: 'Alteração',
+} as const;
+export type PortalShareResource = keyof typeof PORTAL_SHARE_RESOURCE_LABELS;
+
+export const portalShareInputSchema = z.object({
+  resourceType: z.enum(['document', 'occurrence', 'measurement', 'instrument'], {
+    message: 'tipo de registro inválido',
+  }),
+  resourceId: z.uuid({ message: 'registro inválido' }),
+});
+export type PortalShareInput = z.infer<typeof portalShareInputSchema>;
+
+/** Registro do contrato e se está disponibilizado à contratada. */
+export interface PortalShareCandidate {
+  resourceType: PortalShareResource;
+  resourceId: string;
+  title: string;
+  detail: string | null;
+  date: string | null;
+  /** Fora de situação de ser mostrado (ex.: medição em rascunho, termo não formalizado). */
+  blockedReason: string | null;
+  share: {
+    id: string;
+    sharedBy: string | null;
+    sharedAt: string;
+  } | null;
+}
+
+export interface PortalShareHistoryItem {
+  id: string;
+  resourceType: PortalShareResource;
+  resourceId: string;
+  title: string;
+  sharedBy: string | null;
+  sharedAt: string;
+  revokedBy: string | null;
+  revokedAt: string | null;
+  revokeReason: string | null;
+}
+
+export interface PortalContractSharing {
+  candidates: PortalShareCandidate[];
+  history: PortalShareHistoryItem[];
+}
+
+// --- Configuração do órgão --------------------------------------------------------------------
+
+export interface PortalSettings {
+  /** Mostra o valor global do contrato à contratada. */
+  showValue: boolean;
+  /** Mostra a unidade gestora. */
+  showUnit: boolean;
+  /** Mostra o nome do gestor designado. */
+  showManager: boolean;
+  /** Mostra o nome dos fiscais designados. */
+  showInspectors: boolean;
+  /** Dias de acesso depois do fim da vigência. */
+  daysAfterEnd: number;
+  /** Com quantos dias de antecedência o portal destaca um prazo. */
+  warningDays: number;
+}
+
+export const DEFAULT_PORTAL_SETTINGS: PortalSettings = {
+  showValue: false,
+  showUnit: false,
+  showManager: false,
+  showInspectors: false,
+  daysAfterEnd: 90,
+  warningDays: 5,
+};
+
+export const portalSettingsUpdateSchema = z.object({
+  settings: z.object({
+    showValue: z.boolean(),
+    showUnit: z.boolean(),
+    showManager: z.boolean(),
+    showInspectors: z.boolean(),
+    daysAfterEnd: z.number().int().min(0, 'mínimo de 0 dias').max(730, 'máximo de 730 dias'),
+    warningDays: z.number().int().min(1, 'mínimo de 1 dia').max(60, 'máximo de 60 dias'),
+  }),
+  reason: reasonSchema,
+});
+export type PortalSettingsUpdate = z.infer<typeof portalSettingsUpdateSchema>;
 
 // --- Portal (pessoa externa) ----------------------------------------------------------------
 
@@ -135,8 +233,73 @@ export interface PortalContractSummary {
   grantValidUntil: string | null;
 }
 
+export interface PortalSharedDocument {
+  id: string;
+  kind: string;
+  title: string;
+  documentDate: string | null;
+  version: number;
+  current: boolean;
+  sharedAt: string;
+}
+
+export interface PortalSharedOccurrence {
+  id: string;
+  code: string;
+  type: string;
+  description: string;
+  identifiedOn: string;
+  dueOn: string | null;
+  status: string;
+  sharedAt: string;
+}
+
+export interface PortalSharedMeasurement {
+  id: string;
+  code: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  sharedAt: string;
+}
+
+export interface PortalSharedInstrument {
+  id: string;
+  kind: string;
+  number: number;
+  summary: string | null;
+  signedOn: string | null;
+  effectsStartOn: string;
+  sharedAt: string;
+}
+
 export interface PortalContractDetail extends PortalContractSummary {
   processNumber: string | null;
   supplierName: string;
   tenantName: string;
+  /** Só aparecem quando o órgão liga a opção; `undefined` quando desligada. */
+  globalValue?: string;
+  managingUnit?: string | null;
+  manager?: string | null;
+  inspectors?: string[];
+  documents: PortalSharedDocument[];
+  occurrences: PortalSharedOccurrence[];
+  measurements: PortalSharedMeasurement[];
+  instruments: PortalSharedInstrument[];
+}
+
+export interface PortalRecentShare {
+  contractId: string;
+  contractNumber: string;
+  resourceType: PortalShareResource;
+  title: string;
+  sharedAt: string;
+}
+
+export interface PortalHome {
+  contracts: PortalContractSummary[];
+  recent: PortalRecentShare[];
+  /** Contratos que terminam dentro dos dias de aviso configurados pelo órgão. */
+  endingSoon: { id: string; number: string; endsOn: string }[];
+  warningDays: number;
 }

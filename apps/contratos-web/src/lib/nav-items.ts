@@ -78,6 +78,13 @@ const GROUPS: { label: string; items: Entry[] }[] = [
         permission: 'contracts:change:read',
         module: 'contracts.amendments',
       },
+      {
+        href: '/acessos-externos',
+        label: 'Portal da contratada',
+        icon: 'key',
+        permission: 'contracts:portal:read',
+        module: 'contracts.supplier_portal',
+      },
     ],
   },
   {

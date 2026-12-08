@@ -381,6 +381,13 @@ export const CONTRACTS_PERMISSIONS = [
     requiresReason: true,
   },
   {
+    code: 'contracts:portal:share',
+    moduleCode: 'contracts.supplier_portal',
+    description:
+      'Disponibilizar à contratada, no portal, documentos, ocorrências, medições e alterações do contrato (e desfazer)',
+    requiresReason: false,
+  },
+  {
     code: 'contracts:ai:use',
     moduleCode: 'contracts.ai',
     description: 'Usar o assistente e as consultas do NexMind AI, no alcance de cada pessoa',
@@ -1120,11 +1127,11 @@ export const ATTENTION_ROLE_GRANTS: Record<string, PermissionCode[]> = {
 
 /** Portal do Contratado (fase 13): quem vê e quem administra os acessos externos. */
 export const PORTAL_ROLE_GRANTS: Record<string, PermissionCode[]> = {
-  contract_manager: ['contracts:portal:read', 'contracts:portal:manage'],
-  technical_inspector: ['contracts:portal:read'],
-  sector_inspector: ['contracts:portal:read'],
-  administrative_inspector: ['contracts:portal:read'],
-  contracts_office: ['contracts:portal:read', 'contracts:portal:manage'],
+  contract_manager: ['contracts:portal:read', 'contracts:portal:manage', 'contracts:portal:share'],
+  technical_inspector: ['contracts:portal:read', 'contracts:portal:share'],
+  sector_inspector: ['contracts:portal:read', 'contracts:portal:share'],
+  administrative_inspector: ['contracts:portal:read', 'contracts:portal:share'],
+  contracts_office: ['contracts:portal:read', 'contracts:portal:manage', 'contracts:portal:share'],
   internal_control: ['contracts:portal:read'],
 };
 

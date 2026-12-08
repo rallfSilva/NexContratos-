@@ -1,4 +1,4 @@
-# Imagem dos frontends Next.js (contratos-web, admin), em modo standalone.
+# Imagem dos frontends Next.js (contratos-web, admin, portal-web), em modo standalone.
 # Uso: docker build -f infrastructure/docker/Dockerfile.next --build-arg APP=contratos-web --build-arg PORT=3000 .
 ARG NODE_VERSION=24
 
