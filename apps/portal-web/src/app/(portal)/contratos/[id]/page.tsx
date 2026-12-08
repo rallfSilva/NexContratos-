@@ -68,7 +68,7 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
     if (error instanceof ApiError && error.problem.status === 404) notFound();
     throw error;
   }
-  const communications = await api<PortalCommunication[]>(
+  const { items: communications } = await api<{ items: PortalCommunication[] }>(
     `/v1/portal/communications?contractId=${c.id}`,
   );
   const canAct = c.profile === 'atuacao';
