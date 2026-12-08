@@ -12,9 +12,9 @@ import { contractStatus, formatDate, formatDateTime } from '@/lib/format';
 export const metadata = { title: 'Início · Portal do Contratado' };
 
 export default async function HomePage() {
-  const [home, communications] = await Promise.all([
+  const [home, { items: communications }] = await Promise.all([
     api<PortalHome>('/v1/portal/home'),
-    api<PortalCommunication[]>('/v1/portal/communications'),
+    api<{ items: PortalCommunication[] }>('/v1/portal/communications'),
   ]);
   const pending = communications.filter((c) => c.pending);
   return (

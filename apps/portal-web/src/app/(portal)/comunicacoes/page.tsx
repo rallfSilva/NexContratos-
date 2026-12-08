@@ -8,7 +8,7 @@ import { communicationKind, formatDate, formatDateTime } from '@/lib/format';
 export const metadata = { title: 'Comunicações · Portal do Contratado' };
 
 export default async function CommunicationsPage() {
-  const items = await api<PortalCommunication[]>('/v1/portal/communications');
+  const { items } = await api<{ items: PortalCommunication[] }>('/v1/portal/communications');
   const pending = items.filter((c) => c.pending).length;
   return (
     <>
