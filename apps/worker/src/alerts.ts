@@ -7,6 +7,7 @@ import { runFinanceAlerts } from './finance-alerts.js';
 import { runInspectionAlerts } from './inspection-alerts.js';
 import { runLimitAlerts } from './limit-alerts.js';
 import { runPriceRegistrationAlerts } from './pr-alerts.js';
+import { runPortalAlerts } from './portal-alerts.js';
 
 /**
  * Rotina diária de alertas do NexContratos (módulo contracts.alerts).
@@ -161,7 +162,7 @@ const DESIGNATED = (contractFilter: string) => `
       and d.starts_on <= $3::date and (d.ends_on is null or d.ends_on >= $3::date)
   )`;
 
-async function contractRecipients(
+export async function contractRecipients(
   client: PoolClient,
   c: { id: string; organization_id: string; managing_unit_id: string | null },
   today: string,
@@ -258,7 +259,8 @@ export async function deliver(
       | 'workflow_escalation'
       | 'plan_limit_users'
       | 'plan_limit_storage_bytes'
-      | 'plan_limit_ai_monthly_cents';
+      | 'plan_limit_ai_monthly_cents'
+      | 'contractor_request_overdue';
     entityId: string;
     milestone: number;
     recipient: Recipient;
@@ -291,6 +293,13 @@ export async function deliver(
     ],
   );
   if (!a.email) return { delivered: true, emailed: false };
+  // Preferência da pessoa por categoria (fase 13, entrega 6): sem escolha gravada, o e-mail vale.
+  const refused = await client.query(
+    `select 1 from core.notification_preferences
+     where user_id = $1 and category = $2 and not email`,
+    [a.recipient.user_id, a.type.split('.')[0]],
+  );
+  if (refused.rowCount) return { delivered: true, emailed: false };
   await client.query(
     `insert into core.outbox_events (tenant_id, event_type, payload, correlation_id)
      values ($1, 'core.notification.email_requested', $2::jsonb, $3)`,
@@ -312,6 +321,9 @@ export interface AlertRunOptions {
   now?: Date;
   /** Endereço do NexContratos para os links dos e-mails. */
   appUrl?: string;
+  /** E-mail de aviso do portal ligado (`PORTAL_EMAIL_ENABLED`) e endereço do portal. */
+  portalEmail?: boolean;
+  portalUrl?: string;
 }
 
 export async function runTenantAlerts(
@@ -341,6 +353,7 @@ export async function runTenantAlerts(
       documents: boolean;
       workflows: boolean;
       risks: boolean;
+      portal: boolean;
     }>(
       `select core.module_enabled('contracts.alerts') as alerts,
          core.module_enabled('contracts.inspection') as inspection,
@@ -349,7 +362,8 @@ export async function runTenantAlerts(
          core.module_enabled('contracts.price_registration') as price_registration,
          core.module_enabled('contracts.documents') as documents,
          core.module_enabled('contracts.workflows') as workflows,
-         core.module_enabled('contracts.risks') as risks`,
+         core.module_enabled('contracts.risks') as risks,
+         core.module_enabled('contracts.supplier_portal') as portal`,
     );
     const modules = mod.rows[0];
     // Atas de registro de preços: adesão autorizada com prazo vencido expira e libera a reserva
@@ -377,6 +391,24 @@ export async function runTenantAlerts(
       await client.query('select core.record_usage($1, $2::date)', [tenantId, tz.rows[0]!.today]);
       const r = await runLimitAlerts(client, tenantId, tz.rows[0]!.today, {
         email: settings.email,
+        appUrl,
+      });
+      result.notifications += r.notifications;
+      result.emails += r.emails;
+    }
+    // Portal do Contratado (fase 13): prazos para a contratada e prazo dela vencido para a equipe.
+    if (modules?.portal) {
+      const settings = await readSettings(client);
+      const tz = await client.query<{ today: string }>(
+        `select (($1::timestamptz) at time zone coalesce(
+                   (select timezone from core.tenants where id = $2), 'America/Sao_Paulo'))::date::text
+                as today`,
+        [now.toISOString(), tenantId],
+      );
+      const r = await runPortalAlerts(client, tenantId, tz.rows[0]!.today, {
+        email: settings.email,
+        portalEmail: opts.portalEmail ?? false,
+        portalUrl: opts.portalUrl,
         appUrl,
       });
       result.notifications += r.notifications;

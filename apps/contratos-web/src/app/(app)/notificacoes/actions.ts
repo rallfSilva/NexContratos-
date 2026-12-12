@@ -33,3 +33,17 @@ export async function markAllRead(formData: FormData): Promise<void> {
   revalidatePath('/', 'layout');
   redirect(back(formData));
 }
+
+/** Preferências de e-mail por categoria (fase 13, entrega 6). */
+export async function savePreferences(formData: FormData): Promise<void> {
+  const categories = formData.getAll('category').map(String);
+  const on = new Set(formData.getAll('email').map(String));
+  await api('/v1/notifications/preferences', {
+    method: 'PUT',
+    body: JSON.stringify({
+      items: categories.map((category) => ({ category, email: on.has(category) })),
+    }),
+  });
+  revalidatePath('/notificacoes');
+  redirect('/notificacoes?ok=preferencias#preferencias');
+}

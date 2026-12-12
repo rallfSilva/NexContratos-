@@ -40,6 +40,7 @@ import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
 import { PORTAL_MODULE } from './portal.guard';
+import { PortalNotifier } from './portal-notify';
 
 interface AccountRow extends Record<string, unknown> {
   id: string;
@@ -166,6 +167,7 @@ export class PortalAdminController {
     private readonly audit: AuditService,
     private readonly contractAccess: ContractAccess,
     @Inject(IDENTITY_PROVISIONER) private readonly idp: IdentityProvisioner,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   @Get('portal-accounts')
@@ -432,7 +434,16 @@ export class PortalAdminController {
         },
         reason: body.reason,
       });
-      return this.findGrant(tx, id);
+      const granted = await this.findGrant(tx, id);
+      await this.notifier.toContractor(tx, tenant, {
+        contractId,
+        accountIds: [body.accountId],
+        category: 'acesso',
+        title: `Você recebeu acesso ao contrato ${granted.contractNumber} no portal`,
+        href: `/contratos/${contractId}`,
+        key: `acesso:${id}:concedido`,
+      });
+      return granted;
     });
   }
 
@@ -497,7 +508,16 @@ export class PortalAdminController {
         entityId: id,
         reason: body.reason,
       });
-      return this.findGrant(tx, id);
+      const revoked = await this.findGrant(tx, id);
+      await this.notifier.toContractor(tx, tenant, {
+        contractId: revoked.contractId,
+        accountIds: [revoked.accountId],
+        category: 'acesso',
+        title: `Seu acesso ao contrato ${revoked.contractNumber} no portal foi encerrado`,
+        href: '/contratos',
+        key: `acesso:${id}:revogado`,
+      });
+      return revoked;
     });
   }
 

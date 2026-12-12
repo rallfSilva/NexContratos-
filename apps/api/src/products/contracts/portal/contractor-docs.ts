@@ -184,24 +184,5 @@ export async function storeContractorDocuments(
   return ids;
 }
 
-/** Aviso no sistema para gestor e fiscais com designação vigente no contrato. */
-export async function notifyContractTeam(
-  tx: Transaction,
-  tenant: TenantRequestContext,
-  contractId: string,
-  title: string,
-  href: string,
-): Promise<void> {
-  await tx.execute(sql`
-    insert into core.notifications (tenant_id, user_id, type, title, payload, channel)
-    select distinct ${tenant.tenantId}::uuid, m.user_id, 'contratos.portal_contratada',
-      ${title.slice(0, 200)}, ${JSON.stringify({ href })}::jsonb, 'in_app'
-    from contracts.contract_designations d
-    join core.memberships m on m.tenant_id = d.tenant_id and m.id = d.membership_id
-    where d.contract_id = ${contractId} and d.revoked_at is null
-      and d.starts_on <= current_date and (d.ends_on is null or d.ends_on >= current_date)
-      and m.status = 'active'`);
-}
-
 /** Data de hoje em Brasília, para prazos (data civil). */
 export const TODAY = sql`(now() at time zone 'America/Sao_Paulo')::date`;

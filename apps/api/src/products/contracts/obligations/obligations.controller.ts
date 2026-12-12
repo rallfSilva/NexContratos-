@@ -23,6 +23,7 @@ import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
 import { TODAY, contractorDocuments, toContractorDocument } from '../portal/contractor-docs';
+import { PortalNotifier } from '../portal/portal-notify';
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
@@ -145,6 +146,7 @@ export class ObligationsController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly access: ContractAccess,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   @Get('contracts/:id/obligations')
@@ -226,7 +228,15 @@ export class ObligationsController {
         entityId: id,
         after: { contractId, ...body },
       });
-      return this.detailOf(tx, tenant, id);
+      const detail = await this.detailOf(tx, tenant, id);
+      await this.notifier.toContractor(tx, tenant, {
+        contractId,
+        category: 'obrigacao',
+        title: `Nova obrigação ${detail.code} no contrato ${detail.contractNumber}`,
+        href: `/obrigacoes/${id}`,
+        key: `obrigacao:${id}`,
+      });
+      return detail;
     });
   }
 

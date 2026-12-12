@@ -15,6 +15,7 @@ const ITEMS: NavItem[] = [
   { href: '/contratos', label: 'Contratos', icon: 'contract' },
   { href: '/pendencias', label: 'Pendências', icon: 'tasks' },
   { href: '/comunicacoes', label: 'Comunicações', icon: 'mail' },
+  { href: '/avisos', label: 'Avisos', icon: 'bell' },
   { href: '/conta', label: 'Minha conta', icon: 'user' },
 ];
 
@@ -30,6 +31,9 @@ export default async function PortalLayout({ children }: { children: React.React
   const current = me.accounts.find((a) => a.tenantSlug === slug);
   if (!current) redirect(me.accounts.length === 1 ? '/entrada' : '/orgao');
   if (current.status === 'suspended') redirect('/acesso-negado?motivo=suspensa');
+  const unread = await api<{ unread: number }>('/v1/portal/notifications/unread-count')
+    .then((r) => r.unread)
+    .catch(() => 0);
 
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[16rem_1fr]">
@@ -62,6 +66,18 @@ export default async function PortalLayout({ children }: { children: React.React
             ) : null}
           </div>
           <div className="flex items-center gap-3">
+            <Link
+              href="/avisos"
+              className="relative rounded-lg px-2 py-1 text-sm font-medium hover:bg-white/10 lg:hover:bg-hover"
+              aria-label={unread > 0 ? `Avisos, ${unread} não lidos` : 'Avisos'}
+            >
+              Avisos
+              {unread > 0 ? (
+                <span className="ml-1 rounded-full bg-amber-300 px-1.5 text-xs font-semibold text-slate-900">
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              ) : null}
+            </Link>
             <span className="hidden text-sm sm:inline">{me.fullName}</span>
             <ThemeToggle className="hidden sm:inline-flex" />
             <form action="/logout" method="post">

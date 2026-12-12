@@ -50,6 +50,7 @@ import {
 } from './communications.queries';
 import { iso, recordHistory } from './record-history';
 import { addDays, guardRecord } from './shared';
+import { PortalNotifier } from '../portal/portal-notify';
 
 const READ = 'contracts:inspection:read';
 const DRAFT = 'contracts:communication:draft';
@@ -98,6 +99,7 @@ export class CommunicationsController {
     private readonly outbox: OutboxService,
     private readonly sod: SegregationOfDutiesService,
     private readonly files: FilesService,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   @Get('communications')
@@ -381,6 +383,15 @@ export class CommunicationsController {
           to: m.recipient_email,
           subject: `${COMMUNICATION_KINDS[m.kind]} ${label(m)}: ${m.subject}`.slice(0, 200),
           text: `${m.body}\n\n---\nContrato ${m.contract_number}.${dueOn ? ` Prazo para resposta: ${dueOn.split('-').reverse().join('/')} (dias corridos).` : ''}`,
+        });
+      }
+      if (body.channel === 'portal') {
+        await this.notifier.toContractor(tx, tenant, {
+          contractId: m.contract_id,
+          category: 'comunicacao',
+          title: `Nova comunicação ${label(m)} do órgão no contrato ${m.contract_number}`,
+          href: `/comunicacoes/${id}`,
+          key: `comunicacao:${id}`,
         });
       }
       if (m.occurrence_id && m.response_days) {

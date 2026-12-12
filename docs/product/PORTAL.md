@@ -175,3 +175,38 @@ Enviar nota pelo portal não cria nota no financeiro, não é atesto, liquidaç�
 
 - Interno: na aba **Portal da contratada**, **Notas fiscais enviadas pela contratada** com download, atalho para registrar a nota no financeiro e o botão **Vincular** (para quem registra notas). Documentos enviados mostram a medição.
 - Portal: página da medição (motivo da devolução, documentos, notas e envio), **Enviar nota fiscal** (do contrato ou da medição) e, no contrato, a lista de notas enviadas e o link de cada medição.
+
+## Entrega 6: avisos e preferências
+
+### Banco (migração 0050)
+
+- `contracts.portal_notifications`: aviso à contratada, por conta, com categoria (`comunicacao`, `solicitacao`, `prazo`, `documento`, `medicao`, `obrigacao`, `acesso`), título, link interno do portal e `dedupe_key`. O índice único por conta e chave impede aviso repetido do mesmo fato. Depois de gravado, só muda a leitura (uma vez) e nada é apagado.
+- `core.notification_preferences`: e-mail sim ou não por pessoa e categoria, para servidor (`user_id`) ou contratada (`portal_account_id`). Sem linha, o e-mail vale. A chave do órgão `contratos.alertas.email` desligada vence a preferência.
+- `alert_deliveries` aceita `contractor_request_overdue`.
+
+### Quando avisa
+
+| Para quem                                                 | Evento                                                                                                                                                                       |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Contratada (quem tem acesso em vigor ao contrato)         | comunicação enviada pelo portal, nova solicitação, complementação pedida, documento analisado (aprovado, rejeitado, complementação), medição disponibilizada, nova obrigação |
+| Contratada (a conta da concessão)                         | acesso concedido e acesso encerrado                                                                                                                                          |
+| Contratada, rotina diária                                 | prazo próximo (dias de aviso das opções do portal) de solicitação, resposta a comunicação e obrigação, uma vez por prazo                                                     |
+| Gestor e fiscais designados                               | documento, resposta, manifestação, comprovação e nota enviados pela contratada (como antes), agora com e-mail conforme a preferência                                         |
+| Gestor, fiscais e quem gerencia o contrato, rotina diária | prazo da contratada vencido em solicitação, uma vez por prazo                                                                                                                |
+
+O e-mail leva só o aviso e o link, nunca o conteúdo nem anexos. Ele sai pela outbox só quando `PORTAL_EMAIL_ENABLED=true`, há endereço do app (`PORTAL_APP_URL` ou `CONTRACTS_APP_URL`), o órgão não desligou os e-mails e a pessoa não recusou a categoria. Sem isso, o aviso fica só no sistema, e a tela de configuração do portal diz qual é o caso. Os alertas diários internos que já existiam passaram a respeitar a preferência da pessoa.
+
+### Rotas
+
+| Rota                                                                                           | O que faz                                                |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `GET /v1/portal/notifications` (`?status=unread`), `GET /v1/portal/notifications/unread-count` | Avisos da própria conta                                  |
+| `POST /v1/portal/notifications/:id/read`, `POST /v1/portal/notifications/read-all`             | Leitura                                                  |
+| `GET/PUT /v1/portal/notification-preferences`                                                  | Preferências de e-mail da contratada                     |
+| `GET/PUT /v1/notifications/preferences` (interna)                                              | Preferências de e-mail do servidor                       |
+| `GET /v1/portal-settings/email-status` (interna, `contracts:portal:read`)                      | Se o e-mail do portal está configurado e ligado no órgão |
+
+### Telas
+
+- Portal: menu e atalho **Avisos** com o número de não lidos, lista com "marcar todos como lidos" e **Avisos por e-mail** em Minha conta.
+- Interno: **Avisos por e-mail** na página de notificações e a situação do e-mail na configuração do portal.

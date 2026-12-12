@@ -65,3 +65,50 @@ export function safeInternalHref(value: unknown): string | null {
   if (value.length > 300) return null;
   return value;
 }
+
+// --- Preferências de e-mail (fase 13, entrega 6) ------------------------------------------
+
+export interface NotificationPreference {
+  category: string;
+  label: string;
+  email: boolean;
+}
+
+export interface NotificationPreferences {
+  /**
+   * O e-mail pode sair neste órgão e ambiente. Falso quando o órgão desligou os e-mails ou o
+   * servidor de e-mail não está configurado: os avisos ficam só no sistema.
+   */
+  emailAvailable: boolean;
+  items: NotificationPreference[];
+}
+
+export const notificationPreferencesUpdateSchema = z.object({
+  items: z
+    .array(z.object({ category: z.string().regex(/^[a-z_]{2,40}$/), email: z.boolean() }))
+    .min(1)
+    .max(20),
+});
+
+/** Avisos à contratada no portal. */
+export const PORTAL_NOTIFICATION_CATEGORY_LABELS = {
+  comunicacao: 'Comunicações do órgão',
+  solicitacao: 'Solicitações do órgão',
+  prazo: 'Prazos próximos',
+  documento: 'Análise dos documentos enviados',
+  medicao: 'Medições disponibilizadas',
+  obrigacao: 'Obrigações do contrato',
+  acesso: 'Acesso aos contratos',
+} as const;
+
+export type PortalNotificationCategory = keyof typeof PORTAL_NOTIFICATION_CATEGORY_LABELS;
+
+export interface PortalNotification {
+  id: string;
+  category: PortalNotificationCategory;
+  title: string;
+  href: string;
+  contractId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}

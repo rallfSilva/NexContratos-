@@ -28,6 +28,13 @@ export const envSchema = z.object({
   OUTBOX_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
   /** Endereço do NexContratos usado nos links dos e-mails de alerta. */
   APP_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
+  /** Avisos por e-mail à contratada (fase 13, entrega 6). Desligado: os avisos ficam só no portal. */
+  PORTAL_EMAIL_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Endereço do portal para os links dos e-mails à contratada. */
+  PORTAL_APP_URL: z.url({ protocol: /^https?$/ }).optional(),
   /** Horário da rotina diária de alertas (cron, 5 campos) e o fuso em que ele vale. */
   ALERTS_CRON: z
     .string()

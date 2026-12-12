@@ -1,11 +1,28 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import {
+  NOTIFICATION_CATEGORIES,
+  type NotificationPreferences,
+  notificationPreferencesUpdateSchema,
   notificationListQuerySchema,
   safeInternalHref,
   type Notification,
   type NotificationList,
 } from '@nexmind/contracts';
-import { sql } from '@nexmind/database';
+import { type Transaction, sql } from '@nexmind/database';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { fieldError } from '../../common/problem/db-errors';
 import { z } from 'zod';
 import { RequirePermission, AllowWhenReadOnly } from '../../common/policy/access-policy.decorators';
 import { ProblemException } from '../../common/problem/problem.exception';
@@ -51,7 +68,63 @@ export class NotificationsController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly outbox: OutboxService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /**
+   * Preferências de e-mail do próprio usuário por categoria (fase 13, entrega 6). Sem escolha
+   * gravada, o e-mail vale; a chave do órgão desligada vence a preferência.
+   */
+  @Get('preferences')
+  @RequirePermission('core:notification:read')
+  preferences(@CurrentTenant() tenant: TenantRequestContext): Promise<NotificationPreferences> {
+    return this.tenantDb.run(tenant, (tx) => this.readPreferences(tx, tenant));
+  }
+
+  @Put('preferences')
+  @RequirePermission('core:notification:read')
+  updatePreferences(
+    @CurrentTenant() tenant: TenantRequestContext,
+    @Body() raw: unknown,
+  ): Promise<NotificationPreferences> {
+    const body = parseBody(notificationPreferencesUpdateSchema, raw);
+    body.items.forEach((i, n) => {
+      if (!(i.category in NOTIFICATION_CATEGORIES)) {
+        fieldError(`items.${n}.category`, 'categoria desconhecida');
+      }
+    });
+    return this.tenantDb.run(tenant, async (tx) => {
+      for (const i of body.items) {
+        await tx.execute(sql`
+          insert into core.notification_preferences (tenant_id, user_id, category, email)
+          values (${tenant.tenantId}, ${tenant.userId}, ${i.category}, ${i.email})
+          on conflict (tenant_id, user_id, category) where user_id is not null
+          do update set email = excluded.email, updated_at = now()`);
+      }
+      return this.readPreferences(tx, tenant);
+    });
+  }
+
+  private async readPreferences(
+    tx: Transaction,
+    tenant: TenantRequestContext,
+  ): Promise<NotificationPreferences> {
+    const { rows } = await tx.execute<{ category: string; email: boolean }>(sql`
+      select category, email from core.notification_preferences where user_id = ${tenant.userId}`);
+    const { rows: key } = await tx.execute<{ off: boolean }>(sql`
+      select exists (select 1 from core.tenant_settings
+        where key = 'contratos.alertas.email' and value = 'false'::jsonb) as off`);
+    const saved = new Map(rows.map((r) => [r.category, r.email]));
+    return {
+      // Os alertas diários saem pelo worker; os avisos do portal dependem também do ambiente.
+      emailAvailable: !key[0]?.off,
+      items: Object.entries(NOTIFICATION_CATEGORIES).map(([category, label]) => ({
+        category,
+        label,
+        email: saved.get(category) ?? true,
+      })),
+    };
+  }
 
   /**
    * Notificações do próprio usuário (nunca de outro), da mais recente para a mais antiga.

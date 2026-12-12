@@ -9,6 +9,7 @@ import {
   integer,
   jsonb,
   primaryKey,
+  uniqueIndex,
   text,
   unique,
   uuid,
@@ -42,6 +43,39 @@ export const notifications = core.table(
   (t) => [
     check('notifications_channel_check', sql`${t.channel} in ('in_app', 'email')`),
     index('notifications_user_unread_idx').on(t.tenantId, t.userId, t.readAt),
+  ],
+);
+
+/**
+ * Preferência de e-mail por pessoa e categoria (fase 13, entrega 6), para servidores
+ * (`user_id`) e para a contratada (`portal_account_id`, chave estrangeira na migração). Sem
+ * linha, o e-mail vale; a chave do órgão `contratos.alertas.email` desligada vence tudo.
+ */
+export const notificationPreferences = core.table(
+  'notification_preferences',
+  {
+    id: pk(),
+    tenantId: uuid()
+      .notNull()
+      .references(() => tenants.id),
+    userId: uuid().references(() => users.id),
+    portalAccountId: uuid(),
+    category: text().notNull(),
+    email: boolean().notNull(),
+    updatedAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    check(
+      'notification_preferences_owner_check',
+      sql`(${t.userId} is null) <> (${t.portalAccountId} is null)`,
+    ),
+    check('notification_preferences_category_check', sql`${t.category} ~ '^[a-z_]{2,40}$'`),
+    uniqueIndex('notification_preferences_user_key')
+      .on(t.tenantId, t.userId, t.category)
+      .where(sql`${t.userId} is not null`),
+    uniqueIndex('notification_preferences_account_key')
+      .on(t.tenantId, t.portalAccountId, t.category)
+      .where(sql`${t.portalAccountId} is not null`),
   ],
 );
 

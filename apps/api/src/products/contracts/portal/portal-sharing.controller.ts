@@ -26,6 +26,7 @@ import { TenantDb } from '../../../core/tenancy/tenant-db.service';
 import { ContractAccess } from '../contract-access.service';
 import { PORTAL_MODULE } from './portal.guard';
 import { PORTAL_SETTINGS_KEY, readPortalSettings } from './portal-settings';
+import { PortalNotifier } from './portal-notify';
 
 const label = (map: Record<string, string>, key: string) => map[key] ?? key;
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
@@ -155,6 +156,7 @@ export class PortalSharingController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly contractAccess: ContractAccess,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   @Get('contracts/:id/portal-sharing')
@@ -245,6 +247,18 @@ export class PortalSharingController {
         entityId: id,
         after: { contractId, resourceType: body.resourceType, resourceId: body.resourceId },
       });
+      if (body.resourceType === 'measurement') {
+        const { rows: m } = await tx.execute<{ code: string }>(sql`
+          select number || '/' || year as code from contracts.contract_measurements
+          where id = ${body.resourceId}`);
+        await this.notifier.toContractor(tx, tenant, {
+          contractId,
+          category: 'medicao',
+          title: `Medição ${m[0]?.code ?? ''} disponibilizada no contrato ${contract.number}`,
+          href: `/medicoes/${body.resourceId}`,
+          key: `medicao:${id}`,
+        });
+      }
       return { id };
     });
   }
@@ -301,6 +315,18 @@ export class PortalSharingController {
   @RequirePermission('contracts:portal:read')
   settings(@CurrentTenant() tenant: TenantRequestContext): Promise<PortalSettings> {
     return this.tenantDb.run(tenant, (tx) => readPortalSettings(tx));
+  }
+
+  /** Se os avisos por e-mail do portal saem neste órgão (a tela de configuração mostra). */
+  @Get('portal-settings/email-status')
+  @RequirePermission('contracts:portal:read')
+  emailStatus(
+    @CurrentTenant() tenant: TenantRequestContext,
+  ): Promise<{ configured: boolean; available: boolean }> {
+    return this.tenantDb.run(tenant, async (tx) => ({
+      configured: this.notifier.emailConfigured,
+      available: await this.notifier.emailAvailable(tx),
+    }));
   }
 
   /** O que a contratada vê além dos dados básicos e por quanto tempo, com motivo e auditoria. */

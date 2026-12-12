@@ -1,4 +1,8 @@
-import { NOTIFICATION_CATEGORIES, type NotificationList } from '@nexmind/contracts';
+import {
+  NOTIFICATION_CATEGORIES,
+  type NotificationList,
+  type NotificationPreferences,
+} from '@nexmind/contracts';
 import { Button, Card, EmptyState, PageHeader, buttonClass } from '@nexmind/ui';
 import { NotificationItem, Select } from '@nexmind/ui/next';
 import Link from 'next/link';
@@ -6,13 +10,13 @@ import { Problem } from '@/components/problem';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
-import { markAllRead, markRead, openNotification } from './actions';
+import { markAllRead, markRead, openNotification, savePreferences } from './actions';
 
 export const metadata = { title: 'Notificações · NexContratos' };
 
 const STATUS = { all: 'Todas', unread: 'Não lidas', read: 'Lidas' } as const;
 
-type Search = { status?: string; categoria?: string; antes?: string };
+type Search = { status?: string; categoria?: string; antes?: string; ok?: string };
 
 export default async function NotificationsPage({
   searchParams,
@@ -26,9 +30,10 @@ export default async function NotificationsPage({
   if (category) qs.set('category', category);
   if (sp.antes) qs.set('before', sp.antes);
 
-  const [result, count] = await Promise.all([
+  const [result, count, prefs] = await Promise.all([
     load(() => api<NotificationList>(`/v1/notifications?${qs}`)),
     load(() => api<{ unread: number }>('/v1/notifications/unread-count')),
+    load(() => api<NotificationPreferences>('/v1/notifications/preferences')),
   ]);
   if (result.error) return <Problem error={result.error} />;
 
@@ -145,6 +150,37 @@ export default async function NotificationsPage({
             Ver mais antigas
           </Link>
         </div>
+      ) : null}
+      {prefs.data ? (
+        <Card className="mt-6 p-5" id="preferencias">
+          <h2 className="text-base font-semibold text-heading">Avisos por e-mail</h2>
+          <p className="mt-1 text-sm text-fg-muted">
+            Escolha quais categorias também chegam por e-mail. As notificações continuam aqui no
+            sistema; o e-mail traz só o aviso e o link.
+          </p>
+          {sp.ok === 'preferencias' ? (
+            <p role="status" className="mt-2 text-sm text-ok-fg">
+              Preferências salvas.
+            </p>
+          ) : null}
+          {!prefs.data.emailAvailable ? (
+            <p className="mt-2 text-sm text-fg-muted">
+              O órgão desligou os e-mails de aviso. Suas escolhas valem quando forem religados.
+            </p>
+          ) : null}
+          <form action={savePreferences} className="mt-3 space-y-2">
+            {prefs.data.items.map((i) => (
+              <label key={i.category} className="flex items-center gap-2 text-sm">
+                <input type="hidden" name="category" value={i.category} />
+                <input type="checkbox" name="email" value={i.category} defaultChecked={i.email} />
+                {i.label}
+              </label>
+            ))}
+            <Button type="submit" variant="secondary">
+              Salvar preferências
+            </Button>
+          </form>
+        </Card>
       ) : null}
     </>
   );

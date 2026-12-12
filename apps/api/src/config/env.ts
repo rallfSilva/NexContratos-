@@ -102,6 +102,19 @@ export const envSchema = z.object({
     .transform((v) => v === 'true'),
   /** Cliente Keycloak do portal: só tokens dele entram em /v1/portal, e nunca nas rotas internas. */
   PORTAL_CLIENT_ID: z.string().min(1).default('portal-contratado'),
+  /**
+   * Avisos por e-mail do portal (fase 13, entrega 6): para a contratada e para gestor e fiscais
+   * nos eventos do portal. Desligado por padrão: sem servidor de e-mail configurado, os avisos
+   * ficam só no sistema. O e-mail leva só o aviso e o link, nunca conteúdo nem anexo.
+   */
+  PORTAL_EMAIL_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  /** Endereço do portal (`apps/portal-web`) para os links dos e-mails à contratada. */
+  PORTAL_APP_URL: z.url().optional(),
+  /** Endereço do NexContratos (`apps/contratos-web`) para os links dos e-mails internos. */
+  CONTRACTS_APP_URL: z.url().optional(),
   /** Para onde o e-mail de ativação da contratada leva depois de definir senha e MFA. */
   PORTAL_INVITE_REDIRECT_URL: z.url().optional(),
   /**

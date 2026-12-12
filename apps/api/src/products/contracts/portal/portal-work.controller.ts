@@ -48,14 +48,10 @@ import {
   type ObligationRow,
   toObligation,
 } from '../obligations/obligations.controller';
-import {
-  contractorDocuments,
-  notifyContractTeam,
-  storeContractorDocuments,
-  toPortalDocument,
-} from './contractor-docs';
+import { contractorDocuments, storeContractorDocuments, toPortalDocument } from './contractor-docs';
 import { REQUEST_SELECT, type RequestRow } from './contractor-requests.controller';
 import { PortalAccess } from './portal-access.service';
+import { PortalNotifier } from './portal-notify';
 import { streamFile } from './portal-attachments';
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
@@ -142,6 +138,7 @@ export class PortalWorkController {
     private readonly access: PortalAccess,
     private readonly audit: AuditService,
     private readonly files: FilesService,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   /** O que espera a contratada em todos os contratos concedidos. */
@@ -267,7 +264,7 @@ export class PortalWorkController {
         entityId: id,
         after: { contractId: row.contract_id, documents: ids },
       });
-      await notifyContractTeam(
+      await this.notifier.toTeam(
         tx,
         tenant,
         row.contract_id,
@@ -349,7 +346,7 @@ export class PortalWorkController {
         entityId: id,
         after: { contractId: row.contract_id, documents: ids },
       });
-      await notifyContractTeam(
+      await this.notifier.toTeam(
         tx,
         tenant,
         row.contract_id,
@@ -459,7 +456,7 @@ export class PortalWorkController {
       });
       const { rows: c } = await tx.execute<{ number: string }>(sql`
         select number from contracts.contracts where id = ${contractId}`);
-      await notifyContractTeam(
+      await this.notifier.toTeam(
         tx,
         tenant,
         contractId,
