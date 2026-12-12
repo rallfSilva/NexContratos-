@@ -6,6 +6,10 @@ import { ObligationsController } from './obligations/obligations.controller';
 import { ContractorRequestsController } from './portal/contractor-requests.controller';
 import { PortalCommunicationsController } from './portal/portal-communications.controller';
 import { PortalWorkController } from './portal/portal-work.controller';
+import {
+  PortalInvoiceLinkController,
+  PortalMeasurementsController,
+} from './portal/portal-measurements.controller';
 import { PortalController } from './portal/portal.controller';
 import { PortalGuard } from './portal/portal.guard';
 import { PortalIdentityService } from './portal/portal-identity.service';
@@ -162,6 +166,8 @@ import { SuppliersController } from './suppliers.controller';
     PortalSharingController,
     PortalCommunicationsController,
     PortalWorkController,
+    PortalMeasurementsController,
+    PortalInvoiceLinkController,
     ContractorRequestsController,
     ObligationsController,
   ],

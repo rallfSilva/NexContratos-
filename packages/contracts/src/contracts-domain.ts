@@ -895,6 +895,8 @@ export const CONTRACT_DOCUMENT_KINDS = {
   documento_contratada: 'Documento enviado pela contratada',
   resposta_solicitacao: 'Resposta a solicitação',
   comprovacao_obrigacao: 'Comprovação de obrigação',
+  documento_medicao: 'Documento de medição (contratada)',
+  nota_fiscal: 'Nota fiscal enviada pela contratada',
   outro: 'Outro',
 } as const;
 export type ContractDocumentKind = keyof typeof CONTRACT_DOCUMENT_KINDS;

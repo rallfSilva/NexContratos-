@@ -2,6 +2,7 @@ import {
   PORTAL_PROFILE_LABELS,
   type PortalCommunication,
   type PortalContractDetail,
+  type PortalInvoiceSubmission,
   type PortalObligation,
   type PortalRequest,
   type PortalSentDocument,
@@ -11,7 +12,12 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { CommunicationBadges } from '@/components/communication-badges';
-import { ObligationList, RequestList, SentDocumentList } from '@/components/work-items';
+import {
+  InvoiceList,
+  ObligationList,
+  RequestList,
+  SentDocumentList,
+} from '@/components/work-items';
 import { api, ApiError } from '@/lib/api';
 import {
   communicationKind,
@@ -29,6 +35,11 @@ import {
 export const metadata = { title: 'Contrato · Portal do Contratado' };
 
 const isUuid = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
+
+const OK: Record<string, string> = {
+  documento: 'Documento enviado. Ele fica aguardando análise do órgão.',
+  nota: 'Nota fiscal enviada. O órgão registra a nota no financeiro depois de conferir.',
+};
 
 function Item({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -79,13 +90,19 @@ export default async function ContractPage({
     if (error instanceof ApiError && error.problem.status === 404) notFound();
     throw error;
   }
-  const [{ items: communications }, { items: requests }, { items: obligations }, { items: sent }] =
-    await Promise.all([
-      api<{ items: PortalCommunication[] }>(`/v1/portal/communications?contractId=${c.id}`),
-      api<{ items: PortalRequest[] }>(`/v1/portal/requests?contractId=${c.id}`),
-      api<{ items: PortalObligation[] }>(`/v1/portal/obligations?contractId=${c.id}`),
-      api<{ items: PortalSentDocument[] }>(`/v1/portal/contracts/${c.id}/sent-documents`),
-    ]);
+  const [
+    { items: communications },
+    { items: requests },
+    { items: obligations },
+    { items: sent },
+    { items: invoices },
+  ] = await Promise.all([
+    api<{ items: PortalCommunication[] }>(`/v1/portal/communications?contractId=${c.id}`),
+    api<{ items: PortalRequest[] }>(`/v1/portal/requests?contractId=${c.id}`),
+    api<{ items: PortalObligation[] }>(`/v1/portal/obligations?contractId=${c.id}`),
+    api<{ items: PortalSentDocument[] }>(`/v1/portal/contracts/${c.id}/sent-documents`),
+    api<{ items: PortalInvoiceSubmission[] }>(`/v1/portal/contracts/${c.id}/invoices`),
+  ]);
   const canAct = c.profile === 'atuacao';
 
   return (
@@ -157,12 +174,12 @@ export default async function ContractPage({
         </p>
       </div>
 
-      {ok === 'documento' ? (
+      {ok && OK[ok] ? (
         <p
           role="status"
           className="rounded-lg border border-ok-line bg-ok-soft px-3 py-2 text-sm text-ok-fg"
         >
-          Documento enviado. Ele fica aguardando análise do órgão.
+          {OK[ok]}
         </p>
       ) : null}
 
@@ -190,6 +207,25 @@ export default async function ContractPage({
         </h2>
         <Card>
           <SentDocumentList items={sent} empty="A empresa ainda não enviou documentos." />
+        </Card>
+      </section>
+
+      <section aria-labelledby="notas-fiscais" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="notas-fiscais" className="text-lg font-semibold text-heading">
+            Notas fiscais enviadas
+          </h2>
+          {canAct ? (
+            <Link
+              href={`/contratos/${c.id}/nota-fiscal`}
+              className="rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-hover"
+            >
+              Enviar nota fiscal
+            </Link>
+          ) : null}
+        </div>
+        <Card>
+          <InvoiceList items={invoices} empty="A empresa ainda não enviou notas fiscais." />
         </Card>
       </section>
 
@@ -340,12 +376,17 @@ export default async function ContractPage({
               key={m.id}
               className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm"
             >
-              <p>
-                <span className="font-medium text-heading">Medição {m.code}</span>{' '}
+              <div>
+                <Link href={`/medicoes/${m.id}`} className="font-medium underline">
+                  Medição {m.code}
+                </Link>{' '}
                 <span className="text-fg-muted">
                   · {formatDate(m.periodStart)} a {formatDate(m.periodEnd)}
                 </span>
-              </p>
+                {m.returnReason ? (
+                  <p className="mt-1 text-xs text-fg">Motivo da devolução: {m.returnReason}</p>
+                ) : null}
+              </div>
               <Badge tone="info">{measurementStatus(m.status)}</Badge>
             </li>
           ))}

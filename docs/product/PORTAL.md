@@ -151,3 +151,27 @@ Perfil consulta vê tudo e não envia (403). As obrigações do contrato aparece
 
 - Interno: aba **Obrigações** no contrato (cadastrar, editar, mudar situação, decidir, abrir próximo período, página com histórico e comprovações) e, na aba **Portal da contratada**, **Solicitações à contratada** (criar, analisar, página com histórico) e **Documentos enviados pela contratada** (analisar e baixar).
 - Portal: menu **Pendências**, detalhe da solicitação com resposta, detalhe da obrigação com comprovação, **Enviar documento** e **Enviar nova versão**, e no contrato as listas de solicitações, obrigações e documentos enviados.
+
+## Entrega 5: medições e notas fiscais
+
+### Banco (migração 0049)
+
+- `contract_documents` ganhou `measurement_id` (imutável, mesmo contrato) e os tipos `documento_medicao` e `nota_fiscal`. Documento de medição entra na análise como `pendente`; nota fiscal fica fora da fila de análise documental (`nao_submetido`), porque quem confere é o financeiro.
+- `contracts.portal_invoice_submissions`: nota enviada pela contratada com número, série, emissão, valor declarado, medição opcional e arquivo. Os dados declarados não mudam. O vínculo com a nota registrada em `contracts.invoices` (`invoice_id`, quem e quando) vale uma vez só, e cada nota registrada liga a um envio só.
+- O perfil padrão **Setor financeiro** passou a ter `contracts:portal:read`, para acompanhar as notas enviadas.
+
+### Rotas
+
+| Rota                                          | O que faz                                                                                                             |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `GET /v1/portal/measurements/:id`             | Medição disponibilizada: período, situação, motivo da devolução, documentos e notas. Não disponibilizada responde 404 |
+| `POST /v1/portal/measurements/:id/documents`  | Documentos da medição (multipart, até 5 `arquivos`)                                                                   |
+| `GET/POST /v1/portal/contracts/:id/invoices`  | Notas enviadas pela empresa e envio de nota (um arquivo e os dados; a medição precisa estar disponibilizada)          |
+| `POST /v1/portal-invoices/:id/link` (interna) | Liga o envio à nota já registrada no financeiro. Permissão `contracts:invoice:create`; segunda vez responde 409       |
+
+Enviar nota pelo portal não cria nota no financeiro, não é atesto, liquidação nem autorização de pagamento. A contratada vê só "registrada pelo órgão" ou "aguardando registro". Perfil consulta não envia (403).
+
+### Telas
+
+- Interno: na aba **Portal da contratada**, **Notas fiscais enviadas pela contratada** com download, atalho para registrar a nota no financeiro e o botão **Vincular** (para quem registra notas). Documentos enviados mostram a medição.
+- Portal: página da medição (motivo da devolução, documentos, notas e envio), **Enviar nota fiscal** (do contrato ou da medição) e, no contrato, a lista de notas enviadas e o link de cada medição.

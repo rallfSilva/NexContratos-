@@ -260,6 +260,7 @@ export interface PortalSharedMeasurement {
   periodStart: string;
   periodEnd: string;
   status: string;
+  returnReason: string | null;
   sharedAt: string;
 }
 

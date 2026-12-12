@@ -120,6 +120,7 @@ const external = async (opts: { amr?: string[]; tenant?: string } = {}) => {
 const http = () => request(app.getHttpServer());
 const CONTRATOS = 'contratos@norte.exemplo.invalid';
 const CONSULTA = 'consulta@norte.exemplo.invalid';
+const FINANCEIRO = 'financeiro@norte.exemplo.invalid';
 
 async function one<T>(query: string, params: unknown[] = []): Promise<T> {
   const { rows } = await owner.query(query, params);
@@ -1245,6 +1246,172 @@ describe('solicitações, documentos e obrigações', () => {
     expect(sharing.body.candidates.map((c: { resourceId: string }) => c.resourceId)).not.toContain(
       st.spontaneous,
     );
+  });
+});
+
+describe('medições e notas fiscais', () => {
+  const st = { staff: '', measurement: '', hidden: '', submission: '', invoice: '' };
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const setProfile = (profile: string) =>
+    owner.query('update contracts.portal_contract_grants set profile = $2 where id = $1', [
+      ids.grantA,
+      profile,
+    ]);
+  const measurement = async () =>
+    (
+      await one<{ id: string }>(
+        `insert into contracts.contract_measurements (tenant_id, contract_id, period_start,
+           period_end, status, registered_at, registered_by, technical_opinion, decided_at,
+           decided_by, decision_opinion)
+         values ($1, $2, current_date - 60, current_date - 31, 'devolvida', now(), $3,
+           'Serviços conferidos.', now(), $3, 'Faltou o relatório fotográfico.') returning id`,
+        [ids.norte, ids.contractA, st.staff],
+      )
+    ).id;
+
+  beforeAll(async () => {
+    st.staff = (
+      await one<{ id: string }>('select id from core.users where email = $1', [CONTRATOS])
+    ).id;
+    st.measurement = await measurement();
+    st.hidden = await measurement();
+    await owner.query(
+      `insert into contracts.portal_shares (tenant_id, contract_id, resource_type, resource_id,
+         shared_by) values ($1, $2, 'measurement', $3, $4)`,
+      [ids.norte, ids.contractA, st.measurement, st.staff],
+    );
+    await setProfile('atuacao');
+  });
+  afterAll(() => setProfile('consulta'));
+
+  it('a contratada vê a medição devolvida com o motivo e envia documentos', async () => {
+    const h = await external();
+    expect((await http().get(`/v1/portal/measurements/${st.hidden}`).set(h)).status).toBe(404);
+    const d = await http().get(`/v1/portal/measurements/${st.measurement}`).set(h);
+    expect(d.status).toBe(200);
+    expect(d.body).toMatchObject({
+      status: 'devolvida',
+      returnReason: 'Faltou o relatório fotográfico.',
+      can: { send: true },
+    });
+    const sent = await http()
+      .post(`/v1/portal/measurements/${st.measurement}/documents`)
+      .set(h)
+      .attach('arquivos', PDF, 'relatorio-fotografico.pdf');
+    expect(sent.status).toBe(201);
+    expect(sent.body.documents[0]).toMatchObject({
+      reviewStatus: 'pendente',
+      measurement: { id: st.measurement },
+    });
+    const contract = await http().get(`/v1/portal/contracts/${ids.contractA}`).set(h);
+    const m = contract.body.measurements.find((x: { id: string }) => x.id === st.measurement);
+    expect(m.returnReason).toBe('Faltou o relatório fotográfico.');
+  });
+
+  it('nota fiscal enviada não cria registro financeiro; consulta não envia', async () => {
+    const h = await external();
+    const before = await one<{ n: number }>('select count(*)::int as n from contracts.invoices');
+    const hidden = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/invoices`)
+      .set(h)
+      .field(
+        'dados',
+        JSON.stringify({
+          number: '123',
+          issuedOn: '2026-11-30',
+          amount: '1500.00',
+          measurementId: st.hidden,
+        }),
+      )
+      .attach('arquivos', PDF, 'nf.pdf');
+    expect(hidden.status).toBe(422);
+    const res = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/invoices`)
+      .set(h)
+      .field(
+        'dados',
+        JSON.stringify({
+          number: '123',
+          series: '1',
+          issuedOn: '2026-11-30',
+          amount: '1500.00',
+          measurementId: st.measurement,
+        }),
+      )
+      .attach('arquivos', PDF, 'nf-123.pdf');
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      number: '123',
+      declaredAmount: '1500.00',
+      registered: false,
+      measurement: { id: st.measurement },
+    });
+    st.submission = res.body.id;
+    const after = await one<{ n: number }>('select count(*)::int as n from contracts.invoices');
+    expect(after.n).toBe(before.n);
+    const review = await one<{ review_status: string }>(
+      `select di.review_status from contracts.document_index di
+       where di.contract_document_id = $1`,
+      [res.body.documentId],
+    );
+    expect(review.review_status).toBe('nao_submetido');
+    await setProfile('consulta');
+    const denied = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/invoices`)
+      .set(h)
+      .field('dados', JSON.stringify({ number: '124', issuedOn: '2026-11-30', amount: '10.00' }))
+      .attach('arquivos', PDF, 'nf.pdf');
+    expect(denied.status).toBe(403);
+    await setProfile('atuacao');
+  });
+
+  it('o servidor registra a nota no financeiro e liga ao envio, uma vez só', async () => {
+    const supplier = await one<{ supplier_id: string }>(
+      'select supplier_id from contracts.contracts where id = $1',
+      [ids.contractA],
+    );
+    st.invoice = (
+      await one<{ id: string }>(
+        `insert into contracts.invoices (tenant_id, contract_id, supplier_id, kind, number,
+           issued_on, received_on, gross_amount)
+         values ($1, $2, $3, 'nfe', '123', '2026-11-30', current_date, 1500) returning id`,
+        [ids.norte, ids.contractA, supplier.supplier_id],
+      )
+    ).id;
+    const staff = await internal(CONTRATOS);
+    const work = await http().get(`/v1/contracts/${ids.contractA}/portal-work`).set(staff);
+    expect(work.body.invoiceSubmissions[0]).toMatchObject({ id: st.submission, invoice: null });
+    expect(work.body.documents.map((d: { kind: string }) => d.kind)).not.toContain('nota_fiscal');
+    const denied = await http()
+      .post(`/v1/portal-invoices/${st.submission}/link`)
+      .set(await internal(CONSULTA))
+      .send({ invoiceId: st.invoice });
+    expect(denied.status).toBe(403);
+    const finance = await internal(FINANCEIRO);
+    const financeWork = await http().get(`/v1/contracts/${ids.contractA}/portal-work`).set(finance);
+    expect(financeWork.body.can.linkInvoices).toBe(true);
+    const linked = await http()
+      .post(`/v1/portal-invoices/${st.submission}/link`)
+      .set(finance)
+      .send({ invoiceId: st.invoice });
+    expect(linked.status).toBe(201);
+    expect(linked.body).toMatchObject({ registered: true, invoice: { id: st.invoice } });
+    const again = await http()
+      .post(`/v1/portal-invoices/${st.submission}/link`)
+      .set(finance)
+      .send({ invoiceId: st.invoice });
+    expect(again.status).toBe(409);
+    const portal = await http()
+      .get(`/v1/portal/contracts/${ids.contractA}/invoices`)
+      .set(await external());
+    expect(portal.body.items[0]).toMatchObject({ registered: true });
+    expect(portal.body.items[0]).not.toHaveProperty('invoice');
+    await expect(
+      owner.query(
+        `update contracts.portal_invoice_submissions set declared_amount = 1 where id = $1`,
+        [st.submission],
+      ),
+    ).rejects.toThrow(/não mudam/);
   });
 });
 

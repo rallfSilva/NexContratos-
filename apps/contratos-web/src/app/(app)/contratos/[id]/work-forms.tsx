@@ -18,6 +18,7 @@ import {
   createContractorRequest,
   createObligation,
   decideContractorRequest,
+  linkPortalInvoice,
   reviewContractorDocument,
   updateObligation,
   validateObligation,
@@ -386,6 +387,41 @@ export function DocumentReviewDialog({
           />
           <Text kit={kit} name="reason" label="Motivo" area />
         </>
+      )}
+    </FormDialog>
+  );
+}
+
+/** Liga a nota enviada pela contratada à nota registrada no financeiro (uma vez só). */
+export function InvoiceLinkDialog({
+  contractId,
+  id,
+  number,
+  invoices,
+}: {
+  contractId: string;
+  id: string;
+  number: string;
+  invoices: Option[];
+}) {
+  return (
+    <FormDialog
+      action={linkPortalInvoice as Action}
+      title={`Vincular a nota ${number}`}
+      description="Escolha a nota já registrada no financeiro. O vínculo não pode ser desfeito e não significa pagamento."
+      triggerLabel="Vincular"
+      submitLabel="Vincular nota"
+      hidden={{ contractId, id }}
+    >
+      {(kit) => (
+        <Choice
+          kit={kit}
+          name="invoiceId"
+          label="Nota registrada"
+          required
+          empty="Selecione"
+          options={invoices}
+        />
       )}
     </FormDialog>
   );

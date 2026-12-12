@@ -68,6 +68,8 @@ const OK: Record<string, string> = {
   solicitacao: 'Solicitação enviada. A contratada vê no portal.',
   solicitacao_decidida: 'Análise da solicitação registrada.',
   documento_analisado: 'Análise do documento registrada. A contratada vê o resultado no portal.',
+  nota_vinculada:
+    'Nota vinculada ao envio da contratada. Ela vê no portal que a nota foi registrada.',
 };
 
 const TABS = {

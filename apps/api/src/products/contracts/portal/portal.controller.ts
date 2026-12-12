@@ -352,10 +352,14 @@ export class PortalController {
       period_start: string;
       period_end: string;
       status: string;
+      return_reason: string | null;
       shared_at: Date;
     }>(sql`
       select m.id, m.number, m.year, m.period_start::text as period_start,
-        m.period_end::text as period_end, m.status, ps.shared_at
+        m.period_end::text as period_end, m.status,
+        case when m.status = 'devolvida' then coalesce(m.decision_opinion, m.status_reason) end
+          as return_reason,
+        ps.shared_at
       from contracts.contract_measurements m ${shared('measurement', 'm', contractId)}
       where m.contract_id = ${contractId} and m.status not in ('rascunho', 'cancelada')
       order by m.period_end desc`);
@@ -400,6 +404,7 @@ export class PortalController {
         periodStart: m.period_start,
         periodEnd: m.period_end,
         status: m.status,
+        returnReason: m.return_reason,
         sharedAt: at(m.shared_at),
       })),
       instruments: instruments.map((i): PortalSharedInstrument => ({

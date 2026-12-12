@@ -129,3 +129,14 @@ export async function reviewContractorDocument(_prev: FormState, fd: FormData): 
   );
   return failed ?? back(contractId, 'portal', 'documento_analisado');
 }
+
+export async function linkPortalInvoice(_prev: FormState, fd: FormData): Promise<FormState> {
+  const contractId = text(fd, 'contractId');
+  const failed = await run(fd, () =>
+    api(`/v1/portal-invoices/${enc(text(fd, 'id'))}/link`, {
+      method: 'POST',
+      body: JSON.stringify({ invoiceId: text(fd, 'invoiceId') }),
+    }),
+  );
+  return failed ?? back(contractId, 'portal', 'nota_vinculada');
+}

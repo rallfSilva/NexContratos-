@@ -344,6 +344,13 @@
       "when": 1796698396100,
       "tag": "0048_portal_obligations",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797070520135,
+      "tag": "0049_portal_measurements_invoices",
+      "breakpoints": true
     }
   ]
 }
