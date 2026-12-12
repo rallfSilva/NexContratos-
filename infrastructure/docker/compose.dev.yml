@@ -220,6 +220,20 @@ services:
       AI_EMBEDDING_PROVIDER: ${AI_EMBEDDING_PROVIDER:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
+      # Conta de serviço do Keycloak (convites de servidores e da contratada).
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM:-nexmind}
+      KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-nexmind-api-admin}
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?defina no .env (mesmo valor do realm gerado)}
+      INVITE_REDIRECT_URL: ${INVITE_REDIRECT_URL:-http://localhost:3000}
+      # Portal do Contratado: desligado por padrão. Ligado com esta imagem (NODE_ENV=production),
+      # exige ANTIVIRUS_MODE=worker e o perfil antivirus.
+      PORTAL_ENABLED: ${PORTAL_ENABLED:-false}
+      PORTAL_CLIENT_ID: ${PORTAL_CLIENT_ID:-portal-contratado}
+      PORTAL_MFA_REQUIRED: ${PORTAL_MFA_REQUIRED:-true}
+      PORTAL_INVITE_REDIRECT_URL: ${PORTAL_INVITE_REDIRECT_URL:-http://localhost:3002}
+      PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:3002}
+      CONTRACTS_APP_URL: ${CONTRACTS_APP_URL:-http://localhost:3000}
     ports:
       - '127.0.0.1:${API_PORT:-3333}:3333'
     depends_on:
@@ -260,6 +274,8 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY:?defina no .env}
       CLAMAV_HOST: clamav
       CLAMAV_PORT: 3310
+      PORTAL_EMAIL_ENABLED: ${PORTAL_EMAIL_ENABLED:-false}
+      PORTAL_APP_URL: ${PORTAL_APP_URL:-http://localhost:3002}
       S3_BUCKET: ${S3_BUCKET:-nexmind-files}
       OCR_MODE: ${OCR_MODE:-off}
       # Credencial da plataforma no PNCP (vazia: integração pendente de credencial).

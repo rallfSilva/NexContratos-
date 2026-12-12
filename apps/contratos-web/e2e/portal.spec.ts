@@ -18,7 +18,10 @@ const STAFF = 'contratos@norte.exemplo.invalid';
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
 test.use({ viewport: { width: 360, height: 740 } });
-test.skip(!portalSetupAvailable, 'precisa de KEYCLOAK_ADMIN_CLIENT_SECRET no ambiente');
+test.skip(
+  !portalSetupAvailable,
+  'precisa de PORTAL_ENABLED=true e KEYCLOAK_ADMIN_CLIENT_SECRET no ambiente',
+);
 
 async function keycloakLogin(page: Page, email: string) {
   await page.locator('#username').fill(email);

@@ -12,7 +12,12 @@ const API = process.env.E2E_API_URL ?? 'http://localhost:3333';
 export const PASSWORD = process.env.DEV_USER_PASSWORD ?? 'Dev-Nexmind-2026!';
 const TENANT = 'exemplo-norte';
 
-export const portalSetupAvailable = Boolean(process.env.KEYCLOAK_ADMIN_CLIENT_SECRET);
+/**
+ * Precisa do portal ligado na API (PORTAL_ENABLED=true, que fora do desenvolvimento exige o
+ * antivírus) e da conta de serviço do Keycloak. No CI, a pilha Docker sobe sem o portal.
+ */
+export const portalSetupAvailable =
+  process.env.PORTAL_ENABLED === 'true' && Boolean(process.env.KEYCLOAK_ADMIN_CLIENT_SECRET);
 
 async function userToken(email: string): Promise<string> {
   const res = await fetch(`${KC}/realms/${REALM}/protocol/openid-connect/token`, {
