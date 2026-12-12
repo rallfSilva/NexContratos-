@@ -47,7 +47,7 @@ Dados mostrados nesta entrega: número, objeto, entidade, situação, vigência,
 
 ### Configuração
 
-`PORTAL_ENABLED`, `PORTAL_CLIENT_ID` (padrão `portal-contratado`), `PORTAL_MFA_REQUIRED`, `PORTAL_INVITE_REDIRECT_URL`, conta de serviço do Keycloak (`KEYCLOAK_ADMIN_*`, com `manage-users`) e o cliente `portal-contratado` com o papel `external` no realm (já no `realm-nexmind.json`).
+`PORTAL_ENABLED`, `PORTAL_CLIENT_ID` (padrão `portal-contratado`), `PORTAL_MFA_REQUIRED`, `PORTAL_INVITE_REDIRECT_URL`, conta de serviço do Keycloak (`KEYCLOAK_ADMIN_*`, com `manage-users` e `view-realm`) e o cliente `portal-contratado` com o papel `external` no realm (já no `realm-nexmind.json`).
 
 ## Entrega 2: app do portal, disponibilização e gestão interna
 
@@ -235,3 +235,29 @@ Em **Minha área**, o bloco "Hoje em campo" mostra esse painel numa coluna, com 
 ### Revisão em 360 px
 
 As tabelas já rolam na horizontal dentro do componente `Table`. O painel de campo e as telas novas do portal usam uma coluna até o tablet. O teste `apps/contratos-web/e2e/pwa.spec.ts` confere, a 360 px, o manifesto, a instalação sem erro, o cache só da casca, a página sem conexão e a ausência de rolagem lateral.
+
+## Entrega 8: ponta a ponta, documentação e relatório
+
+### E2E do portal (`apps/contratos-web/e2e/portal.spec.ts`)
+
+A 360 px, contra a pilha completa (API, worker, Keycloak, `contratos-web` e `portal-web`):
+
+1. O setor de contratos cria o contato, convida e concede o contrato com perfil atuação (`e2e/support/portal-setup.ts`, pela API e pela conta de serviço do Keycloak).
+2. A contratada entra no portal pelo Keycloak e cadastra o autenticador (TOTP calculado no teste).
+3. Vê só o contrato concedido; o órgão faz uma solicitação; o aviso aparece uma vez em **Avisos**.
+4. A contratada responde com um PDF; a equipe abre a aba do portal no contrato e aprova o documento.
+5. A contratada recebe o aviso "foi aprovado".
+
+Cada passo confere que não há rolagem lateral. O teste é pulado sem `KEYCLOAK_ADMIN_CLIENT_SECRET` no ambiente.
+
+### Correções que o E2E encontrou
+
+- A conta de serviço `nexmind-api-admin` não tinha `view-realm` e o convite dava 503 ao ler o papel `external`. O gerador do realm passou a incluir o papel (ver `docs/operations/PORTAL_DEPLOY.md` para realms existentes).
+- O cabeçalho do portal passava da tela a 360 px quando havia avisos não lidos.
+- O `Table` de `@nexmind/ui` não continha o rótulo `sr-only` "Ações": sem `position: relative` no contêiner com rolagem, o rótulo escapava e criava rolagem lateral na página do contrato.
+
+### Documentos
+
+- Implantação: `docs/operations/PORTAL_DEPLOY.md` (cliente Keycloak, conta de serviço, subdomínio, SMTP, ClamAV).
+- Manuais: `docs/product/PORTAL_MANUAL_SERVIDOR.md` e `docs/product/PORTAL_MANUAL_CONTRATADA.md`.
+- Relatório: `docs/reports/PHASE_13_REPORT.md`.

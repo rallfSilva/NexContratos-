@@ -53,7 +53,7 @@ export default async function PortalLayout({ children }: { children: React.React
           Área da contratada · você está vendo o que o órgão {current.tenantName} liberou para a sua
           empresa
         </div>
-        <header className="relative flex h-16 items-center justify-between gap-4 bg-sidebar px-4 text-white lg:border-b lg:border-line lg:bg-surface lg:px-8 lg:text-heading">
+        <header className="relative flex h-16 items-center justify-between gap-2 bg-sidebar px-4 sm:gap-4 text-white lg:border-b lg:border-line lg:bg-surface lg:px-8 lg:text-heading">
           <MobileMenu>
             <Nav items={ITEMS} />
           </MobileMenu>
@@ -65,7 +65,7 @@ export default async function PortalLayout({ children }: { children: React.React
               </Link>
             ) : null}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
             <Link
               href="/avisos"
               className="relative rounded-lg px-2 py-1 text-sm font-medium hover:bg-white/10 lg:hover:bg-hover"
@@ -84,7 +84,7 @@ export default async function PortalLayout({ children }: { children: React.React
               <Button
                 type="submit"
                 variant="ghost"
-                className="h-9 text-white hover:bg-white/10 lg:text-heading lg:hover:bg-hover"
+                className="h-9 px-3 text-white hover:bg-white/10 lg:text-heading lg:hover:bg-hover"
               >
                 Sair
               </Button>

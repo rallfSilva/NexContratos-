@@ -110,7 +110,9 @@ if (adminSecret) {
     username: 'service-account-nexmind-api-admin',
     enabled: true,
     serviceAccountClientId: 'nexmind-api-admin',
-    clientRoles: { 'realm-management': ['view-users', 'query-users', 'manage-users'] },
+    clientRoles: {
+      'realm-management': ['view-users', 'query-users', 'manage-users', 'view-realm'],
+    },
   });
 }
 

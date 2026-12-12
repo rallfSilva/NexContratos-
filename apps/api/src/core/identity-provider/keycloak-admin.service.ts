@@ -6,7 +6,8 @@ import type { IdentityProvisioner } from './identity-provisioner';
 
 /**
  * Keycloak Admin REST API com a conta de serviço `KEYCLOAK_ADMIN_CLIENT_ID` (papéis
- * `realm-management`: view-users e manage-users). Nenhuma senha passa pela API: o próprio
+ * `realm-management`: view-users, manage-users e view-realm — este último para ler os papéis
+ * `external` e `mfa-required` antes de atribuí-los). Nenhuma senha passa pela API: o próprio
  * Keycloak manda o e-mail com as ações VERIFY_EMAIL e UPDATE_PASSWORD.
  */
 @Injectable()
