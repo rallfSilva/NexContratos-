@@ -484,6 +484,8 @@ export const contractDocuments = contracts.table(
     portalAccountId: uuid(),
     requestId: uuid(),
     obligationId: uuid(),
+    /** Fase 13, entrega 5: medição a que o documento da contratada se refere. */
+    measurementId: uuid(),
     ...auditColumns,
     ...softDelete,
   },
@@ -506,7 +508,7 @@ export const contractDocuments = contracts.table(
     }),
     check(
       'contract_documents_kind_check',
-      sql`${t.kind} in ('contrato_assinado', 'edital', 'termo_referencia', 'estudo_tecnico_preliminar', 'documento_formalizacao_demanda', 'proposta_comercial', 'planilha_custos', 'parecer_juridico', 'nota_empenho', 'publicacao', 'portaria_designacao', 'ordem_servico', 'solicitacao_alteracao', 'justificativa', 'parecer_tecnico', 'manifestacao_financeira', 'memoria_calculo', 'autorizacao', 'decisao', 'termo_aditivo', 'apostila', 'convencao_coletiva', 'documento_contratada', 'resposta_solicitacao', 'comprovacao_obrigacao', 'outro')`,
+      sql`${t.kind} in ('contrato_assinado', 'edital', 'termo_referencia', 'estudo_tecnico_preliminar', 'documento_formalizacao_demanda', 'proposta_comercial', 'planilha_custos', 'parecer_juridico', 'nota_empenho', 'publicacao', 'portaria_designacao', 'ordem_servico', 'solicitacao_alteracao', 'justificativa', 'parecer_tecnico', 'manifestacao_financeira', 'memoria_calculo', 'autorizacao', 'decisao', 'termo_aditivo', 'apostila', 'convencao_coletiva', 'documento_contratada', 'resposta_solicitacao', 'comprovacao_obrigacao', 'documento_medicao', 'nota_fiscal', 'outro')`,
     ),
     check(
       'contract_documents_stage_check',

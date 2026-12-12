@@ -24,6 +24,7 @@ import { ContractAccess } from '../contract-access.service';
 import { eventsOf } from '../obligations/obligations.controller';
 import { TODAY, contractorDocuments, toContractorDocument } from './contractor-docs';
 import { PORTAL_MODULE } from './portal.guard';
+import { invoiceSubmissions, toContractInvoice } from './portal-measurements.controller';
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
@@ -125,7 +126,10 @@ export class ContractorRequestsController {
       const { rows } = await tx.execute<RequestRow>(sql`
         ${REQUEST_SELECT} where r.contract_id = ${contractId}
         order by r.created_at desc`);
-      const docs = await contractorDocuments(tx, sql`d.contract_id = ${contractId}`);
+      const docs = await contractorDocuments(
+        tx,
+        sql`d.contract_id = ${contractId} and d.kind <> 'nota_fiscal'`,
+      );
       const { rows: obligations } = await tx.execute<{ id: string; number: number; title: string }>(
         sql`select id, number, title from contracts.contract_obligations
           where contract_id = ${contractId}
@@ -133,8 +137,10 @@ export class ContractorRequestsController {
           order by number`,
       );
       const perms = await this.access.permissions(tx, tenant);
+      const invoices = await invoiceSubmissions(tx, sql`s.contract_id = ${contractId}`);
       return {
         requests: rows.map(toRequest),
+        invoiceSubmissions: invoices.map(toContractInvoice),
         documents: docs.map(toContractorDocument),
         obligations: obligations.map((o) => ({
           id: o.id,
@@ -144,6 +150,7 @@ export class ContractorRequestsController {
         can: {
           manageRequests: perms.has('contracts:request:manage'),
           review: perms.has('contracts:document:review'),
+          linkInvoices: perms.has('contracts:invoice:create'),
         },
       };
     });
@@ -281,7 +288,8 @@ export class ContractorRequestsController {
         select d.contract_id, d.status, coalesce(di.review_status, 'pendente') as review_status
         from contracts.contract_documents d
         left join contracts.document_index di on di.contract_document_id = d.id
-        where d.id = ${id} and d.portal_account_id is not null and d.deleted_at is null`);
+        where d.id = ${id} and d.portal_account_id is not null and d.deleted_at is null
+          and d.kind <> 'nota_fiscal'`);
       const doc = rows[0];
       if (!doc) throw new ProblemException('notFound', 'Documento não encontrado.');
       await this.access.lockForWrite(tx, tenant, doc.contract_id, 'contracts:document:review');

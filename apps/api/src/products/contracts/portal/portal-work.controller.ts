@@ -372,7 +372,10 @@ export class PortalWorkController {
   ): Promise<{ items: PortalSentDocument[] }> {
     return this.tenantDb.run(tenant, async (tx) => {
       const { profile } = await this.access.contractOr404(tx, req, contractId);
-      const docs = await contractorDocuments(tx, sql`d.contract_id = ${contractId}`);
+      const docs = await contractorDocuments(
+        tx,
+        sql`d.contract_id = ${contractId} and d.kind <> 'nota_fiscal'`,
+      );
       return { items: docs.map((d) => toPortalDocument(d, profile === 'atuacao')) };
     });
   }
@@ -416,6 +419,7 @@ export class PortalWorkController {
           left join contracts.document_index di on di.contract_document_id = d.id
           where d.id = ${body.replacesId} and d.contract_id = ${contractId}
             and d.portal_account_id is not null and d.status = 'current' and d.deleted_at is null
+            and d.kind <> 'nota_fiscal'
           for update of d`);
         const prev = rows[0];
         if (!prev || !['rejeitado', 'complementacao'].includes(prev.review_status)) {

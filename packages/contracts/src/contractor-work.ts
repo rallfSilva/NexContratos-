@@ -250,6 +250,7 @@ export interface ContractorDocument {
   sizeBytes: number;
   request: { id: string; code: string } | null;
   obligation: { id: string; code: string } | null;
+  measurement: { id: string; code: string } | null;
 }
 
 /** Aba do contrato: solicitações e documentos recebidos pelo portal. */
@@ -257,7 +258,8 @@ export interface ContractPortalWork {
   requests: ContractorRequestSummary[];
   documents: ContractorDocument[];
   obligations: { id: string; code: string; title: string }[];
-  can: { manageRequests: boolean; review: boolean };
+  invoiceSubmissions: ContractInvoiceSubmission[];
+  can: { manageRequests: boolean; review: boolean; linkInvoices: boolean };
 }
 
 // --- Portal (lado da contratada) ----------------------------------------------------------
@@ -335,6 +337,7 @@ export interface PortalSentDocument {
   fileStatus: string;
   request: { id: string; code: string } | null;
   obligation: { id: string; code: string } | null;
+  measurement: { id: string; code: string } | null;
   canReplace: boolean;
 }
 
@@ -343,4 +346,58 @@ export interface PortalPending {
   obligations: PortalObligation[];
   /** Documentos devolvidos (rejeitados ou com complementação pedida) ainda sem nova versão. */
   returned: PortalSentDocument[];
+}
+
+// --- Medições e notas fiscais (entrega 5) -------------------------------------------------
+
+const money = z
+  .string()
+  .trim()
+  .regex(/^\d{1,16}(\.\d{1,2})?$/, 'valor inválido (use ponto para os centavos)')
+  .refine((v) => Number(v) > 0, 'o valor deve ser maior que zero');
+
+export const portalInvoiceSchema = z.object({
+  number: z.string().trim().min(1, 'informe o número da nota').max(30),
+  series: z.string().trim().max(10).optional().nullable(),
+  issuedOn: isoDate,
+  amount: money,
+  measurementId: z.uuid().nullable().optional(),
+});
+export const invoiceLinkSchema = z.object({ invoiceId: z.uuid({ message: 'escolha a nota' }) });
+
+export interface PortalInvoiceSubmission {
+  id: string;
+  documentId: string;
+  number: string;
+  series: string;
+  issuedOn: string;
+  declaredAmount: string;
+  measurement: { id: string; code: string } | null;
+  sentAt: string;
+  sentBy: string | null;
+  fileName: string;
+  fileStatus: string;
+  /** O órgão já registrou a nota no financeiro (não diz nada sobre pagamento). */
+  registered: boolean;
+}
+
+export interface ContractInvoiceSubmission extends PortalInvoiceSubmission {
+  invoice: { id: string; number: string } | null;
+  linkedBy: string | null;
+  linkedAt: string | null;
+}
+
+export interface PortalMeasurementDetail {
+  id: string;
+  code: string;
+  contractId: string;
+  contractNumber: string;
+  periodStart: string;
+  periodEnd: string;
+  status: string;
+  /** Motivo da devolução, quando o órgão devolveu a medição. */
+  returnReason: string | null;
+  documents: PortalSentDocument[];
+  invoices: PortalInvoiceSubmission[];
+  can: { send: boolean };
 }

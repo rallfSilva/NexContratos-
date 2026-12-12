@@ -1,8 +1,11 @@
 import { sql } from 'drizzle-orm';
 import { check, date, foreignKey, index, integer, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { auditColumns, pk, tstz } from '../core/_columns.js';
+import { numeric } from 'drizzle-orm/pg-core';
 import { tenants } from '../core/tenancy.js';
 import { contractDocuments, contractItems, contractRecords, contracts } from './index.js';
+import { invoices } from './finance.js';
+import { contractMeasurements } from './inspection.js';
 import { portalAccounts } from './portal.js';
 
 /**
@@ -277,5 +280,65 @@ export const portalDocumentReviews = contracts.table(
       'portal_document_reviews_reason_check',
       sql`${t.decision} = 'aprovado' or ${filled(t.reason)}`,
     ),
+  ],
+);
+
+/**
+ * Nota fiscal enviada pela contratada (entrega 5): o arquivo e os dados que ela declarou. Não é
+ * registro financeiro: o servidor registra a nota em `invoices` e só então liga as duas.
+ */
+export const portalInvoiceSubmissions = contracts.table(
+  'portal_invoice_submissions',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    contractId: uuid().notNull(),
+    documentId: uuid().notNull(),
+    measurementId: uuid(),
+    accountId: uuid().notNull(),
+    number: text().notNull(),
+    series: text().notNull().default(''),
+    issuedOn: date({ mode: 'string' }).notNull(),
+    declaredAmount: numeric({ precision: 18, scale: 2 }).notNull(),
+    invoiceId: uuid(),
+    linkedAt: tstz(),
+    linkedBy: uuid(),
+    ...auditColumns,
+  },
+  (t) => [
+    unique('portal_invoice_submissions_tenant_id_id_key').on(t.tenantId, t.id),
+    unique('portal_invoice_submissions_document_key').on(t.tenantId, t.documentId),
+    foreignKey({
+      name: 'portal_invoice_submissions_contract_fk',
+      columns: [t.tenantId, t.contractId],
+      foreignColumns: [contractRecords.tenantId, contractRecords.id],
+    }),
+    foreignKey({
+      name: 'portal_invoice_submissions_document_fk',
+      columns: [t.tenantId, t.documentId],
+      foreignColumns: [contractDocuments.tenantId, contractDocuments.id],
+    }),
+    foreignKey({
+      name: 'portal_invoice_submissions_measurement_fk',
+      columns: [t.tenantId, t.measurementId],
+      foreignColumns: [contractMeasurements.tenantId, contractMeasurements.id],
+    }),
+    foreignKey({
+      name: 'portal_invoice_submissions_account_fk',
+      columns: [t.tenantId, t.accountId],
+      foreignColumns: [portalAccounts.tenantId, portalAccounts.id],
+    }),
+    foreignKey({
+      name: 'portal_invoice_submissions_invoice_fk',
+      columns: [t.tenantId, t.invoiceId],
+      foreignColumns: [invoices.tenantId, invoices.id],
+    }),
+    check('portal_invoice_submissions_number_check', filled(t.number, 1)),
+    check('portal_invoice_submissions_amount_check', sql`${t.declaredAmount} > 0`),
+    check(
+      'portal_invoice_submissions_linked_check',
+      sql`(${t.invoiceId} is null) = (${t.linkedAt} is null) and (${t.invoiceId} is null) = (${t.linkedBy} is null)`,
+    ),
+    index('portal_invoice_submissions_contract_idx').on(t.tenantId, t.contractId),
   ],
 );

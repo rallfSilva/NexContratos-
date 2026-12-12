@@ -2,6 +2,7 @@ import {
   CONTACT_KINDS,
   type ContractDetail,
   type ContractPortalWork,
+  type InvoiceSummary,
   PORTAL_ACCOUNT_STATUS_LABELS,
   PORTAL_PROFILE_LABELS,
   PORTAL_SHARE_RESOURCE_LABELS,
@@ -18,13 +19,13 @@ import Link from 'next/link';
 import { Problem } from '@/components/problem';
 import { ReasonAction } from '@/components/reason-action';
 import { api } from '@/lib/api';
-import { formatDay } from '@/lib/contracts-ui';
+import { formatDay, formatMoney } from '@/lib/contracts-ui';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
 import { REQUEST_TONE, requestDecisions } from '@/lib/portal-ui';
 import { ContractorDocsList } from './contractor-docs-list';
 import { GrantDialog, InviteDialog, UpdateGrantDialog } from './portal-forms';
-import { RequestDecisionDialog, RequestDialog } from './work-forms';
+import { InvoiceLinkDialog, RequestDecisionDialog, RequestDialog } from './work-forms';
 import { revokePortalGrant, sharePortalRecord, unsharePortalRecord } from './portal-actions';
 
 const GRANT_STATE: Record<PortalGrantState, { label: string; tone: BadgeTone }> = {
@@ -58,6 +59,24 @@ export async function PortalTab({
       : Promise.resolve(null),
     load(() => api<ContractPortalWork>(`/v1/contracts/${c.id}/portal-work`)),
   ]);
+  const pendingLink = work.data?.invoiceSubmissions.some((s) => !s.invoice) ?? false;
+  const registered =
+    work.data?.can.linkInvoices && pendingLink
+      ? await load(() =>
+          api<{ items: InvoiceSummary[] }>(
+            `/v1/invoices?contractId=${encodeURIComponent(c.id)}&limit=200`,
+          ),
+        )
+      : null;
+  const linkedIds = new Set(
+    (work.data?.invoiceSubmissions ?? []).flatMap((s) => (s.invoice ? [s.invoice.id] : [])),
+  );
+  const invoiceOptions = (registered?.data?.items ?? [])
+    .filter((i) => !linkedIds.has(i.id))
+    .map((i) => ({
+      id: i.id,
+      label: `Nota ${i.number}${i.series ? `/${i.series}` : ''} · ${formatDay(i.issuedOn)} · ${formatMoney(i.grossAmount)}`,
+    }));
   if (grants.error) return <Problem error={grants.error} />;
   if (sharing.error) return <Problem error={sharing.error} />;
   const accountList = accounts.data?.items ?? [];
@@ -257,6 +276,73 @@ export async function PortalTab({
             canReview={work.data.can.review}
             empty="A contratada ainda não enviou documentos."
           />
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Notas fiscais enviadas pela contratada"
+          description="A nota enviada pelo portal não entra no financeiro sozinha. O financeiro registra a nota e depois vincula ao envio; a contratada só vê que foi registrada."
+          action={
+            work.data?.can.linkInvoices && pendingLink ? (
+              <Link href={`/financeiro/notas/nova?contrato=${c.id}`} className="text-sm underline">
+                Registrar nota no financeiro
+              </Link>
+            ) : null
+          }
+        />
+        {work.error ? null : work.data.invoiceSubmissions.length === 0 ? (
+          <EmptyState title="A contratada ainda não enviou notas fiscais pelo portal." />
+        ) : (
+          <ul className="divide-y divide-line">
+            {work.data.invoiceSubmissions.map((n) => (
+              <li
+                key={n.id}
+                className="flex flex-wrap items-start justify-between gap-3 p-4 text-sm"
+              >
+                <div className="min-w-0">
+                  <a
+                    href={`/contratos/documentos/${n.documentId}/arquivo`}
+                    className="font-medium underline"
+                  >
+                    Nota {n.number}
+                    {n.series ? `/${n.series}` : ''} · {formatMoney(n.declaredAmount)}
+                  </a>
+                  <p className="text-xs text-fg-muted">
+                    Emitida em {formatDay(n.issuedOn)} · enviada por {n.sentBy ?? 'contratada'} em{' '}
+                    {formatDateTime(n.sentAt)}
+                    {n.measurement ? ` · ${n.measurement.code}` : ''}
+                    {n.fileStatus !== 'stored' ? ' · em verificação antivírus' : ''}
+                  </p>
+                  {n.invoice ? (
+                    <p className="mt-1 text-xs text-fg-muted">
+                      Vinculada à{' '}
+                      <Link href={`/financeiro/notas/${n.invoice.id}`} className="underline">
+                        nota {n.invoice.number}
+                      </Link>{' '}
+                      por {n.linkedBy ?? '—'}
+                      {n.linkedAt ? ` em ${formatDateTime(n.linkedAt)}` : ''}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {n.invoice ? (
+                    <Badge tone="ok">Registrada</Badge>
+                  ) : (
+                    <Badge tone="warn">Aguardando registro</Badge>
+                  )}
+                  {!n.invoice && work.data.can.linkInvoices && invoiceOptions.length > 0 ? (
+                    <InvoiceLinkDialog
+                      contractId={c.id}
+                      id={n.id}
+                      number={n.number}
+                      invoices={invoiceOptions}
+                    />
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 

@@ -34,6 +34,8 @@ interface DocRow extends Record<string, unknown> {
   request_number: number | null;
   obligation_id: string | null;
   obligation_number: number | null;
+  measurement_id: string | null;
+  measurement_code: string | null;
 }
 
 /** Documentos enviados pela contratada, com a situação da análise e o último parecer. */
@@ -44,7 +46,8 @@ export async function contractorDocuments(tx: Transaction, where: SQL): Promise<
       r.created_at as reviewed_at, ru.full_name as reviewed_by, d.created_at,
       pa.full_name as sent_by, f.original_name as file_name, f.status as file_status,
       f.size_bytes, d.request_id, rq.number as request_number, d.obligation_id,
-      ob.number as obligation_number
+      ob.number as obligation_number, d.measurement_id,
+      me.number || '/' || me.year as measurement_code
     from contracts.contract_documents d
     join core.files f on f.tenant_id = d.tenant_id and f.id = d.file_id
     left join contracts.document_index di on di.contract_document_id = d.id
@@ -53,6 +56,7 @@ export async function contractorDocuments(tx: Transaction, where: SQL): Promise<
     left join contracts.portal_accounts pa on pa.tenant_id = d.tenant_id and pa.id = d.portal_account_id
     left join contracts.contractor_requests rq on rq.tenant_id = d.tenant_id and rq.id = d.request_id
     left join contracts.contract_obligations ob on ob.tenant_id = d.tenant_id and ob.id = d.obligation_id
+    left join contracts.contract_measurements me on me.tenant_id = d.tenant_id and me.id = d.measurement_id
     where d.portal_account_id is not null and d.deleted_at is null and d.status <> 'cancelled'
       and ${where}
     order by d.created_at desc, d.id
@@ -63,6 +67,9 @@ export async function contractorDocuments(tx: Transaction, where: SQL): Promise<
 const links = (r: DocRow) => ({
   request: r.request_id ? { id: r.request_id, code: `SOL-${r.request_number}` } : null,
   obligation: r.obligation_id ? { id: r.obligation_id, code: `OBR-${r.obligation_number}` } : null,
+  measurement: r.measurement_id
+    ? { id: r.measurement_id, code: `Medição ${r.measurement_code}` }
+    : null,
 });
 
 export const toContractorDocument = (r: DocRow): ContractorDocument => ({
@@ -115,11 +122,17 @@ export async function storeContractorDocuments(
   link: {
     contractId: string;
     accountId: string;
-    kind: 'documento_contratada' | 'resposta_solicitacao' | 'comprovacao_obrigacao';
+    kind:
+      | 'documento_contratada'
+      | 'resposta_solicitacao'
+      | 'comprovacao_obrigacao'
+      | 'documento_medicao'
+      | 'nota_fiscal';
     title: (name: string) => string;
     description?: string | null;
     requestId?: string | null;
     obligationId?: string | null;
+    measurementId?: string | null;
     replaces?: { id: string; version: number } | null;
   },
 ): Promise<string[]> {
@@ -150,17 +163,22 @@ export async function storeContractorDocuments(
     const { rows } = await tx.execute<{ id: string }>(sql`
       insert into contracts.contract_documents (tenant_id, contract_id, kind, title, description,
         file_id, version, supersedes_id, portal_account_id, request_id, obligation_id,
-        created_by, updated_by)
+        measurement_id, created_by, updated_by)
       values (${tenant.tenantId}, ${link.contractId}, ${link.kind}, ${link.title(name).slice(0, 200)},
         ${link.description ?? null}, ${stored.id}, ${link.replaces ? link.replaces.version + 1 : 1},
         ${link.replaces?.id ?? null}, ${link.accountId}, ${link.requestId ?? null},
-        ${link.obligationId ?? null}, ${link.accountId}, ${link.accountId})
+        ${link.obligationId ?? null}, ${link.measurementId ?? null}, ${link.accountId},
+        ${link.accountId})
       returning id`);
     const id = rows[0]!.id;
-    // A linha do índice nasce pelo gatilho do cadastro; a análise começa "pendente".
-    await tx.execute(sql`
-      update contracts.document_index set review_status = 'pendente', updated_by = ${link.accountId}
-      where contract_document_id = ${id}`);
+    // A linha do índice nasce pelo gatilho do cadastro; a análise começa "pendente". A nota
+    // fiscal não passa por esta análise: segue o registro e o atesto do financeiro.
+    if (link.kind !== 'nota_fiscal') {
+      await tx.execute(sql`
+        update contracts.document_index set review_status = 'pendente',
+          updated_by = ${link.accountId}
+        where contract_document_id = ${id}`);
+    }
     ids.push(id);
   }
   return ids;

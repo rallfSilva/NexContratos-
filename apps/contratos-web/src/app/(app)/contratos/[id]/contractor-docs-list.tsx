@@ -32,6 +32,7 @@ export function ContractorDocsList({
               {d.fileName} · enviado por {d.sentBy ?? 'contratada'} em {formatDateTime(d.sentAt)}
               {d.request ? ` · ${d.request.code}` : ''}
               {d.obligation ? ` · ${d.obligation.code}` : ''}
+              {d.measurement ? ` · ${d.measurement.code}` : ''}
               {!d.current ? ' · substituído por versão mais nova' : ''}
               {d.fileStatus !== 'stored' ? ' · em verificação antivírus' : ''}
             </p>

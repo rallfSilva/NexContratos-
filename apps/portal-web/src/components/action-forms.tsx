@@ -343,3 +343,124 @@ export function ManifestationForm({
     </form>
   );
 }
+
+function TextInput({
+  name,
+  label,
+  state,
+  required = false,
+  type = 'text',
+  hint,
+  inputMode,
+}: {
+  name: string;
+  label: string;
+  state: FormState;
+  required?: boolean;
+  type?: string;
+  hint?: string;
+  inputMode?: 'decimal' | 'numeric';
+}) {
+  const err = state.fieldErrors?.[name];
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={name} className="block text-sm font-medium text-fg">
+        {label} {required ? <span className="text-critical-fg">*</span> : null}
+      </label>
+      <input
+        id={name}
+        name={name}
+        type={type}
+        inputMode={inputMode}
+        defaultValue={state.values?.[name] ?? ''}
+        className={inputClass}
+        {...aria(name, err)}
+      />
+      {hint ? <p className="text-xs text-fg-subtle">{hint}</p> : null}
+      <FieldError id={name} error={err} />
+    </div>
+  );
+}
+
+/** Documentos de uma medição (planilhas, relatórios, fotos). */
+export function MeasurementDocsForm({ action, id }: { action: Action; id: string }) {
+  const [state, formAction, pending] = useActionState(action, {});
+  return (
+    <form action={formAction} className="space-y-4">
+      <input type="hidden" name="id" value={id} />
+      <Message state={state} />
+      <FilesField error={state.fieldErrors?.arquivos} label="Arquivos da medição" required />
+      <p className="text-xs text-fg-muted">
+        Os documentos ficam “aguardando análise” do órgão. Enviar não é atesto da medição.
+      </p>
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Enviando…' : 'Enviar documentos'}
+      </Button>
+    </form>
+  );
+}
+
+/** Nota fiscal: dados declarados pela empresa e o arquivo da nota. */
+export function InvoiceForm({
+  action,
+  contractId,
+  measurements,
+  measurementId,
+}: {
+  action: Action;
+  contractId: string;
+  measurements: { id: string; label: string }[];
+  measurementId?: string | undefined;
+}) {
+  const [state, formAction, pending] = useActionState(action, {});
+  const err = state.fieldErrors ?? {};
+  return (
+    <form action={formAction} className="space-y-4">
+      <input type="hidden" name="contractId" value={contractId} />
+      <Message state={state} />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextInput name="number" label="Número da nota" state={state} required />
+        <TextInput name="series" label="Série (opcional)" state={state} />
+        <TextInput name="issuedOn" label="Data de emissão" type="date" state={state} required />
+        <TextInput
+          name="amount"
+          label="Valor da nota (R$)"
+          state={state}
+          required
+          inputMode="decimal"
+          hint="Exemplo: 1500,00"
+        />
+      </div>
+      {measurements.length > 0 ? (
+        <div className="space-y-1.5">
+          <label htmlFor="measurementId" className="block text-sm font-medium text-fg">
+            Medição (opcional)
+          </label>
+          <select
+            id="measurementId"
+            name="measurementId"
+            defaultValue={state.values?.measurementId ?? measurementId ?? ''}
+            className={inputClass}
+            {...aria('measurementId', err.measurementId)}
+          >
+            <option value="">Sem medição</option>
+            {measurements.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+          <FieldError id="measurementId" error={err.measurementId} />
+        </div>
+      ) : null}
+      <FilesField error={err.arquivos} label="Arquivo da nota" required multiple={false} />
+      <p className="text-xs text-fg-muted">
+        Enviar a nota pelo portal não é atesto, liquidação nem autorização de pagamento. O órgão
+        registra a nota no financeiro depois de conferir.
+      </p>
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Enviando…' : 'Enviar nota fiscal'}
+      </Button>
+    </form>
+  );
+}

@@ -1157,6 +1157,8 @@ export const PORTAL_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   administrative_inspector: ['contracts:portal:read', 'contracts:portal:share'],
   contracts_office: ['contracts:portal:read', 'contracts:portal:manage', 'contracts:portal:share'],
   internal_control: ['contracts:portal:read'],
+  // Entrega 5: o financeiro acompanha as notas fiscais enviadas pela contratada.
+  finance: ['contracts:portal:read'],
 };
 
 /** Obrigações e solicitações à contratada (fase 13, entrega 4). */

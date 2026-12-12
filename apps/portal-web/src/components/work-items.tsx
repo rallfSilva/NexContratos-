@@ -1,9 +1,15 @@
-import type { PortalObligation, PortalRequest, PortalSentDocument } from '@nexmind/contracts';
+import type {
+  PortalInvoiceSubmission,
+  PortalObligation,
+  PortalRequest,
+  PortalSentDocument,
+} from '@nexmind/contracts';
 import { Badge, type BadgeTone, EmptyState } from '@nexmind/ui';
 import Link from 'next/link';
 import {
   formatDate,
   formatDateTime,
+  formatMoney,
   obligationStatus,
   periodicity,
   requestKind,
@@ -118,6 +124,7 @@ export function SentDocumentList({ items, empty }: { items: PortalSentDocument[]
               {d.sentBy ? `, por ${d.sentBy}` : ''}
               {d.request ? ` · ${d.request.code}` : ''}
               {d.obligation ? ` · ${d.obligation.code}` : ''}
+              {d.measurement ? ` · medição ${d.measurement.code}` : ''}
               {!d.current ? ' · substituído por versão mais nova' : ''}
               {d.fileStatus === 'pending' ? ' · em verificação antivírus' : ''}
               {d.fileStatus === 'rejected' ? ' · barrado pelo antivírus' : ''}
@@ -139,6 +146,43 @@ export function SentDocumentList({ items, empty }: { items: PortalSentDocument[]
               </Link>
             ) : null}
           </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Notas fiscais enviadas: o portal mostra só se o órgão já registrou, nunca o pagamento. */
+export function InvoiceList({ items, empty }: { items: PortalInvoiceSubmission[]; empty: string }) {
+  if (items.length === 0) return <EmptyState title={empty} />;
+  return (
+    <ul className="divide-y divide-line">
+      {items.map((n) => (
+        <li key={n.id} className="flex flex-wrap items-start justify-between gap-2 p-4 text-sm">
+          <div className="min-w-0">
+            {n.fileStatus === 'stored' ? (
+              <a href={`/documentos-enviados/${n.documentId}`} className="font-medium underline">
+                Nota {n.number}
+                {n.series ? `/${n.series}` : ''}
+              </a>
+            ) : (
+              <span className="font-medium">
+                Nota {n.number}
+                {n.series ? `/${n.series}` : ''}
+              </span>
+            )}{' '}
+            <span className="text-fg-muted">· {formatMoney(n.declaredAmount)}</span>
+            <p className="text-xs text-fg-muted">
+              Emitida em {formatDate(n.issuedOn)} · enviada em {formatDateTime(n.sentAt)}
+              {n.sentBy ? `, por ${n.sentBy}` : ''}
+              {n.measurement ? ` · medição ${n.measurement.code}` : ''}
+              {n.fileStatus === 'pending' ? ' · em verificação antivírus' : ''}
+              {n.fileStatus === 'rejected' ? ' · barrada pelo antivírus' : ''}
+            </p>
+          </div>
+          <Badge tone={n.registered ? 'ok' : 'neutral'}>
+            {n.registered ? 'Registrada pelo órgão' : 'Aguardando registro'}
+          </Badge>
         </li>
       ))}
     </ul>
