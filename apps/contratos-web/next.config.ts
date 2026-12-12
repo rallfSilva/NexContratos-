@@ -8,7 +8,12 @@ try {
   // sem .env: valem as variáveis do ambiente (Docker, CI, produção)
 }
 
+// Versão mostrada no app e no service worker: APP_VERSION do deploy ou a data do build.
+const version =
+  process.env.APP_VERSION ?? new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+
 const config: NextConfig = {
+  env: { NEXT_PUBLIC_APP_VERSION: version },
   output: 'standalone',
   outputFileTracingRoot: path.join(import.meta.dirname, '../../'),
   transpilePackages: ['@nexmind/ui', '@nexmind/contracts', '@nexmind/web-auth'],

@@ -6,3 +6,4 @@ export * from './theme';
 export * from './overlay';
 export * from './data-table';
 export * from './theme-script';
+export * from './service-worker';

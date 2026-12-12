@@ -210,3 +210,28 @@ O e-mail leva só o aviso e o link, nunca o conteúdo nem anexos. Ele sai pela o
 
 - Portal: menu e atalho **Avisos** com o número de não lidos, lista com "marcar todos como lidos" e **Avisos por e-mail** em Minha conta.
 - Interno: **Avisos por e-mail** na página de notificações e a situação do e-mail na configuração do portal.
+
+## Entrega 7: celular e PWA
+
+### Painel de campo
+
+`GET /v1/me/field-panel` (módulo `contracts.inspection`, `contracts:inspection:read`) traz o dia de quem fiscaliza, só nos contratos em que a pessoa tem designação vigente:
+
+- inspeções de hoje em que ela é a responsável;
+- ocorrências abertas;
+- prazos dos próximos 7 dias e vencidos (resposta da contratada a comunicação, solicitação, obrigação);
+- respostas e manifestações da contratada nos últimos 15 dias.
+
+Em **Minha área**, o bloco "Hoje em campo" mostra esse painel numa coluna, com links grandes, além do total de **Minhas tarefas**. Quem não tem a fiscalização não vê o bloco.
+
+### PWA (contratos-web e portal-web)
+
+- Manifesto (`/manifest.webmanifest`), ícones 192 e 512 (inclusive maskable) e ícone da tela inicial do iPhone.
+- Service worker em `/sw.js`. Ele guarda **só a casca**: a página `/offline`, o manifesto e os ícones. Navegação vai sempre à rede e, sem conexão, mostra "Sem conexão". Nenhum dado de contrato, documento ou resposta da API fica no aparelho.
+- Aviso de versão nova com o botão "Atualizar". A versão vem de `APP_VERSION` no build; sem ela, vale a data do build. A versão aparece na página de instalação e na página sem conexão.
+- Tela **Instalar no aparelho** (`/instalar`), com link em Minha área e em Minha conta do portal. Tem botão quando o navegador oferece a instalação e instruções para Android, iPhone e computador quando não oferece.
+- Não há funcionamento offline, notificação push nem recurso nativo. As telas não anunciam nada disso.
+
+### Revisão em 360 px
+
+As tabelas já rolam na horizontal dentro do componente `Table`. O painel de campo e as telas novas do portal usam uma coluna até o tablet. O teste `apps/contratos-web/e2e/pwa.spec.ts` confere, a 360 px, o manifesto, a instalação sem erro, o cache só da casca, a página sem conexão e a ausência de rolagem lateral.

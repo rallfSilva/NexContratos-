@@ -95,3 +95,46 @@ export interface MyTaskList {
   /** Limite de itens por fonte; concluídas cobrem os últimos 30 dias. */
   limitPerSource: number;
 }
+
+// --- Painel de campo (fase 13, entrega 7) --------------------------------------------------
+
+/** Resumo do dia para quem fiscaliza, nos contratos em que a pessoa está designada. */
+export interface FieldPanel {
+  today: string;
+  inspectionsToday: {
+    id: string;
+    code: string;
+    contract: { id: string; number: string };
+    objective: string;
+    scheduledStart: string;
+    location: string | null;
+    status: string;
+  }[];
+  openOccurrences: {
+    id: string;
+    code: string;
+    contract: { id: string; number: string };
+    severity: string;
+    status: string;
+    summary: string;
+  }[];
+  /** Próximos 7 dias e vencidos: resposta da contratada, solicitações e obrigações. */
+  deadlines: {
+    kind: 'comunicacao' | 'solicitacao' | 'obrigacao';
+    id: string;
+    label: string;
+    contract: { id: string; number: string };
+    dueOn: string;
+    overdue: boolean;
+    href: string;
+  }[];
+  /** Respostas e manifestações da contratada nos últimos 15 dias. */
+  manifestations: {
+    id: string;
+    code: string;
+    contract: { id: string; number: string };
+    subject: string;
+    receivedAt: string;
+    origin: 'orgao' | 'contratada';
+  }[];
+}

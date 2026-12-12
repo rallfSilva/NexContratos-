@@ -85,6 +85,7 @@ import { ChecklistTemplatesController } from './inspection/checklist-templates.c
 import { IdempotencyService } from './inspection/idempotency.service';
 import { InspectionPlansController } from './inspection/inspection-plans.controller';
 import { CommunicationsController } from './inspection/communications.controller';
+import { FieldPanelController } from './inspection/field-panel.controller';
 import { CorrectiveActionsController } from './inspection/corrective-actions.controller';
 import { EvidencesController } from './inspection/evidences.controller';
 import { MeasurementsController } from './inspection/measurements.controller';
@@ -121,6 +122,7 @@ import { SuppliersController } from './suppliers.controller';
     OccurrencesController,
     CorrectiveActionsController,
     CommunicationsController,
+    FieldPanelController,
     MeasurementsController,
     InspectionReportsController,
     CommitmentsController,

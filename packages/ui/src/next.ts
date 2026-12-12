@@ -4,3 +4,4 @@ export * from './nav';
 export * from './kit';
 export * from './shell';
 export * from './shell-constants';
+export * from './pwa';
