@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   check,
+  boolean,
   date,
   foreignKey,
   index,
@@ -229,5 +230,61 @@ export const portalCommunicationAttachments = contracts.table(
       foreignColumns: [portalAccounts.tenantId, portalAccounts.id],
     }),
     index('portal_communication_attachments_communication_idx').on(t.tenantId, t.communicationId),
+  ],
+);
+
+/** Categorias dos avisos à contratada (fase 13, entrega 6). */
+export const PORTAL_NOTIFICATION_CATEGORIES = [
+  'comunicacao',
+  'solicitacao',
+  'prazo',
+  'documento',
+  'medicao',
+  'obrigacao',
+  'acesso',
+] as const;
+
+/**
+ * Avisos à contratada no portal (fase 13, entrega 6). A pessoa externa não é `core.users`, por
+ * isso a tabela é própria. `dedupe_key` evita aviso repetido do mesmo fato para a mesma conta.
+ * O aviso leva só título e link; o conteúdo fica no portal.
+ */
+export const portalNotifications = contracts.table(
+  'portal_notifications',
+  {
+    id: pk(),
+    tenantId: tenantId(),
+    accountId: uuid().notNull(),
+    contractId: uuid(),
+    category: text().notNull(),
+    title: text().notNull(),
+    href: text().notNull(),
+    dedupeKey: text().notNull(),
+    emailed: boolean().notNull().default(false),
+    readAt: tstz(),
+    createdAt: tstz().defaultNow().notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: 'portal_notifications_account_fk',
+      columns: [t.tenantId, t.accountId],
+      foreignColumns: [portalAccounts.tenantId, portalAccounts.id],
+    }),
+    foreignKey({
+      name: 'portal_notifications_contract_fk',
+      columns: [t.tenantId, t.contractId],
+      foreignColumns: [contractRecords.tenantId, contractRecords.id],
+    }),
+    uniqueIndex('portal_notifications_once_key').on(t.tenantId, t.accountId, t.dedupeKey),
+    index('portal_notifications_unread_idx').on(t.tenantId, t.accountId, t.readAt),
+    check(
+      'portal_notifications_category_check',
+      sql`${t.category} in (${oneOf(PORTAL_NOTIFICATION_CATEGORIES)})`,
+    ),
+    check(
+      'portal_notifications_href_check',
+      sql`${t.href} like '/%' and ${t.href} not like '//%' and length(${t.href}) <= 300`,
+    ),
+    check('portal_notifications_title_check', sql`length(btrim(${t.title})) between 3 and 200`),
   ],
 );

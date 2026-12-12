@@ -25,6 +25,7 @@ import { eventsOf } from '../obligations/obligations.controller';
 import { TODAY, contractorDocuments, toContractorDocument } from './contractor-docs';
 import { PORTAL_MODULE } from './portal.guard';
 import { invoiceSubmissions, toContractInvoice } from './portal-measurements.controller';
+import { PortalNotifier } from './portal-notify';
 
 const iso = (d: Date | null) => (d ? new Date(d).toISOString() : null);
 
@@ -112,6 +113,7 @@ export class ContractorRequestsController {
     private readonly tenantDb: TenantDb,
     private readonly audit: AuditService,
     private readonly access: ContractAccess,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   /** Aba do contrato: solicitações, documentos recebidos e obrigações para vincular. */
@@ -203,7 +205,15 @@ export class ContractorRequestsController {
         entityId: id,
         after: { contractId, ...body },
       });
-      return this.detailOf(tx, tenant, id);
+      const detail = await this.detailOf(tx, tenant, id);
+      await this.notifier.toContractor(tx, tenant, {
+        contractId,
+        category: 'solicitacao',
+        title: `Nova solicitação ${detail.code} do órgão no contrato ${detail.contractNumber}`,
+        href: `/solicitacoes/${id}`,
+        key: `solicitacao:${id}`,
+      });
+      return detail;
     });
   }
 
@@ -253,7 +263,24 @@ export class ContractorRequestsController {
       } catch (error) {
         mapConstraint(error, CONSTRAINTS);
       }
-      await this.event(tx, tenant, row.contract_id, id, row.status, body.decision, reason);
+      const eventId = await this.event(
+        tx,
+        tenant,
+        row.contract_id,
+        id,
+        row.status,
+        body.decision,
+        reason,
+      );
+      if (body.decision === 'complementacao') {
+        await this.notifier.toContractor(tx, tenant, {
+          contractId: row.contract_id,
+          category: 'solicitacao',
+          title: `O órgão pediu complementação da solicitação SOL-${row.number} no contrato ${row.contract_number}`,
+          href: `/solicitacoes/${id}`,
+          key: `solicitacao:${id}:${eventId}`,
+        });
+      }
       await this.audit.record(tx, tenant, {
         action: 'contractor_request.decided',
         entityType: 'contractor_request',
@@ -282,11 +309,15 @@ export class ContractorRequestsController {
     return this.tenantDb.run(tenant, async (tx) => {
       const { rows } = await tx.execute<{
         contract_id: string;
+        contract_number: string;
+        title: string;
         status: string;
         review_status: string;
       }>(sql`
-        select d.contract_id, d.status, coalesce(di.review_status, 'pendente') as review_status
+        select d.contract_id, c.number as contract_number, d.title, d.status,
+          coalesce(di.review_status, 'pendente') as review_status
         from contracts.contract_documents d
+        join contracts.contracts c on c.id = d.contract_id
         left join contracts.document_index di on di.contract_document_id = d.id
         where d.id = ${id} and d.portal_account_id is not null and d.deleted_at is null
           and d.kind <> 'nota_fiscal'`);
@@ -323,6 +354,18 @@ export class ContractorRequestsController {
         after: { reviewStatus: body.decision, contractId: doc.contract_id },
         reason: body.reason ?? undefined,
       });
+      const verdict = {
+        aprovado: 'foi aprovado',
+        rejeitado: 'foi rejeitado',
+        complementacao: 'precisa de complementação',
+      }[body.decision];
+      await this.notifier.toContractor(tx, tenant, {
+        contractId: doc.contract_id,
+        category: 'documento',
+        title: `O documento "${doc.title.slice(0, 80)}" ${verdict} (contrato ${doc.contract_number})`,
+        href: `/contratos/${doc.contract_id}#documentos-enviados`,
+        key: `documento:${id}:analise`,
+      });
       return { id, reviewStatus: body.decision };
     });
   }
@@ -337,12 +380,14 @@ export class ContractorRequestsController {
     from: string | null,
     to: string,
     reason: string | null,
-  ): Promise<void> {
-    await tx.execute(sql`
+  ): Promise<string> {
+    const { rows } = await tx.execute<{ id: string }>(sql`
       insert into contracts.contractor_request_events
         (tenant_id, contract_id, request_id, from_status, to_status, reason, actor_type, user_id)
       values (${tenant.tenantId}, ${contractId}, ${requestId}, ${from}, ${to}, ${reason},
-        'user', ${tenant.userId})`);
+        'user', ${tenant.userId})
+      returning id`);
+    return rows[0]!.id;
   }
 
   private async lock(

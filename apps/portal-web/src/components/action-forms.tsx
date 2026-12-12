@@ -464,3 +464,40 @@ export function InvoiceForm({
     </form>
   );
 }
+
+/** Preferências de e-mail por tipo de aviso. */
+export function PreferencesForm({
+  action,
+  items,
+  emailAvailable,
+}: {
+  action: Action;
+  items: { category: string; label: string; email: boolean }[];
+  emailAvailable: boolean;
+}) {
+  const [state, formAction, pending] = useActionState(action, {});
+  return (
+    <form action={formAction} className="space-y-4">
+      <Message state={state} />
+      {!emailAvailable ? (
+        <p className="rounded-lg border border-line bg-surface-muted px-3 py-2 text-sm text-fg-muted">
+          O envio de e-mail não está ligado para este órgão no momento. Os avisos continuam
+          aparecendo aqui no portal; suas escolhas valem quando o e-mail for ligado.
+        </p>
+      ) : null}
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium text-fg">Receber por e-mail</legend>
+        {items.map((i) => (
+          <label key={i.category} className="flex items-center gap-2 text-sm">
+            <input type="hidden" name="category" value={i.category} />
+            <input type="checkbox" name="email" value={i.category} defaultChecked={i.email} />
+            {i.label}
+          </label>
+        ))}
+      </fieldset>
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Salvando…' : 'Salvar preferências'}
+      </Button>
+    </form>
+  );
+}

@@ -20,6 +20,7 @@ import {
 } from '../../../core/identity-provider/identity-provisioner';
 import { DatabaseModule } from '../../../infra/database/database.module';
 import { ContractsModule } from '../contracts.module';
+import { PortalNotifier } from './portal-notify';
 
 /**
  * Fase 13, entrega 1: identidade externa, concessões e isolamento do Portal do Contratado.
@@ -1412,6 +1413,163 @@ describe('medições e notas fiscais', () => {
         [st.submission],
       ),
     ).rejects.toThrow(/não mudam/);
+  });
+});
+
+describe('avisos e preferências', () => {
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const notifier = () => app.get(PortalNotifier) as unknown as { env: Record<string, unknown> };
+  let saved: Record<string, unknown>;
+  const mails = async () =>
+    (
+      await owner.query<{ payload: { to: string; subject: string; text: string } }>(
+        `select payload from core.outbox_events
+         where event_type = 'core.notification.email_requested' and payload ->> 'to' = $1
+         order by occurred_at desc, id desc`,
+        [EXTERNAL_EMAIL],
+      )
+    ).rows.map((r) => r.payload);
+  const newRequest = async (title: string, description: string) => {
+    const res = await http()
+      .post(`/v1/contracts/${ids.contractA}/contractor-requests`)
+      .set(await internal(CONTRATOS))
+      .send({ kind: 'esclarecimento', title, description, dueOn: day(10) });
+    expect(res.status).toBe(201);
+    return res.body.id as string;
+  };
+
+  beforeAll(() => {
+    const n = notifier();
+    saved = n.env;
+    n.env = {
+      ...saved,
+      PORTAL_EMAIL_ENABLED: true,
+      PORTAL_APP_URL: 'https://portal.exemplo.invalid',
+    };
+  });
+  afterAll(() => {
+    notifier().env = saved;
+  });
+
+  it('nova solicitação gera um aviso por conta, sem duplicar, e o e-mail leva só aviso e link', async () => {
+    const before = (await mails()).length;
+    const id = await newRequest('Esclarecer a escala de trabalho', 'Conteúdo interno ZETA-123');
+    const list = await http()
+      .get('/v1/portal/notifications')
+      .set(await external());
+    expect(list.status).toBe(200);
+    const mine = list.body.items.filter((n: { href: string }) => n.href === `/solicitacoes/${id}`);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ category: 'solicitacao', readAt: null });
+    expect(list.body.unread).toBeGreaterThanOrEqual(1);
+    const sent = await mails();
+    expect(sent.length).toBe(before + 1);
+    expect(sent[0]!.text).toContain(`https://portal.exemplo.invalid/solicitacoes/${id}`);
+    expect(sent[0]!.text).not.toContain('ZETA-123');
+    await expect(
+      owner.query(
+        `insert into contracts.portal_notifications
+           (tenant_id, account_id, contract_id, category, title, href, dedupe_key)
+         values ($1, $2, $3, 'solicitacao', 'Repetido', '/x', $4)`,
+        [ids.norte, ids.accountId, ids.contractA, `solicitacao:${id}`],
+      ),
+    ).rejects.toThrow(/portal_notifications_once_key/);
+  });
+
+  it('preferência desligada não manda e-mail, mas o aviso continua no portal', async () => {
+    const h = await external();
+    const bad = await http()
+      .put('/v1/portal/notification-preferences')
+      .set(h)
+      .send({ items: [{ category: 'financeiro', email: false }] });
+    expect(bad.status).toBe(422);
+    const put = await http()
+      .put('/v1/portal/notification-preferences')
+      .set(h)
+      .send({ items: [{ category: 'solicitacao', email: false }] });
+    expect(put.status).toBe(200);
+    expect(put.body.emailAvailable).toBe(true);
+    expect(put.body.items).toContainEqual(
+      expect.objectContaining({ category: 'solicitacao', email: false }),
+    );
+    expect(put.body.items).toContainEqual(
+      expect.objectContaining({ category: 'prazo', email: true }),
+    );
+    const before = (await mails()).length;
+    const id = await newRequest('Esclarecer o horário do posto', 'Detalhes do pedido.');
+    expect((await mails()).length).toBe(before);
+    const row = await one<{ emailed: boolean }>(
+      `select emailed from contracts.portal_notifications where href = $1`,
+      [`/solicitacoes/${id}`],
+    );
+    expect(row.emailed).toBe(false);
+  });
+
+  it('marca como lido, um por um e todos; a leitura vale uma vez', async () => {
+    const h = await external();
+    const list = await http().get('/v1/portal/notifications?status=unread').set(h);
+    const first = list.body.items[0];
+    const read = await http().post(`/v1/portal/notifications/${first.id}/read`).set(h);
+    expect(read.status).toBe(200);
+    expect(read.body.readAt).not.toBeNull();
+    const count = await http().get('/v1/portal/notifications/unread-count').set(h);
+    expect(count.body.unread).toBe(list.body.unread - 1);
+    const all = await http().post('/v1/portal/notifications/read-all').set(h);
+    expect(all.body.updated).toBe(list.body.unread - 1);
+    const zero = await http().get('/v1/portal/notifications/unread-count').set(h);
+    expect(zero.body.unread).toBe(0);
+    const missing = await http().post(`/v1/portal/notifications/${ids.contractA}/read`).set(h);
+    expect(missing.status).toBe(404);
+    await expect(
+      owner.query(`update contracts.portal_notifications set read_at = now() where id = $1`, [
+        first.id,
+      ]),
+    ).rejects.toThrow(/uma vez só/);
+  });
+
+  it('o órgão desligando o e-mail vence a preferência; o servidor tem preferências próprias', async () => {
+    const staff = await internal(CONTRATOS);
+    const status = await http().get('/v1/portal-settings/email-status').set(staff);
+    expect(status.body).toEqual({ configured: true, available: true });
+    await owner.query(
+      `insert into core.tenant_settings (tenant_id, key, value) values ($1, 'contratos.alertas.email', 'false')`,
+      [ids.norte],
+    );
+    try {
+      const prefs = await http()
+        .get('/v1/portal/notification-preferences')
+        .set(await external());
+      expect(prefs.body.emailAvailable).toBe(false);
+      const before = (await mails()).length;
+      await http()
+        .post(`/v1/contracts/${ids.contractA}/obligations`)
+        .set(staff)
+        .send({
+          title: 'Entregar relatório mensal de pessoal',
+          criterion: 'Relatório entregue até o quinto dia útil',
+          periodicity: 'unica',
+          dueOn: day(20),
+        })
+        .expect(201);
+      expect((await mails()).length).toBe(before);
+    } finally {
+      await owner.query(
+        `delete from core.tenant_settings where tenant_id = $1 and key = 'contratos.alertas.email'`,
+        [ids.norte],
+      );
+    }
+    const mine = await http().get('/v1/notifications/preferences').set(staff);
+    expect(mine.status).toBe(200);
+    expect(mine.body.items).toContainEqual(
+      expect.objectContaining({ category: 'contratos', email: true }),
+    );
+    const off = await http()
+      .put('/v1/notifications/preferences')
+      .set(staff)
+      .send({ items: [{ category: 'contratos', email: false }] });
+    expect(off.body.items).toContainEqual(
+      expect.objectContaining({ category: 'contratos', email: false }),
+    );
   });
 });
 

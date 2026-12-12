@@ -1,10 +1,12 @@
 import { APP_GUARD } from '@nestjs/core';
 import { PortalAccess } from './portal/portal-access.service';
+import { PortalNotifier } from './portal/portal-notify';
 import { PortalAdminController } from './portal/portal-admin.controller';
 import { PortalSharingController } from './portal/portal-sharing.controller';
 import { ObligationsController } from './obligations/obligations.controller';
 import { ContractorRequestsController } from './portal/contractor-requests.controller';
 import { PortalCommunicationsController } from './portal/portal-communications.controller';
+import { PortalNotificationsController } from './portal/portal-notifications.controller';
 import { PortalWorkController } from './portal/portal-work.controller';
 import {
   PortalInvoiceLinkController,
@@ -165,6 +167,7 @@ import { SuppliersController } from './suppliers.controller';
     PortalAdminController,
     PortalSharingController,
     PortalCommunicationsController,
+    PortalNotificationsController,
     PortalWorkController,
     PortalMeasurementsController,
     PortalInvoiceLinkController,
@@ -174,6 +177,7 @@ import { SuppliersController } from './suppliers.controller';
   providers: [
     PortalIdentityService,
     PortalAccess,
+    PortalNotifier,
     // Depois dos guards do Core: resolve a identidade externa só nas rotas @Portal().
     { provide: APP_GUARD, useClass: PortalGuard },
     ContractAccess,

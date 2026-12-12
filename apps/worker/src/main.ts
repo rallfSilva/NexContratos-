@@ -479,7 +479,11 @@ const alertsWorker = new Worker(
       );
       return r;
     }
-    const result = await runDailyAlerts(pool, { appUrl: env.APP_URL });
+    const result = await runDailyAlerts(pool, {
+      appUrl: env.APP_URL,
+      portalEmail: env.PORTAL_EMAIL_ENABLED,
+      ...(env.PORTAL_APP_URL ? { portalUrl: env.PORTAL_APP_URL } : {}),
+    });
     logger.info({ jobId: job.id, ...result }, 'alertas diários processados');
     // Painel NexMind: vigência da assinatura vencida sem aditivo vira "em regularização"
     // (não suspende o órgão; os avisos de 120/90/60/30 dias aparecem no painel).

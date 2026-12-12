@@ -351,6 +351,13 @@
       "when": 1797070520135,
       "tag": "0049_portal_measurements_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797071940302,
+      "tag": "0050_portal_notifications",
+      "breakpoints": true
     }
   ]
 }

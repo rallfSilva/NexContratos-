@@ -37,8 +37,8 @@ import { FilesService } from '../../../core/files/files.service';
 import { RateLimit } from '../../../core/rate-limit/rate-limit.guard';
 import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
-import { notifyContractTeam } from './contractor-docs';
 import { PortalAccess } from './portal-access.service';
+import { PortalNotifier } from './portal-notify';
 import { portalAttachments, storePortalAttachments, streamFile } from './portal-attachments';
 
 interface Row extends Record<string, unknown> {
@@ -151,6 +151,7 @@ export class PortalCommunicationsController {
     private readonly access: PortalAccess,
     private readonly audit: AuditService,
     private readonly files: FilesService,
+    private readonly notifier: PortalNotifier,
   ) {}
 
   @Get('communications')
@@ -267,7 +268,7 @@ export class PortalCommunicationsController {
         entityId: id,
         after: { contractId: row.contract_id, attachments: attached },
       });
-      await notifyContractTeam(
+      await this.notifier.toTeam(
         tx,
         tenant,
         row.contract_id,
@@ -343,7 +344,7 @@ export class PortalCommunicationsController {
       });
       const { rows: c } = await tx.execute<{ number: string }>(sql`
         select number from contracts.contracts where id = ${contractId}`);
-      await notifyContractTeam(
+      await this.notifier.toTeam(
         tx,
         tenant,
         contractId,

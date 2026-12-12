@@ -1,4 +1,5 @@
 import {
+  type NotificationPreferences,
   PORTAL_ACCOUNT_STATUS_LABELS,
   PORTAL_PROFILE_LABELS,
   type PortalContractSummary,
@@ -6,16 +7,24 @@ import {
 } from '@nexmind/contracts';
 import { buttonClass, Card, PageHeader } from '@nexmind/ui';
 import Link from 'next/link';
+import { PreferencesForm } from '@/components/action-forms';
 import { api } from '@/lib/api';
+import { savePreferences } from '../avisos/actions';
 import { formatDate } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Minha conta · Portal do Contratado' };
 
-export default async function AccountPage() {
-  const [me, { items }] = await Promise.all([
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ ok?: string }>;
+}) {
+  const { ok } = await searchParams;
+  const [me, { items }, prefs] = await Promise.all([
     api<PortalMe>('/v1/portal/me', {}, { noTenant: true }),
     api<{ items: PortalContractSummary[] }>('/v1/portal/contracts'),
+    api<NotificationPreferences>('/v1/portal/notification-preferences'),
   ]);
   const issuer = process.env.OIDC_ISSUER_URL;
   return (
@@ -68,6 +77,31 @@ export default async function AccountPage() {
               ))}
             </ul>
           )}
+        </Card>
+      </section>
+
+      <section aria-labelledby="avisos-email" className="space-y-3">
+        <h2 id="avisos-email" className="text-lg font-semibold text-heading">
+          Avisos por e-mail
+        </h2>
+        {ok === 'preferencias' ? (
+          <p
+            role="status"
+            className="rounded-lg border border-ok-line bg-ok-soft px-3 py-2 text-sm text-ok-fg"
+          >
+            Preferências salvas.
+          </p>
+        ) : null}
+        <Card className="p-5">
+          <PreferencesForm
+            action={savePreferences}
+            items={prefs.items}
+            emailAvailable={prefs.emailAvailable}
+          />
+          <p className="mt-3 text-xs text-fg-muted">
+            O e-mail traz só o aviso e o link, nunca o conteúdo nem anexos. Os avisos sempre
+            aparecem em Avisos, aqui no portal.
+          </p>
         </Card>
       </section>
 
