@@ -24,3 +24,4 @@ export * from './ai.js';
 export * from './attention.js';
 export * from './platform.js';
 export * from './portal.js';
+export * from './contractor-work.js';

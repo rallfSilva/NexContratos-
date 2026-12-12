@@ -1,9 +1,12 @@
 import {
   CONTACT_KINDS,
   type ContractDetail,
+  type ContractPortalWork,
   PORTAL_ACCOUNT_STATUS_LABELS,
   PORTAL_PROFILE_LABELS,
   PORTAL_SHARE_RESOURCE_LABELS,
+  REQUEST_KINDS,
+  REQUEST_STATUS,
   type PortalAccount,
   type PortalContractSharing,
   type PortalGrant,
@@ -18,7 +21,10 @@ import { api } from '@/lib/api';
 import { formatDay } from '@/lib/contracts-ui';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
+import { REQUEST_TONE, requestDecisions } from '@/lib/portal-ui';
+import { ContractorDocsList } from './contractor-docs-list';
 import { GrantDialog, InviteDialog, UpdateGrantDialog } from './portal-forms';
+import { RequestDecisionDialog, RequestDialog } from './work-forms';
 import { revokePortalGrant, sharePortalRecord, unsharePortalRecord } from './portal-actions';
 
 const GRANT_STATE: Record<PortalGrantState, { label: string; tone: BadgeTone }> = {
@@ -43,13 +49,14 @@ export async function PortalTab({
   canShare: boolean;
   canReadSupplier: boolean;
 }) {
-  const [grants, accounts, sharing, supplier] = await Promise.all([
+  const [grants, accounts, sharing, supplier, work] = await Promise.all([
     load(() => api<{ items: PortalGrant[] }>(`/v1/contracts/${c.id}/portal-grants`)),
     load(() => api<{ items: PortalAccount[] }>(`/v1/portal-accounts?fornecedor=${c.supplier.id}`)),
     load(() => api<PortalContractSharing>(`/v1/contracts/${c.id}/portal-sharing`)),
     canManage && canReadSupplier
       ? load(() => api<SupplierDetail>(`/v1/suppliers/${c.supplier.id}`))
       : Promise.resolve(null),
+    load(() => api<ContractPortalWork>(`/v1/contracts/${c.id}/portal-work`)),
   ]);
   if (grants.error) return <Problem error={grants.error} />;
   if (sharing.error) return <Problem error={sharing.error} />;
@@ -174,6 +181,82 @@ export async function PortalTab({
               </tbody>
             </Table>
           </div>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Solicitações à contratada"
+          description="Pedidos de documento, esclarecimento ou comprovação, com prazo. A contratada responde pelo portal; atender ou não é decisão do órgão."
+          action={
+            work.data?.can.manageRequests && writable ? (
+              <RequestDialog
+                contractId={c.id}
+                obligations={work.data.obligations.map((o) => ({
+                  id: o.id,
+                  label: `${o.code} · ${o.title}`,
+                }))}
+              />
+            ) : null
+          }
+        />
+        {work.error ? (
+          <Problem error={work.error} />
+        ) : work.data.requests.length === 0 ? (
+          <EmptyState title="Nenhuma solicitação feita" />
+        ) : (
+          <ul className="divide-y divide-line">
+            {work.data.requests.map((r) => {
+              const decisions = requestDecisions(r.status);
+              return (
+                <li
+                  key={r.id}
+                  className="flex flex-wrap items-start justify-between gap-3 p-4 text-sm"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/contratos/${c.id}/solicitacoes/${r.id}`}
+                      className="font-medium underline"
+                    >
+                      {r.code} · {r.title}
+                    </Link>
+                    <p className="text-xs text-fg-muted">
+                      {REQUEST_KINDS[r.kind]} · prazo {formatDay(r.dueOn)}
+                      {r.respondedAt ? ` · respondida em ${formatDateTime(r.respondedAt)}` : ''}
+                      {r.statusReason ? ` · ${r.statusReason}` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={REQUEST_TONE[r.status]}>{REQUEST_STATUS[r.status]}</Badge>
+                    {r.overdue ? <Badge tone="critical">Prazo vencido</Badge> : null}
+                    {work.data.can.manageRequests && decisions.length ? (
+                      <RequestDecisionDialog
+                        contractId={c.id}
+                        id={r.id}
+                        code={r.code}
+                        decisions={decisions}
+                      />
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Documentos enviados pela contratada"
+          description="Entram “aguardando análise”. Envio não é aprovação; nova versão volta para análise."
+        />
+        {work.error ? null : (
+          <ContractorDocsList
+            contractId={c.id}
+            documents={work.data.documents}
+            canReview={work.data.can.review}
+            empty="A contratada ainda não enviou documentos."
+          />
         )}
       </Card>
 

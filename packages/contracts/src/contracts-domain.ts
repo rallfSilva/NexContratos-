@@ -892,6 +892,9 @@ export const CONTRACT_DOCUMENT_KINDS = {
   termo_aditivo: 'Termo aditivo',
   apostila: 'Apostila',
   convencao_coletiva: 'Convenção ou acordo coletivo',
+  documento_contratada: 'Documento enviado pela contratada',
+  resposta_solicitacao: 'Resposta a solicitação',
+  comprovacao_obrigacao: 'Comprovação de obrigação',
   outro: 'Outro',
 } as const;
 export type ContractDocumentKind = keyof typeof CONTRACT_DOCUMENT_KINDS;

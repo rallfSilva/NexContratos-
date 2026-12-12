@@ -2,7 +2,12 @@ import {
   COMMUNICATION_KINDS,
   COMMUNICATION_STATUS,
   CONTRACT_DOCUMENT_KINDS,
+  CONTRACTOR_REVIEW_STATUS,
   FILE_STATUS,
+  OBLIGATION_PERIODICITY,
+  OBLIGATION_STATUS,
+  REQUEST_KINDS,
+  REQUEST_STATUS,
   CONTRACT_STATUS,
   INSTRUMENT_KINDS,
   MEASUREMENT_STATUS,
@@ -20,6 +25,11 @@ export const measurementStatus = (s: string) => pick(MEASUREMENT_STATUS, s);
 export const instrumentKind = (s: string) => pick(INSTRUMENT_KINDS, s);
 export const communicationStatus = (s: string) => pick(COMMUNICATION_STATUS, s);
 export const fileStatus = (s: string) => pick(FILE_STATUS, s);
+export const requestStatus = (s: string) => pick(REQUEST_STATUS, s);
+export const requestKind = (s: string) => pick(REQUEST_KINDS, s);
+export const obligationStatus = (s: string) => pick(OBLIGATION_STATUS, s);
+export const periodicity = (s: string) => pick(OBLIGATION_PERIODICITY, s);
+export const reviewStatus = (s: string) => pick(CONTRACTOR_REVIEW_STATUS, s);
 
 /** Título da comunicação conforme quem enviou. */
 export const communicationKind = (kind: string, origin: string) =>

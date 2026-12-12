@@ -2,12 +2,16 @@ import {
   PORTAL_PROFILE_LABELS,
   type PortalCommunication,
   type PortalContractDetail,
+  type PortalObligation,
+  type PortalRequest,
+  type PortalSentDocument,
 } from '@nexmind/contracts';
 import { Badge, Card, EmptyState, PageHeader, Table, Td, Th } from '@nexmind/ui';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { CommunicationBadges } from '@/components/communication-badges';
+import { ObligationList, RequestList, SentDocumentList } from '@/components/work-items';
 import { api, ApiError } from '@/lib/api';
 import {
   communicationKind,
@@ -58,8 +62,15 @@ function Section({
   );
 }
 
-export default async function ContractPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ContractPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ ok?: string }>;
+}) {
   const { id } = await params;
+  const { ok } = await searchParams;
   if (!isUuid(id)) notFound();
   let c: PortalContractDetail;
   try {
@@ -68,9 +79,13 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
     if (error instanceof ApiError && error.problem.status === 404) notFound();
     throw error;
   }
-  const { items: communications } = await api<{ items: PortalCommunication[] }>(
-    `/v1/portal/communications?contractId=${c.id}`,
-  );
+  const [{ items: communications }, { items: requests }, { items: obligations }, { items: sent }] =
+    await Promise.all([
+      api<{ items: PortalCommunication[] }>(`/v1/portal/communications?contractId=${c.id}`),
+      api<{ items: PortalRequest[] }>(`/v1/portal/requests?contractId=${c.id}`),
+      api<{ items: PortalObligation[] }>(`/v1/portal/obligations?contractId=${c.id}`),
+      api<{ items: PortalSentDocument[] }>(`/v1/portal/contracts/${c.id}/sent-documents`),
+    ]);
   const canAct = c.profile === 'atuacao';
 
   return (
@@ -87,6 +102,14 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
               <Badge tone={c.status === 'active' ? 'ok' : 'neutral'}>
                 {contractStatus(c.status)}
               </Badge>
+              {canAct ? (
+                <Link
+                  href={`/contratos/${c.id}/enviar-documento`}
+                  className="rounded-lg border border-line px-3 py-2 text-sm font-medium hover:bg-hover"
+                >
+                  Enviar documento
+                </Link>
+              ) : null}
               {canAct ? (
                 <Link
                   href={`/contratos/${c.id}/manifestacao`}
@@ -133,6 +156,42 @@ export default async function ContractPage({ params }: { params: Promise<{ id: s
           meio.
         </p>
       </div>
+
+      {ok === 'documento' ? (
+        <p
+          role="status"
+          className="rounded-lg border border-ok-line bg-ok-soft px-3 py-2 text-sm text-ok-fg"
+        >
+          Documento enviado. Ele fica aguardando análise do órgão.
+        </p>
+      ) : null}
+
+      <section aria-labelledby="solicitacoes" className="space-y-3">
+        <h2 id="solicitacoes" className="text-lg font-semibold text-heading">
+          Solicitações do órgão
+        </h2>
+        <Card>
+          <RequestList items={requests} empty="Nenhuma solicitação neste contrato." />
+        </Card>
+      </section>
+
+      <section aria-labelledby="obrigacoes" className="space-y-3">
+        <h2 id="obrigacoes" className="text-lg font-semibold text-heading">
+          Obrigações
+        </h2>
+        <Card>
+          <ObligationList items={obligations} empty="Nenhuma obrigação cadastrada pelo órgão." />
+        </Card>
+      </section>
+
+      <section aria-labelledby="documentos-enviados" className="space-y-3">
+        <h2 id="documentos-enviados" className="text-lg font-semibold text-heading">
+          Documentos enviados pela empresa
+        </h2>
+        <Card>
+          <SentDocumentList items={sent} empty="A empresa ainda não enviou documentos." />
+        </Card>
+      </section>
 
       <Section
         id="comunicacoes"

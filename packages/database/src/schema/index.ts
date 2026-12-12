@@ -11,3 +11,4 @@ export * from './contracts/pncp.js';
 export * from './contracts/ai.js';
 export * from './contracts/attention.js';
 export * from './contracts/portal.js';
+export * from './contracts/obligations.js';
