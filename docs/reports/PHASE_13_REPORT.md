@@ -124,6 +124,7 @@ Detalhes em `docs/operations/PORTAL_DEPLOY.md`.
 - **O antivírus não rodou no E2E** (`ANTIVIRUS_MODE=off` no desenvolvimento). O fluxo pendente, liberado e barrado está coberto pelos testes do worker com um clamd falso, e a recusa de subir sem antivírus em produção está coberta na API.
 - **Termo de uso e aviso de privacidade** ainda não existem no portal.
 - A sessão do portal expira por inatividade conforme o realm (30 min) e de forma absoluta em `PORTAL_SESSION_TTL_SECONDS` (4 h). A lista de sessões ativas fica no console de conta do Keycloak, não no portal.
+- **No CI, o E2E do portal é pulado.** A pilha Docker do CI usa as imagens de produção sem ClamAV, e a API recusa ligar o portal sem antivírus. O teste exige `PORTAL_ENABLED=true` e roda na pilha local de desenvolvimento (resultado acima). Para rodá-lo no CI, é preciso subir o perfil `antivirus` com `ANTIVIRUS_MODE=worker`, o que acrescenta o download da base do ClamAV a cada execução.
 - O E2E usa o contrato do seed e acumula solicitações e documentos a cada execução. Isso não afeta o resultado, mas é recomendável recriar o banco de homologação depois de uma bateria longa.
 
 ## Instruções de homologação
