@@ -1,4 +1,4 @@
-import type { MyDashboard } from '@nexmind/contracts';
+import type { FieldPanel, MyDashboard, MyTaskList } from '@nexmind/contracts';
 import { Badge, Card, CardHeader, Icon, PageHeader } from '@nexmind/ui';
 import { StatCard } from '@nexmind/ui/next';
 import Link from 'next/link';
@@ -7,11 +7,17 @@ import { activityLabel } from '@/lib/activity';
 import { api } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 import { load } from '@/lib/load';
+import { FieldPanelView } from './field-panel';
 
 export const metadata = { title: 'Minha área · NexContratos' };
 
 export default async function MyAreaPage() {
-  const result = await load(() => api<MyDashboard>('/v1/me/dashboard'));
+  const [result, panel, tasks] = await Promise.all([
+    load(() => api<MyDashboard>('/v1/me/dashboard')),
+    // O painel de campo só aparece para quem tem a fiscalização (o 403 apenas o esconde).
+    load(() => api<FieldPanel>('/v1/me/field-panel')),
+    load(() => api<MyTaskList>('/v1/my-tasks?group=pendentes')),
+  ]);
   if (result.error) return <Problem error={result.error} />;
   const d = result.data;
 
@@ -19,10 +25,17 @@ export default async function MyAreaPage() {
     <>
       <PageHeader
         title="Minha área"
-        description="O que é seu neste órgão: perfis, avisos e as suas últimas ações."
+        description="O que é seu neste órgão: o dia em campo, perfis, avisos e as suas últimas ações."
+        action={
+          <Link href="/instalar" className="text-sm underline">
+            Instalar no celular
+          </Link>
+        }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {panel.data ? <FieldPanelView panel={panel.data} tasks={tasks.data ?? null} /> : null}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatCard
           label="Notificações não lidas"
           value={d.unreadNotifications.toLocaleString('pt-BR')}

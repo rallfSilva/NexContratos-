@@ -29,7 +29,15 @@ export default async function AccountPage({
   const issuer = process.env.OIDC_ISSUER_URL;
   return (
     <div className="space-y-6">
-      <PageHeader title="Minha conta" description="Seus dados de acesso ao portal." />
+      <PageHeader
+        title="Minha conta"
+        description="Seus dados de acesso ao portal."
+        action={
+          <Link href="/instalar" className="text-sm underline">
+            Instalar no celular
+          </Link>
+        }
+      />
       <Card className="space-y-2 p-5">
         <p className="text-lg font-semibold text-heading">{me.fullName}</p>
         <p className="text-sm text-fg-muted">{me.email}</p>

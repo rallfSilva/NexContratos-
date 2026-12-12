@@ -1573,6 +1573,54 @@ describe('avisos e preferências', () => {
   });
 });
 
+describe('painel de campo', () => {
+  it('mostra prazos, ocorrências e manifestações dos contratos da pessoa designada', async () => {
+    const designated = await one<{ email: string }>(
+      `select u.email from contracts.contract_designations d
+       join core.memberships m on m.id = d.membership_id
+       join core.users u on u.id = m.user_id
+       where d.contract_id = $1 and d.revoked_at is null and m.status = 'active'
+         and d.starts_on <= current_date and (d.ends_on is null or d.ends_on >= current_date)
+       order by u.email limit 1`,
+      [ids.contractA],
+    );
+    const due = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const req = await http()
+      .post(`/v1/contracts/${ids.contractA}/contractor-requests`)
+      .set(await internal(CONTRATOS))
+      .send({
+        kind: 'esclarecimento',
+        title: 'Escala do feriado',
+        description: 'Informar a escala do feriado.',
+        dueOn: due,
+      });
+    expect(req.status).toBe(201);
+    const res = await http()
+      .get('/v1/me/field-panel')
+      .set(await internal(designated.email));
+    expect(res.status).toBe(200);
+    expect(res.body.deadlines).toContainEqual(
+      expect.objectContaining({
+        kind: 'solicitacao',
+        id: req.body.id,
+        dueOn: due,
+        overdue: false,
+        href: `/contratos/${ids.contractA}/solicitacoes/${req.body.id}`,
+      }),
+    );
+    expect(res.body.manifestations.some((m: { origin: string }) => m.origin === 'contratada')).toBe(
+      true,
+    );
+    const outsider = await http()
+      .get('/v1/me/field-panel')
+      .set(await internal(CONSULTA));
+    expect([200, 403]).toContain(outsider.status);
+    if (outsider.status === 200) {
+      expect(outsider.body.deadlines.some((d: { id: string }) => d.id === req.body.id)).toBe(false);
+    }
+  });
+});
+
 describe('isolamento: as rotas são percorridas automaticamente', () => {
   const routes = () => routesOf([CoreModule, ContractsModule]);
 
