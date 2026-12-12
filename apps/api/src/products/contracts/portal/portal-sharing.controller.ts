@@ -109,6 +109,8 @@ const CANDIDATES = (contractId: string) => sql`
       1 as ord, d.created_at as sort
     from contracts.contract_documents d
     where d.contract_id = ${contractId} and d.deleted_at is null
+      -- O que a própria contratada enviou já está com ela.
+      and d.portal_account_id is null
       -- Sigiloso nem entra na lista: o título já seria informação restrita.
       and not exists (select 1 from contracts.document_index di
         where di.contract_document_id = d.id and di.access_level = 'sigiloso')

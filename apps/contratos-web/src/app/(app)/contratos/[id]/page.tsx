@@ -18,6 +18,7 @@ import { load } from '@/lib/load';
 import { can, getMe } from '@/lib/me';
 import { contractAction } from '../actions';
 import { ChangesTab } from './changes-tab';
+import { ObligationsTab } from './obligations-tab';
 import { PortalTab } from './portal-tab';
 import {
   DataTab,
@@ -59,6 +60,14 @@ const OK: Record<string, string> = {
   portal_revogado: 'Acesso revogado. A pessoa deixou de ver este contrato.',
   portal_disponibilizado: 'Registro disponibilizado à contratada.',
   portal_desfeito: 'Registro retirado do portal.',
+  obrigacao: 'Obrigação cadastrada. A contratada já a vê no portal.',
+  obrigacao_editada: 'Obrigação atualizada.',
+  obrigacao_situacao: 'Situação da obrigação atualizada.',
+  obrigacao_decidida: 'Decisão sobre a obrigação registrada.',
+  obrigacao_periodo: 'Próximo período aberto.',
+  solicitacao: 'Solicitação enviada. A contratada vê no portal.',
+  solicitacao_decidida: 'Análise da solicitação registrada.',
+  documento_analisado: 'Análise do documento registrada. A contratada vê o resultado no portal.',
 };
 
 const TABS = {
@@ -71,6 +80,7 @@ const TABS = {
   responsaveis: 'Responsáveis',
   documentos: 'Documentos',
   alteracoes: 'Alterações',
+  obrigacoes: 'Obrigações',
   portal: 'Portal da contratada',
   historico: 'Linha do tempo',
 } as const;
@@ -95,6 +105,8 @@ export default async function ContractPage({
     can(me, 'contracts:change:read') && me.modules.includes('contracts.amendments');
   const portalTab =
     can(me, 'contracts:portal:read') && me.modules.includes('contracts.supplier_portal');
+  const obligationsTab =
+    can(me, 'contracts:obligation:read') && me.modules.includes('contracts.inspection');
   const result = await load(() => api<ContractDetail>(`/v1/contracts/${encodeURIComponent(id)}`));
   if (result.error?.problem.status === 404 || result.error?.problem.status === 400) notFound();
   if (result.error) return <Problem error={result.error} />;
@@ -104,7 +116,8 @@ export default async function ContractPage({
       (t !== 'valores' || c.can.viewValues) &&
       (t !== 'documentos' || c.can.viewDocuments) &&
       (t !== 'alteracoes' || (changesTab && c.status !== 'draft')) &&
-      (t !== 'portal' || (portalTab && c.status !== 'draft')),
+      (t !== 'portal' || (portalTab && c.status !== 'draft')) &&
+      (t !== 'obrigacoes' || (obligationsTab && c.status !== 'draft')),
   );
   const tab: Tab = visible.includes(query.aba as Tab) ? (query.aba as Tab) : 'resumo';
   const fields = { id: c.id };
@@ -163,6 +176,9 @@ export default async function ContractPage({
           asOfDate={/^\d{4}-\d{2}-\d{2}$/.test(query.em ?? '') ? query.em : undefined}
         />
       );
+      break;
+    case 'obrigacoes':
+      content = <ObligationsTab c={c} />;
       break;
     case 'portal':
       content = (

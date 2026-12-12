@@ -10,10 +10,10 @@ import { deniedPath } from '@/lib/denied';
 
 export const dynamic = 'force-dynamic';
 
-/** Só o que já funciona: pendências entram nas próximas entregas. */
 const ITEMS: NavItem[] = [
   { href: '/', label: 'Início', icon: 'home' },
   { href: '/contratos', label: 'Contratos', icon: 'contract' },
+  { href: '/pendencias', label: 'Pendências', icon: 'tasks' },
   { href: '/comunicacoes', label: 'Comunicações', icon: 'mail' },
   { href: '/conta', label: 'Minha conta', icon: 'user' },
 ];

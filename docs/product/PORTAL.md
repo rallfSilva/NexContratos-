@@ -111,3 +111,43 @@ Só o perfil **atuação** dá ciência, responde e manifesta (403 para consulta
 - Portal: menu **Comunicações** (lista e detalhe com ciência, resposta e anexos), bloco de comunicações no contrato, **Nova manifestação** (também a partir de uma ocorrência) e aviso de pendências no Início.
 - Interno: o detalhe da comunicação mostra ciência no portal, quem respondeu e os anexos da contratada (`GET /v1/communications/:id/portal-attachments/:attachmentId/file`); manifestação da contratada aparece na lista com o rótulo próprio e não pode ser cancelada.
 - Ainda fora: as evidências das ocorrências não são disponibilizadas no portal.
+
+## Entrega 4: solicitações, documentos e obrigações
+
+### Banco (migração 0048)
+
+- `contracts.contract_obligations`: obrigação do contrato (número `OBR-n` por contrato), critério de cumprimento, periodicidade (única, mensal, trimestral, anual), prazo, item e etapa opcionais, evidência exigida e situação. Situação final (cumprida, cumprida em parte, não cumprida) exige quem decidiu; as duas últimas e "em esclarecimento" exigem motivo. Final só volta a "pendente" ao abrir o próximo período.
+- `contracts.contractor_requests`: solicitação à contratada (`SOL-n`): documento, esclarecimento ou comprovação de obrigação, com prazo e situação (`aguardando_envio`, `respondida`, `em_analise`, `atendida`, `complementacao`, `nao_atendida`, `cancelada`). O pedido não muda depois de criado.
+- Histórico só de inclusão: `contract_obligation_events` e `contractor_request_events`. Ator externo só pode levar a obrigação a `em_analise` e a solicitação a `respondida` (checagem no banco).
+- `contract_documents` ganhou `portal_account_id`, `request_id` e `obligation_id` (imutáveis) e os tipos `documento_contratada`, `resposta_solicitacao` e `comprovacao_obrigacao`. O documento enviado entra no índice documental com análise `pendente`; a nova versão substitui a anterior e volta a `pendente`.
+- `contracts.portal_document_reviews`: uma análise por versão (aprovado, rejeitado, complementação; motivo para devolver), só inclusão.
+
+### Rotas internas
+
+| Rota                                                                                                                                       | Permissão                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| `GET /v1/contracts/:id/obligations`, `GET /v1/obligations/:id`                                                                             | `contracts:obligation:read`     |
+| `POST /v1/contracts/:id/obligations`, `PUT /v1/obligations/:id`, `POST /v1/obligations/:id/status`, `POST /v1/obligations/:id/next-period` | `contracts:obligation:manage`   |
+| `POST /v1/obligations/:id/validate`                                                                                                        | `contracts:obligation:validate` |
+| `GET /v1/contracts/:id/portal-work`, `GET /v1/contractor-requests/:id`                                                                     | `contracts:portal:read`         |
+| `POST /v1/contracts/:id/contractor-requests`, `POST /v1/contractor-requests/:id/decision`                                                  | `contracts:request:manage`      |
+| `POST /v1/portal-documents/:id/review`                                                                                                     | `contracts:document:review`     |
+
+### Rotas do portal
+
+| Rota                                                                           | O que faz                                                                                                |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `GET /v1/portal/pending`                                                       | Solicitações abertas, obrigações a comprovar e documentos devolvidos                                     |
+| `GET /v1/portal/requests` (`?contractId`), `GET /v1/portal/requests/:id`       | Solicitações e detalhe                                                                                   |
+| `POST /v1/portal/requests/:id/response`                                        | Resposta (multipart: `responseText` e até 5 `arquivos`; documento e comprovação exigem arquivo)          |
+| `GET /v1/portal/obligations` (`?contractId`), `GET /v1/portal/obligations/:id` | Obrigações e detalhe                                                                                     |
+| `POST /v1/portal/obligations/:id/proof`                                        | Comprovação (arquivos e observação); leva a "em análise"                                                 |
+| `GET/POST /v1/portal/contracts/:id/sent-documents`                             | Documentos da empresa; envio por iniciativa própria ou nova versão de documento devolvido (`replacesId`) |
+| `GET /v1/portal/sent-documents/:id/file`                                       | Baixa documento que a empresa enviou                                                                     |
+
+Perfil consulta vê tudo e não envia (403). As obrigações do contrato aparecem para a contratada sem marcação de disponibilização, porque são dirigidas a ela. Gestor e fiscais designados recebem aviso no sistema a cada envio.
+
+### Telas
+
+- Interno: aba **Obrigações** no contrato (cadastrar, editar, mudar situação, decidir, abrir próximo período, página com histórico e comprovações) e, na aba **Portal da contratada**, **Solicitações à contratada** (criar, analisar, página com histórico) e **Documentos enviados pela contratada** (analisar e baixar).
+- Portal: menu **Pendências**, detalhe da solicitação com resposta, detalhe da obrigação com comprovação, **Enviar documento** e **Enviar nova versão**, e no contrato as listas de solicitações, obrigações e documentos enviados.

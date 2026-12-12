@@ -3,6 +3,7 @@ import {
   PORTAL_SHARE_RESOURCE_LABELS,
   type PortalCommunication,
   type PortalHome,
+  type PortalPending,
 } from '@nexmind/contracts';
 import { Badge, Card, EmptyState, PageHeader } from '@nexmind/ui';
 import Link from 'next/link';
@@ -12,10 +13,12 @@ import { contractStatus, formatDate, formatDateTime } from '@/lib/format';
 export const metadata = { title: 'Início · Portal do Contratado' };
 
 export default async function HomePage() {
-  const [home, { items: communications }] = await Promise.all([
+  const [home, { items: communications }, work] = await Promise.all([
     api<PortalHome>('/v1/portal/home'),
     api<{ items: PortalCommunication[] }>('/v1/portal/communications'),
+    api<PortalPending>('/v1/portal/pending'),
   ]);
+  const workCount = work.requests.length + work.obligations.length + work.returned.length;
   const pending = communications.filter((c) => c.pending);
   return (
     <>
@@ -47,6 +50,20 @@ export default async function HomePage() {
               Ver todas
             </Link>
           ) : null}
+        </Card>
+      ) : null}
+      {workCount > 0 ? (
+        <Card className="mb-6 border-warn-line bg-warn-soft p-4" role="status">
+          <p className="font-medium text-warn-fg">
+            {workCount === 1 ? '1 pendência' : `${workCount} pendências`} da sua empresa
+          </p>
+          <p className="mt-1 text-sm">
+            {work.requests.length} solicitação(ões) do órgão, {work.obligations.length}{' '}
+            obrigação(ões) a comprovar e {work.returned.length} documento(s) devolvido(s).{' '}
+            <Link href="/pendencias" className="underline">
+              Ver pendências
+            </Link>
+          </p>
         </Card>
       ) : null}
       {home.endingSoon.length > 0 ? (

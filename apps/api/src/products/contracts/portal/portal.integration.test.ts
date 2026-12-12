@@ -954,6 +954,300 @@ describe('comunicações pelo portal', () => {
   });
 });
 
+describe('solicitações, documentos e obrigações', () => {
+  const st = { request: '', obligation: '', doc: '', doc2: '', spontaneous: '' };
+  const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const setProfile = (profile: string) =>
+    owner.query('update contracts.portal_contract_grants set profile = $2 where id = $1', [
+      ids.grantA,
+      profile,
+    ]);
+
+  beforeAll(() => setProfile('atuacao'));
+  afterAll(() => setProfile('consulta'));
+
+  it('o servidor cadastra a obrigação e faz a solicitação; quem só consulta não', async () => {
+    const staff = await internal(CONTRATOS);
+    const denied = await http()
+      .post(`/v1/contracts/${ids.contractA}/obligations`)
+      .set(await internal(CONSULTA))
+      .send({ title: 'Folha', criterion: 'Comprovante', periodicity: 'mensal', dueOn: day(10) });
+    expect(denied.status).toBe(403);
+    const ob = await http()
+      .post(`/v1/contracts/${ids.contractA}/obligations`)
+      .set(staff)
+      .send({
+        title: 'Comprovar o pagamento da folha',
+        criterion: 'Folha e comprovantes bancários do mês',
+        periodicity: 'mensal',
+        dueOn: day(10),
+        evidenceRequired: 'Folha assinada e extrato',
+      });
+    expect(ob.status).toBe(201);
+    expect(ob.body).toMatchObject({ code: 'OBR-1', status: 'pendente', can: { validate: true } });
+    st.obligation = ob.body.id;
+    const past = await http()
+      .post(`/v1/contracts/${ids.contractA}/contractor-requests`)
+      .set(staff)
+      .send({
+        kind: 'documento',
+        title: 'Certidão do FGTS',
+        description: 'Enviar a certidão do FGTS vigente.',
+        dueOn: day(-1),
+      });
+    expect(past.status).toBe(422);
+    const rq = await http()
+      .post(`/v1/contracts/${ids.contractA}/contractor-requests`)
+      .set(staff)
+      .send({
+        kind: 'documento',
+        title: 'Certidão do FGTS',
+        description: 'Enviar a certidão do FGTS vigente.',
+        dueOn: day(5),
+      });
+    expect(rq.status).toBe(201);
+    expect(rq.body).toMatchObject({ code: 'SOL-1', status: 'aguardando_envio' });
+    st.request = rq.body.id;
+  });
+
+  it('a contratada vê as pendências; com perfil consulta não envia', async () => {
+    const h = await external();
+    const pending = await http().get('/v1/portal/pending').set(h);
+    expect(pending.status).toBe(200);
+    expect(pending.body.requests.map((r: { id: string }) => r.id)).toContain(st.request);
+    expect(pending.body.obligations.map((o: { id: string }) => o.id)).toContain(st.obligation);
+    await setProfile('consulta');
+    const denied = await http()
+      .post(`/v1/portal/requests/${st.request}/response`)
+      .set(h)
+      .field('dados', JSON.stringify({}))
+      .attach('arquivos', PDF, 'fgts.pdf');
+    expect(denied.status).toBe(403);
+    const detail = await http().get(`/v1/portal/requests/${st.request}`).set(h);
+    expect(detail.body.can).toEqual({ respond: false });
+    await setProfile('atuacao');
+  });
+
+  it('responde com documento: entra "aguardando análise", e enviar não é aprovar', async () => {
+    const h = await external();
+    const empty = await http()
+      .post(`/v1/portal/requests/${st.request}/response`)
+      .set(h)
+      .field('dados', JSON.stringify({ responseText: 'Segue.' }));
+    expect(empty.status).toBe(422);
+    const res = await http()
+      .post(`/v1/portal/requests/${st.request}/response`)
+      .set(h)
+      .field('dados', JSON.stringify({ responseText: 'Segue a certidão atualizada.' }))
+      .attach('arquivos', PDF, 'fgts.pdf');
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ status: 'respondida', can: { respond: false } });
+    expect(res.body.documents).toHaveLength(1);
+    expect(res.body.documents[0]).toMatchObject({ reviewStatus: 'pendente', canReplace: false });
+    st.doc = res.body.documents[0].id;
+    const idx = await one<{ review_status: string; portal_account_id: string }>(
+      `select di.review_status, d.portal_account_id from contracts.contract_documents d
+       join contracts.document_index di on di.contract_document_id = d.id where d.id = $1`,
+      [st.doc],
+    );
+    expect(idx).toMatchObject({ review_status: 'pendente', portal_account_id: ids.accountId });
+    const work = await http()
+      .get(`/v1/contracts/${ids.contractA}/portal-work`)
+      .set(await internal(CONTRATOS));
+    expect(work.status).toBe(200);
+    expect(work.body.requests[0]).toMatchObject({ id: st.request, status: 'respondida' });
+    expect(work.body.documents.map((d: { id: string }) => d.id)).toContain(st.doc);
+    const again = await http()
+      .post(`/v1/portal/requests/${st.request}/response`)
+      .set(h)
+      .field('dados', JSON.stringify({}))
+      .attach('arquivos', PDF, 'fgts.pdf');
+    expect(again.status).toBe(409);
+    const file = await http().get(`/v1/portal/sent-documents/${st.doc}/file`).set(h);
+    expect(file.status).toBe(200);
+  });
+
+  it('devolução com motivo, nova versão e aprovação só pelo servidor', async () => {
+    const staff = await internal(CONTRATOS);
+    const h = await external();
+    const noReason = await http()
+      .post(`/v1/portal-documents/${st.doc}/review`)
+      .set(staff)
+      .send({ decision: 'rejeitado' });
+    expect(noReason.status).toBe(422);
+    const back = await http()
+      .post(`/v1/portal-documents/${st.doc}/review`)
+      .set(staff)
+      .send({ decision: 'complementacao', reason: 'A certidão enviada está vencida.' });
+    expect(back.status).toBe(201);
+    const dec = await http()
+      .post(`/v1/contractor-requests/${st.request}/decision`)
+      .set(staff)
+      .send({
+        decision: 'complementacao',
+        reason: 'Enviar certidão dentro da validade.',
+        dueOn: day(3),
+      });
+    expect(dec.status).toBe(201);
+    expect(dec.body).toMatchObject({ status: 'complementacao', dueOn: day(3) });
+    const pending = await http().get('/v1/portal/pending').set(h);
+    const returned = pending.body.returned.find((d: { id: string }) => d.id === st.doc);
+    expect(returned).toMatchObject({
+      reviewStatus: 'complementacao',
+      reviewReason: 'A certidão enviada está vencida.',
+      canReplace: true,
+    });
+    const v2 = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/sent-documents`)
+      .set(h)
+      .field('dados', JSON.stringify({ title: 'Certidão do FGTS', replacesId: st.doc }))
+      .attach('arquivos', PDF, 'fgts-nova.pdf');
+    expect(v2.status).toBe(201);
+    expect(v2.body).toMatchObject({
+      version: 2,
+      reviewStatus: 'pendente',
+      request: { id: st.request },
+    });
+    st.doc2 = v2.body.id;
+    const old = await one<{ status: string }>(
+      'select status from contracts.contract_documents where id = $1',
+      [st.doc],
+    );
+    expect(old.status).toBe('superseded');
+    const rq = await one<{ status: string }>(
+      'select status from contracts.contractor_requests where id = $1',
+      [st.request],
+    );
+    expect(rq.status).toBe('respondida');
+    const twice = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/sent-documents`)
+      .set(h)
+      .field('dados', JSON.stringify({ title: 'De novo', replacesId: st.doc }))
+      .attach('arquivos', PDF, 'x.pdf');
+    expect(twice.status).toBe(422);
+    const ok = await http()
+      .post(`/v1/portal-documents/${st.doc2}/review`)
+      .set(staff)
+      .send({ decision: 'aprovado' });
+    expect(ok.status).toBe(201);
+    const done = await http()
+      .post(`/v1/contractor-requests/${st.request}/decision`)
+      .set(staff)
+      .send({ decision: 'atendida' });
+    expect(done.body).toMatchObject({ status: 'atendida' });
+    expect(done.body.events.map((e: { toStatus: string }) => e.toStatus)).toEqual([
+      'aguardando_envio',
+      'respondida',
+      'complementacao',
+      'respondida',
+      'atendida',
+    ]);
+    const audit = await one<{ actor_type: string }>(
+      `select actor_type from core.audit_logs where action = 'portal_document.replaced'
+         and entity_id = $1`,
+      [st.doc2],
+    );
+    expect(audit.actor_type).toBe('external');
+  });
+
+  it('obrigação: a contratada leva até "em análise" e não consegue marcar cumprida', async () => {
+    const h = await external();
+    const staff = await internal(CONTRATOS);
+    const noFile = await http()
+      .post(`/v1/portal/obligations/${st.obligation}/proof`)
+      .set(h)
+      .field('dados', JSON.stringify({ note: 'Segue a folha.' }));
+    expect(noFile.status).toBe(422);
+    const proof = await http()
+      .post(`/v1/portal/obligations/${st.obligation}/proof`)
+      .set(h)
+      .field('dados', JSON.stringify({ note: 'Folha de novembro e extrato.' }))
+      .attach('arquivos', PDF, 'folha.pdf');
+    expect(proof.status).toBe(201);
+    expect(proof.body).toMatchObject({ status: 'em_analise', can: { submit: false } });
+    expect(proof.body.documents[0]).toMatchObject({ obligation: { id: st.obligation } });
+    const again = await http()
+      .post(`/v1/portal/obligations/${st.obligation}/proof`)
+      .set(h)
+      .field('dados', JSON.stringify({}))
+      .attach('arquivos', PDF, 'folha.pdf');
+    expect(again.status).toBe(409);
+    await expect(
+      owner.query(
+        `insert into contracts.contract_obligation_events (tenant_id, contract_id, obligation_id,
+           from_status, to_status, actor_type, account_id)
+         values ($1, $2, $3, 'em_analise', 'cumprida', 'external', $4)`,
+        [ids.norte, ids.contractA, st.obligation, ids.accountId],
+      ),
+    ).rejects.toThrow(/external_check/);
+    const noReason = await http()
+      .post(`/v1/obligations/${st.obligation}/validate`)
+      .set(staff)
+      .send({ status: 'nao_cumprida' });
+    expect(noReason.status).toBe(422);
+    const consulta = await http()
+      .post(`/v1/obligations/${st.obligation}/validate`)
+      .set(await internal(CONSULTA))
+      .send({ status: 'cumprida' });
+    expect(consulta.status).toBe(403);
+    const ok = await http()
+      .post(`/v1/obligations/${st.obligation}/validate`)
+      .set(staff)
+      .send({ status: 'cumprida' });
+    expect(ok.status).toBe(201);
+    expect(ok.body).toMatchObject({ status: 'cumprida', validatedBy: expect.any(String) });
+    expect(ok.body.events.map((e: { external: boolean }) => e.external)).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    const next = await http().post(`/v1/obligations/${st.obligation}/next-period`).set(staff);
+    expect(next.status).toBe(201);
+    expect(next.body).toMatchObject({ status: 'pendente', validatedAt: null });
+    expect(next.body.dueOn > ok.body.dueOn).toBe(true);
+    const audit = await one<{ actor_type: string }>(
+      `select actor_type from core.audit_logs where action = 'portal_obligation.proof_sent'
+         and entity_id = $1`,
+      [st.obligation],
+    );
+    expect(audit.actor_type).toBe('external');
+  });
+
+  it('documento por iniciativa da contratada aparece para o órgão; formato inválido é recusado', async () => {
+    const h = await external();
+    const bad = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/sent-documents`)
+      .set(h)
+      .field('dados', JSON.stringify({ title: 'Programa' }))
+      .attach('arquivos', Buffer.from('MZ\x90\x00programa'), 'programa.exe');
+    expect(bad.status).toBe(422);
+    const res = await http()
+      .post(`/v1/portal/contracts/${ids.contractA}/sent-documents`)
+      .set(h)
+      .field('dados', JSON.stringify({ title: 'Certidão trabalhista' }))
+      .attach('arquivos', PDF, 'cndt.pdf');
+    expect(res.status).toBe(201);
+    st.spontaneous = res.body.id;
+    const list = await http().get(`/v1/portal/contracts/${ids.contractA}/sent-documents`).set(h);
+    expect(list.body.items.map((d: { id: string }) => d.id)).toContain(st.spontaneous);
+    const work = await http()
+      .get(`/v1/contracts/${ids.contractA}/portal-work`)
+      .set(await internal(CONTRATOS));
+    expect(work.body.documents.find((d: { id: string }) => d.id === st.spontaneous)).toMatchObject({
+      reviewStatus: 'pendente',
+      sentBy: expect.any(String),
+    });
+    // O documento da contratada não volta a ser oferecido para "disponibilizar".
+    const sharing = await http()
+      .get(`/v1/contracts/${ids.contractA}/portal-sharing`)
+      .set(await internal(CONTRATOS));
+    expect(sharing.body.candidates.map((c: { resourceId: string }) => c.resourceId)).not.toContain(
+      st.spontaneous,
+    );
+  });
+});
+
 describe('isolamento: as rotas são percorridas automaticamente', () => {
   const routes = () => routesOf([CoreModule, ContractsModule]);
 

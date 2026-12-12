@@ -477,6 +477,13 @@ export const contractDocuments = contracts.table(
     stage: text(),
     /** Fase 07: procedimento de alteração a que o documento pertence. */
     changeId: uuid(),
+    /**
+     * Fase 13: conta do portal que enviou (documento da contratada) e, quando houver, a
+     * solicitação e a obrigação a que responde. As chaves estrangeiras ficam na migração 0048.
+     */
+    portalAccountId: uuid(),
+    requestId: uuid(),
+    obligationId: uuid(),
     ...auditColumns,
     ...softDelete,
   },
@@ -499,7 +506,7 @@ export const contractDocuments = contracts.table(
     }),
     check(
       'contract_documents_kind_check',
-      sql`${t.kind} in ('contrato_assinado', 'edital', 'termo_referencia', 'estudo_tecnico_preliminar', 'documento_formalizacao_demanda', 'proposta_comercial', 'planilha_custos', 'parecer_juridico', 'nota_empenho', 'publicacao', 'portaria_designacao', 'ordem_servico', 'solicitacao_alteracao', 'justificativa', 'parecer_tecnico', 'manifestacao_financeira', 'memoria_calculo', 'autorizacao', 'decisao', 'termo_aditivo', 'apostila', 'convencao_coletiva', 'outro')`,
+      sql`${t.kind} in ('contrato_assinado', 'edital', 'termo_referencia', 'estudo_tecnico_preliminar', 'documento_formalizacao_demanda', 'proposta_comercial', 'planilha_custos', 'parecer_juridico', 'nota_empenho', 'publicacao', 'portaria_designacao', 'ordem_servico', 'solicitacao_alteracao', 'justificativa', 'parecer_tecnico', 'manifestacao_financeira', 'memoria_calculo', 'autorizacao', 'decisao', 'termo_aditivo', 'apostila', 'convencao_coletiva', 'documento_contratada', 'resposta_solicitacao', 'comprovacao_obrigacao', 'outro')`,
     ),
     check(
       'contract_documents_stage_check',
@@ -518,6 +525,9 @@ export const contractDocuments = contracts.table(
       .on(t.supersedesId)
       .where(sql`${t.supersedesId} is not null`),
     index('contract_documents_contract_idx').on(t.tenantId, t.contractId),
+    index('contract_documents_portal_idx')
+      .on(t.tenantId, t.contractId)
+      .where(sql`${t.portalAccountId} is not null`),
     index('contract_documents_change_idx')
       .on(t.tenantId, t.changeId)
       .where(sql`${t.changeId} is not null`),

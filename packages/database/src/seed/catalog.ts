@@ -388,6 +388,30 @@ export const CONTRACTS_PERMISSIONS = [
     requiresReason: false,
   },
   {
+    code: 'contracts:obligation:read',
+    moduleCode: 'contracts.inspection',
+    description: 'Ver as obrigações do contrato e o histórico de cumprimento',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:obligation:manage',
+    moduleCode: 'contracts.inspection',
+    description: 'Cadastrar e acompanhar obrigações do contrato',
+    requiresReason: false,
+  },
+  {
+    code: 'contracts:obligation:validate',
+    moduleCode: 'contracts.inspection',
+    description: 'Declarar obrigação cumprida, cumprida em parte ou não cumprida, com motivo',
+    requiresReason: true,
+  },
+  {
+    code: 'contracts:request:manage',
+    moduleCode: 'contracts.supplier_portal',
+    description: 'Fazer solicitações à contratada e analisar o que ela enviar',
+    requiresReason: false,
+  },
+  {
     code: 'contracts:ai:use',
     moduleCode: 'contracts.ai',
     description: 'Usar o assistente e as consultas do NexMind AI, no alcance de cada pessoa',
@@ -1135,6 +1159,38 @@ export const PORTAL_ROLE_GRANTS: Record<string, PermissionCode[]> = {
   internal_control: ['contracts:portal:read'],
 };
 
+/** Obrigações e solicitações à contratada (fase 13, entrega 4). */
+export const OBLIGATION_ROLE_GRANTS: Record<string, PermissionCode[]> = {
+  contract_manager: [
+    'contracts:obligation:read',
+    'contracts:obligation:manage',
+    'contracts:obligation:validate',
+    'contracts:request:manage',
+  ],
+  technical_inspector: [
+    'contracts:obligation:read',
+    'contracts:obligation:manage',
+    'contracts:request:manage',
+  ],
+  sector_inspector: [
+    'contracts:obligation:read',
+    'contracts:obligation:manage',
+    'contracts:request:manage',
+  ],
+  administrative_inspector: [
+    'contracts:obligation:read',
+    'contracts:obligation:manage',
+    'contracts:request:manage',
+  ],
+  contracts_office: [
+    'contracts:obligation:read',
+    'contracts:obligation:manage',
+    'contracts:obligation:validate',
+    'contracts:request:manage',
+  ],
+  internal_control: ['contracts:obligation:read'],
+};
+
 const GRANT_TABLES = [
   BASE_ROLE_GRANTS,
   CHANGES_ROLE_GRANTS,
@@ -1146,6 +1202,7 @@ const GRANT_TABLES = [
   AI_ROLE_GRANTS,
   ATTENTION_ROLE_GRANTS,
   PORTAL_ROLE_GRANTS,
+  OBLIGATION_ROLE_GRANTS,
 ];
 export const CONTRACTS_ROLE_GRANTS: Record<string, PermissionCode[]> = Object.fromEntries(
   [...new Set(GRANT_TABLES.flatMap((table) => Object.keys(table)))].map((role) => [

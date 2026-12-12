@@ -37,6 +37,7 @@ import { FilesService } from '../../../core/files/files.service';
 import { RateLimit } from '../../../core/rate-limit/rate-limit.guard';
 import { CurrentTenant } from '../../../core/tenancy/current-tenant.decorator';
 import { TenantDb } from '../../../core/tenancy/tenant-db.service';
+import { notifyContractTeam } from './contractor-docs';
 import { PortalAccess } from './portal-access.service';
 import { portalAttachments, storePortalAttachments, streamFile } from './portal-attachments';
 
@@ -266,7 +267,7 @@ export class PortalCommunicationsController {
         entityId: id,
         after: { contractId: row.contract_id, attachments: attached },
       });
-      await this.notifyTeam(
+      await notifyContractTeam(
         tx,
         tenant,
         row.contract_id,
@@ -342,7 +343,7 @@ export class PortalCommunicationsController {
       });
       const { rows: c } = await tx.execute<{ number: string }>(sql`
         select number from contracts.contracts where id = ${contractId}`);
-      await this.notifyTeam(
+      await notifyContractTeam(
         tx,
         tenant,
         contractId,
@@ -452,24 +453,5 @@ export class PortalCommunicationsController {
         respond: profile === 'atuacao' && open,
       },
     };
-  }
-
-  /** Aviso no sistema para gestor e fiscais com designação vigente no contrato. */
-  private async notifyTeam(
-    tx: Transaction,
-    tenant: TenantRequestContext,
-    contractId: string,
-    title: string,
-    href: string,
-  ): Promise<void> {
-    await tx.execute(sql`
-      insert into core.notifications (tenant_id, user_id, type, title, payload, channel)
-      select distinct ${tenant.tenantId}::uuid, m.user_id, 'contratos.portal_contratada',
-        ${title}, ${JSON.stringify({ href })}::jsonb, 'in_app'
-      from contracts.contract_designations d
-      join core.memberships m on m.tenant_id = d.tenant_id and m.id = d.membership_id
-      where d.contract_id = ${contractId} and d.revoked_at is null
-        and d.starts_on <= current_date and (d.ends_on is null or d.ends_on >= current_date)
-        and m.status = 'active'`);
   }
 }
