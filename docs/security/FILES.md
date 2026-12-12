@@ -54,6 +54,7 @@ Como a API trata documentos e evidências enviados pelos usuários. Código em
   `PORTAL_ENABLED=true` e `ANTIVIRUS_MODE=off`. O `FilesService.store` com `origin: 'external'`
   repete a checagem e responde 503 se a configuração for burlada. Assim, todo arquivo enviado pela
   contratada fica pendente até o ClamAV liberar.
+- **Limites do envio externo:** até 10 MB por arquivo e 5 arquivos por envio (`PORTAL_ATTACHMENT_MAX_BYTES`, `PORTAL_ATTACHMENT_MAX_FILES`, `PORTAL_DOCUMENT_MAX_BYTES`), tipo conferido pelo conteúdo como nos demais envios (macro e formato desconhecido são recusados sem gravar nada), e limite de envios por hora por conta e por IP (`PORTAL_UPLOAD_LIMIT_PER_HOUR`, `PORTAL_UPLOAD_IP_LIMIT_PER_HOUR`). O download pelo portal só existe para o que foi disponibilizado ou enviado pela própria conta, e fica no log de auditoria.
 - No Docker de desenvolvimento, o ClamAV sobe com `--profile antivirus`. A base de assinaturas é
   baixada na primeira subida e leva alguns minutos.
 

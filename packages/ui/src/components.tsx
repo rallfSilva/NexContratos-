@@ -96,7 +96,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: BadgeTone; childr
 /* ----------------------------------------------------------------- Table */
 export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className={cn('w-full border-collapse text-left text-sm', className)} {...props} />
     </div>
   );
